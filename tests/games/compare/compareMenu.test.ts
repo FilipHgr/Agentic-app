@@ -76,6 +76,8 @@ describe('#178 AC1: v menu je dlaždice Porovnávání v kategorii Matematika (#
     expect(menu.tiles()).toEqual([
       { gameId: 'counting', symbol: '2+3', title: 'Počítání' },
       { gameId: COMPARE_ID, symbol: COMPARE_META.symbol, title: 'Znaménka' },
+      // Od #202 je v Matematice i Autobus.
+      { gameId: 'bus', symbol: '5−2+1', title: 'Autobus' },
     ]);
   });
 

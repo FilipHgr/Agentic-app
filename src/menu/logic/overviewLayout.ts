@@ -638,8 +638,13 @@ export function overviewLayoutFor(
   let title: OverviewText | null = null;
   let tabsBottom: number;
   if (mode === 'phoneLandscape') {
-    gameTabs = tabRow(profile.right + 16, barTop, metrics.gameTabWidth, gameCount);
     const pagesLeft = right - 2 * metrics.pageTabWidth - TAB_GAP;
+    // S víc hrami (#202: třetí Autobus) se záložky her zúží, aby nezajely pod záložky stránek.
+    const gameWidth = Math.min(
+      metrics.gameTabWidth,
+      fittedTabWidth(pagesLeft - 16 - (profile.right + 16), gameCount),
+    );
+    gameTabs = tabRow(profile.right + 16, barTop, gameWidth, gameCount);
     pageTabs = tabRow(pagesLeft, barTop, metrics.pageTabWidth, 2);
     tabsBottom = back.bottom;
   } else {

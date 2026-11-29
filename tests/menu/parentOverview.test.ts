@@ -26,7 +26,8 @@ import { DeviceStorage, profileDataKeys } from '../shared/profileFixtures';
 
 /**
  * Testy k #192 AC2 a AC3: přehled pro rodiče v menu. Je za aktivní profil,
- * má záložky her, které přehled mají (Počítání a Znaménka, Omalovánky ne),
+ * má záložky her, které přehled mají (Počítání, Znaménka a od #202 Autobus,
+ * Omalovánky ne),
  * a u každé hry stránky 7 dní a Chyby. Zpět vrátí do menu. Záznamy her
  * zapisuje do úložiště hry aktivního profilu sdílená logika (stejně jako
  * hry, `createActivityLog` s popisem z `meta.ts`), menu je čte bez kódu her.
@@ -90,24 +91,24 @@ function playCompare(store: ProfileStore, solved: number): void {
 }
 
 describe('#192 AC2: přehled má záložky po hrách', () => {
-  it('záložky jsou Počítání a Znaménka v pořadí menu, Omalovánky přehled nemají', () => {
+  it('záložky jsou Počítání, Znaménka a Autobus (#202) v pořadí menu, Omalovánky přehled nemají', () => {
     const { overview } = overviewOf(openProfiles(new DeviceStorage()));
     overview.open();
-    expect(overview.games().map((game) => game.id)).toEqual(['counting', 'compare']);
-    expect(overview.games().map((game) => game.title)).toEqual(['Počítání', 'Znaménka']);
+    expect(overview.games().map((game) => game.id)).toEqual(['counting', 'compare', 'bus']);
+    expect(overview.games().map((game) => game.title)).toEqual(['Počítání', 'Znaménka', 'Autobus']);
     expect(overviewGames(GAMES).map((game) => game.id)).not.toContain('coloring');
   });
 
-  it('anglicky jsou záložky „Counting“ a „Signs“', () => {
+  it('anglicky jsou záložky „Counting“, „Signs“ a „Bus“', () => {
     const { overview } = overviewOf(openProfiles(new DeviceStorage()), 'en');
-    expect(overview.games().map((game) => game.title)).toEqual(['Counting', 'Signs']);
+    expect(overview.games().map((game) => game.title)).toEqual(['Counting', 'Signs', 'Bus']);
   });
 
   it('po otevření je vybrané Počítání a stránka 7 dní', () => {
     const { overview } = overviewOf(openProfiles(new DeviceStorage()));
     overview.open();
     expect(overview.isOpen()).toBe(true);
-    expect(overview.games().map((game) => game.selected)).toEqual([true, false]);
+    expect(overview.games().map((game) => game.selected)).toEqual([true, false, false]);
     expect(overview.page()).toBe('week');
   });
 
@@ -115,7 +116,7 @@ describe('#192 AC2: přehled má záložky po hrách', () => {
     const test = overviewOf(openProfiles(new DeviceStorage()));
     test.overview.open();
     test.overview.tapGame(1);
-    expect(test.overview.games().map((game) => game.selected)).toEqual([false, true]);
+    expect(test.overview.games().map((game) => game.selected)).toEqual([false, true, false]);
     expect(test.overview.spec()).toBe(COMPARE_OVERVIEW);
     test.overview.tapPage('mistakes');
     expect(test.overview.page()).toBe('mistakes');

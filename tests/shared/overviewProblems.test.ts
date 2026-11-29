@@ -14,6 +14,7 @@ import {
   formatOverviewProblem,
   isProblemOf,
   missingSignKey,
+  twoStepsKey,
 } from '../../src/shared/logic/overviewProblems';
 import type { GameOverviewSpec } from '../../src/shared/logic/overviewProblems';
 import { dayKeyOf } from '../../src/shared/logic/weekActivity';
@@ -198,5 +199,33 @@ describe('#192 AC3: dnešní záznamy Počítání zůstanou čitelné', () => {
         log.hintUsed();
       }).not.toThrow();
     }
+  });
+});
+
+describe('#202: dva kroky za sebou „5 − 2 + 1“ (Autobus)', () => {
+  const TWO_STEPS: GameOverviewSpec = {
+    maxNumber: 10,
+    problemForms: ['equation', 'twoSteps'],
+    operations: [],
+    hints: true,
+  };
+
+  it('rodič vidí příklad tak, jak ho dítě vidělo: „5 − 2 + 1“', () => {
+    expect(twoStepsKey(5, 2, 1)).toBe('5-2+1');
+    expect(formatOverviewProblem('5-2+1')).toBe('5 − 2 + 1');
+  });
+
+  it('příklad se smí objevit jen u hry s tímto tvarem a jen když mezistav ani výsledek nevyjdou mimo rozsah', () => {
+    expect(isProblemOf('5-2+1', TWO_STEPS)).toBe(true);
+    expect(isProblemOf('10-5+5', TWO_STEPS)).toBe(true);
+    expect(isProblemOf('3-5+1', TWO_STEPS)).toBe(false);
+    expect(isProblemOf('8-1+5', TWO_STEPS)).toBe(false);
+    expect(isProblemOf('5-2+1', { ...TWO_STEPS, problemForms: ['equation'] })).toBe(false);
+    expect(isProblemOf('05-2+1', TWO_STEPS)).toBe(false);
+  });
+
+  it('u dvou kroků někdo vystoupí i nastoupí: „5 − 0 + 1“ ani „5 − 2 + 0“ v záznamu být nesmí', () => {
+    expect(isProblemOf('5-0+1', TWO_STEPS)).toBe(false);
+    expect(isProblemOf('5-2+0', TWO_STEPS)).toBe(false);
   });
 });

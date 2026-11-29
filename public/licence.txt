@@ -38,6 +38,17 @@ src/games/coloring/tile.webp, src/games/compare/tile.webp) jsou vytvořené slu�
 tarifu vlastníka hry. Úprava: zmenšeno na 512 px, pozadí #F5F5F7 vybělené
 do bílé, převedeno na WebP.
 
+Obrázky hry Autobus (src/games/bus/images/: autobus bus.webp, ulice se
+zastávkou street.webp a cestující girl.webp, boy.webp, grandma.webp,
+dad.webp, mum.webp, teen.webp) a dlaždice src/games/bus/tile.webp jsou
+vytvořené službou ElevenLabs (https://elevenlabs.io), model GPT Image 2.5
+(generace autobusu inBFEMLk2O2o1KV5Pwxi, cestujících vZImUMsOvjSG8jFZri3D
+a ulice tD83M1Fg7eNL2lCnpDpq). Použito v rámci komerčního tarifu vlastníka
+hry, stejně jako dlaždice her. Úprava: u autobusu a cestujících bílé pozadí
+převedeno na průhlednost, okna autobusu průsvitná (sklo s krytím 70 z 255),
+oříznuto, zmenšeno a převedeno na WebP; dlaždice (512 px, bílé pozadí) je
+složená z autobusu a cestujících.
+
 Testovací omalovánka (src/games/coloring/pictures/house.svg, domeček, strom
 a slunce) je vlastní dílo vytvořené pro tuto hru, bez cizích zdrojů.
 

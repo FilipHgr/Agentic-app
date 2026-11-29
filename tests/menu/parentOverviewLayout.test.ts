@@ -32,6 +32,7 @@ import {
   comparisonKey,
   equationKey,
   missingSignKey,
+  twoStepsKey,
 } from '../../src/shared/logic/overviewProblems';
 import type { GameOverviewSpec } from '../../src/shared/logic/overviewProblems';
 import {
@@ -53,7 +54,7 @@ import { FEW_GAMES_WINDOWS, MENU_LAYOUT_RULES } from './menuLayoutScenes';
  * pravidla (vejde se do okna i mimo výřez, nic se nepřekrývá, ťukací
  * plocha 64 px, mezera 8 px, 4 px od okraje, text se vejde) jako pravidla
  * v cyklu: všechna okna menu (iPad, telefon na šířku i na výšku, okna
- * z plochy), čeština i angličtina, obě hry, obě stránky a zkušební data
+ * z plochy), čeština i angličtina, všechny hry s přehledem, obě stránky a zkušební data
  * od nejdelších textů po prázdný přehled. Prvky jsou v CSS px okna tak,
  * jak je kreslí scéna přehledu (`OverviewScene.ts`).
  */
@@ -121,6 +122,8 @@ const LONGEST: Readonly<Record<string, readonly string[]>> = {
     equationKey(10, 'plus', 10),
   ],
   compare: [missingSignKey(10, 10, 20), missingSignKey(20, 10, 10), comparisonKey(20, 20)],
+  // Autobus (#202): nejdelší „10 − 5 + 5“ a „10 − 5“ (víc než 5 nevystoupí).
+  bus: [twoStepsKey(10, 5, 5), twoStepsKey(10, 5, 4), equationKey(10, 'minus', 5)],
 };
 
 const SAMPLE_CACHE = new Map<string, Readonly<Record<string, MistakeOverview>>>();
@@ -352,8 +355,8 @@ describe('#192 AC6: přehled pro rodiče dodrží společná pravidla v každém
     });
   }
 
-  it('zkouší se všechna okna menu, oba jazyky, obě hry, obě stránky, data i prázdný přehled', () => {
-    expect(GAMES_WITH_OVERVIEW.map((game) => game.id)).toEqual(['counting', 'compare']);
+  it('zkouší se všechna okna menu, oba jazyky, všechny hry s přehledem, obě stránky, data i prázdný přehled', () => {
+    expect(GAMES_WITH_OVERVIEW.map((game) => game.id)).toEqual(['counting', 'compare', 'bus']);
     expect(LANGUAGES).toEqual(expect.arrayContaining(['cs', 'en']));
     const modes = new Set(
       FEW_GAMES_WINDOWS.map(
@@ -363,7 +366,7 @@ describe('#192 AC6: přehled pro rodiče dodrží společná pravidla v každém
     expect([...modes]).toEqual(
       expect.arrayContaining(['phoneLandscape', 'phonePortrait', 'tablet']),
     );
-    expect(SCENES).toHaveLength(FEW_GAMES_WINDOWS.length * LANGUAGES.length * 2 * 6);
+    expect(SCENES).toHaveLength(FEW_GAMES_WINDOWS.length * LANGUAGES.length * 3 * 6);
     expect(SCENES.some((scene) => scene.items.some((item) => item.name === 'bez dat'))).toBe(true);
     expect(SCENES.some((scene) => scene.items.some((item) => item.name === 'sloupeček 7'))).toBe(
       true,

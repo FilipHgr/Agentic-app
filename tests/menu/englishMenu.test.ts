@@ -184,7 +184,7 @@ describe('#138 AC2: po výběru English je menu anglicky', () => {
     });
   });
 
-  it('názvy her na dlaždicích jsou „Counting“, „Colouring“ a „Signs“ (#178, #190)', async () => {
+  it('názvy her na dlaždicích jsou „Counting“, „Colouring“, „Signs“ a „Bus“ (#178, #190, #202)', async () => {
     deviceStorage();
     const { test } = await englishPage();
     chooseLanguage(test, 'en');
@@ -192,6 +192,7 @@ describe('#138 AC2: po výběru English je menu anglicky', () => {
       counting: 'Counting',
       coloring: 'Colouring',
       compare: 'Signs',
+      bus: 'Bus',
     });
   });
 
@@ -282,6 +283,7 @@ describe('#138 AC2: po výběru English je menu anglicky', () => {
       counting: 'Počítání',
       coloring: 'Omalovánky',
       compare: 'Znaménka',
+      bus: 'Autobus',
     });
     expect(czech.page.documentElement.lang).toBe('cs');
     expect(czech.page.labels.get('aria-label')).toBe('Nastavení pro rodiče');
