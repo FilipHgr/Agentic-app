@@ -60,6 +60,12 @@
  * rychlý, pomalý i opakovaný tah dá stejné pixely a překryv tahů nemá
  * hustotu součtu. Velikost mění jen šířku pásu, tečky zůstávají stejné.
  *
+ * Dosah každého razítka a úseku se navíc ořízne čarou (#204): zabarví se
+ * jen pixely, ke kterým se dá z místa tahu dojít uvnitř dosahu razítka
+ * (kruhu, u duhy a spreje pásu kolem úseku) bez překročení obrysu
+ * (`strokeReach.ts`). U nedotažené čáry tak tlustý štětec nepřebarví
+ * druhou stranu čáry; uvnitř velké plochy maluje stejně.
+ *
  * Maluje jen první prst: další dotyky (druhý prst, dlaň, tužka) během tahu
  * nic nenamalují a po zvednutí prvního prstu tah skončí (AC5). Každé místo
  * má jen jednu barvu z palety, bez míchání a průhlednosti.
@@ -75,6 +81,7 @@ import { RANK_SCALE, sprayRanks } from './sprayDots';
 import { OUTLINE_REGION, regionAt } from './regionMap';
 import type { RegionMap } from './regionMap';
 import { createStrokeJournal } from './strokeHistory';
+import { createStrokeReach } from './strokeReach';
 import type { StrokeChange } from './strokeHistory';
 import type { LineSize, ToolId } from './toolPanel';
 
@@ -407,6 +414,8 @@ export function createColoring(
       ? options.colors.slice()
       : emptyColorLayer(regions);
   const journal = createStrokeJournal(regions.width, regions.height);
+  /** Dosah razítek oříznutý čarou (#204). */
+  const strokeReach = createStrokeReach(regions);
   let stroke: Stroke | null = null;
   /** Délka úseku jedné barvy duhy: 2 W stř podle šířky plochy, ne podle velikosti (#97 AC5). */
   const rainbowBand = RAINBOW_BAND_WIDTHS * brushWidthFor(regions.width, 'medium');
@@ -569,18 +578,34 @@ export function createColoring(
     return isInShape(dx, dy, ink) && isInPattern(x, y, ink.pattern);
   };
 
-  /** Razítko `ink` se středem `center`, jen do pixelů oblasti `region` (mezery vzoru nechá). */
-  const stamp = (center: Point, region: number, ink: StrokeInk): ChangedArea | null => {
+  /**
+   * Razítko `ink` se středem `center`, jen do pixelů oblasti `region`
+   * v dosahu (#204), mezery vzoru nechá. `toward` je směr tahu (konec
+   * úseku), `null` u razítka v místě dotyku.
+   */
+  const stamp = (
+    center: Point,
+    toward: Point | null,
+    region: number,
+    ink: StrokeInk,
+  ): ChangedArea | null => {
     const { colorIndex, radius } = ink;
     const left = Math.max(0, Math.floor(center.x - radius));
     const right = Math.min(regions.width - 1, Math.ceil(center.x + radius));
     const top = Math.max(0, Math.floor(center.y - radius));
     const bottom = Math.min(regions.height - 1, Math.ceil(center.y + radius));
+    // Čtvercový fix má dosahem svůj čtverec, ostatní razítka kruh (u hvězdičky opsaný).
+    const reachRadius = ink.shape === 'square' ? null : radius;
+    const box = { left, top, right, bottom };
+    if (!strokeReach.markFromPoint(center, toward, { box, region, radius: reachRadius })) {
+      return null;
+    }
     let paintedAny = false;
     for (let y = top; y <= bottom; y += 1) {
       for (let x = left; x <= right; x += 1) {
         const index = y * regions.width + x;
-        if (regions.regionIds[index] === region && isInStamp(x, y, center, ink)) {
+        // Dosah obsahuje jen pixely oblasti tahu, kam se dá dojít bez překročení čáry (#204).
+        if (strokeReach.isReached(index) && isInStamp(x, y, center, ink)) {
           const previous = colors[index] ?? NO_COLOR;
           if (previous !== colorIndex) {
             journal.note(index, previous);
@@ -608,7 +633,7 @@ export function createColoring(
     for (let step = 0; step <= steps; step += 1) {
       const share = step / steps;
       const center = { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share };
-      changed = joinAreas(changed, stamp(center, region, ink));
+      changed = joinAreas(changed, stamp(center, to, region, ink));
     }
     return changed;
   };
@@ -649,11 +674,15 @@ export function createColoring(
     const right = Math.min(regions.width - 1, Math.ceil(Math.max(from.x, to.x) + radius));
     const top = Math.max(0, Math.floor(Math.min(from.y, to.y) - radius));
     const bottom = Math.min(regions.height - 1, Math.ceil(Math.max(from.y, to.y) + radius));
+    const box = { left, top, right, bottom };
+    if (!strokeReach.markFromSegment(from, to, { box, region, radius })) {
+      return null;
+    }
     let paintedAny = false;
     for (let y = top; y <= bottom; y += 1) {
       for (let x = left; x <= right; x += 1) {
         const index = y * regions.width + x;
-        if (regions.regionIds[index] !== region) {
+        if (!strokeReach.isReached(index)) {
           continue;
         }
         const centerX = x + 0.5;
@@ -712,13 +741,17 @@ export function createColoring(
     const top = Math.max(0, Math.floor(Math.min(from.y, to.y) - reach));
     const bottom = Math.min(regions.height - 1, Math.ceil(Math.max(from.y, to.y) + reach));
     const peakRank = SPRAY_PEAK_SHARE * RANK_SCALE;
+    const box = { left, top, right, bottom };
+    if (!strokeReach.markFromSegment(from, to, { box, region, radius: reach })) {
+      return null;
+    }
     let paintedAny = false;
     for (let y = top; y <= bottom; y += 1) {
       for (let x = left; x <= right; x += 1) {
         const index = y * regions.width + x;
         const rank = ranks[index] ?? RANK_SCALE;
         // Pixel s pořadím nad nejvyšší hustotou se nezabarví nikdy, vzdálenost netřeba.
-        if (rank >= peakRank || regions.regionIds[index] !== region) {
+        if (rank >= peakRank || !strokeReach.isReached(index)) {
           continue;
         }
         const centerX = x + 0.5;
@@ -770,7 +803,7 @@ export function createColoring(
       const share = (current.nextStar - startLength) / segment;
       const center = starCenter(from.x + (to.x - from.x) * share, from.y + (to.y - from.y) * share);
       if (region !== null) {
-        changed = joinAreas(changed, stamp(center, region, current.ink));
+        changed = joinAreas(changed, stamp(center, to, region, current.ink));
       }
       current.nextStar += current.starSpacing;
     }
@@ -806,6 +839,7 @@ export function createColoring(
         return null;
       }
       const ink = inkOf(tool, colorIndex, width);
+      strokeReach.startStroke();
       if (!isUsablePoint(pointer)) {
         stroke = {
           pointerId: pointer.id,
@@ -841,11 +875,11 @@ export function createColoring(
         case 'rainbow':
           return paintRainbowSegment(point, point, 0, target.region, ink.radius);
         case 'stars':
-          return stamp(starCenter(point.x, point.y), target.region, ink);
+          return stamp(starCenter(point.x, point.y), null, target.region, ink);
         case 'spray':
           return paintSpraySegment(point, point, target.region, ink.colorIndex, ink.radius);
         case 'stamps':
-          return stamp(point, target.region, ink);
+          return stamp(point, null, target.region, ink);
       }
     },
 
