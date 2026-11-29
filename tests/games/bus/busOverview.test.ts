@@ -15,16 +15,17 @@ import {
   openBus,
   rightAnswer,
   solveStop,
-  waitForProblem,
+  waitForKeypad,
   wrongAnswer,
 } from './busFakes';
 import type { TestBus } from './busFakes';
 
 /**
- * Testy k #202 AC5: Autobus zapisuje do přehledu pro rodiče (#192) jako
- * ostatní hry matematiky: vyřešené zastávky, kolik z nich napoprvé, chyby
+ * Testy k #202 AC5 a #205 AC6: Autobus zapisuje do přehledu pro rodiče
+ * (#192) jako ostatní hry matematiky: vyřešené zastávky, kolik z nich napoprvé, chyby
  * u příkladů („5 − 2“, „3 + 2“, „5 − 2 + 1“) a ukázanou nápovědu. Co rodič
  * uvidí, čte menu z úložiště hry přes sdílenou logiku s popisem z `meta.ts`.
+ * Dítě příklad nevidí (#205), záznamy pro rodiče se tím nemění.
  */
 
 /** Neděle 29. 11. 2026 v poledne podle kalendáře zařízení. */
@@ -59,7 +60,7 @@ describe('#202 AC5: přehled pro rodiče', () => {
 
   it('zastávka vyřešená po chybách se přičte, ale ne mezi napoprvé, a chyby se zapíšou k příkladu', () => {
     const test = play(new MemoryStorage());
-    waitForProblem(test);
+    waitForKeypad(test);
     const stop = test.session.stop();
     test.session.answer(wrongAnswer(test));
     test.session.answer(wrongAnswer(test));
@@ -70,14 +71,14 @@ describe('#202 AC5: přehled pro rodiče', () => {
 
   it('ukázaná nápověda po 2. chybě se počítá jako nápověda', () => {
     const test = play(new MemoryStorage());
-    waitForProblem(test);
+    waitForKeypad(test);
     test.session.answer(wrongAnswer(test));
     expect(test.shown().mistakes.hintsUsed).toBe(0);
     test.session.answer(wrongAnswer(test));
     expect(test.shown().mistakes.hintsUsed).toBe(1);
   });
 
-  it('každý příklad, který Autobus může dát, se v přehledu smí objevit a rodič ho vidí jako dítě', () => {
+  it('každý příklad, který Autobus může dát, se v přehledu smí objevit a rodič ho vidí jako zastávku', () => {
     for (let before = 0; before <= BUS_SEATS; before += 1) {
       for (const stop of allStops(before)) {
         const key = overviewKeyOf(stop);

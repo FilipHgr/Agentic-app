@@ -13,7 +13,7 @@ import { MapStarRow } from '../../../shared/ui/MapStarRow';
 import { RudyMoments } from '../../../shared/ui/rudyMoments';
 import { followCanvasResolution } from '../../../shared/ui/sharpCanvas';
 import { GAME_AREA_KEY } from '../../../shared/ui/viewport';
-import { BUS_GAME_AREA_FIT, layoutBusScreen, problemFontFor } from '../logic/busLayout';
+import { BUS_GAME_AREA_FIT, layoutBusScreen } from '../logic/busLayout';
 import type { BusScreenLayout } from '../logic/busLayout';
 import { planStop } from '../logic/busPassengers';
 import type { Seats, StopPlan } from '../logic/busPassengers';
@@ -21,8 +21,8 @@ import { createBusSession } from '../logic/busSession';
 import type { BusChange, BusRudy, BusSession } from '../logic/busSession';
 import { BUS_SOUNDS } from '../logic/busSounds';
 import { BUS_SEATS } from '../logic/busStops';
+import { BusCallouts } from './BusCallouts';
 import { BusKeypad } from './BusKeypad';
-import { BusProblemView } from './BusProblemView';
 import { BusStageView } from './BusStageView';
 import { addDoorFrames, loadBusTextures } from './busTextures';
 
@@ -33,8 +33,10 @@ const STAR_FLIGHT_MS = 600;
  * Jediná scéna hry Autobus (#202). Scéna jen kreslí a animuje; co se ve hře
  * děje (zastávka, odpovědi, nápověda, hvězdičky, oslava, uložení), řídí
  * sezení `busSession.ts`. Nahoře sdílená řada hvězdiček, pod ní scéna
- * s autobusem (`BusStageView`), příklad (`BusProblemView`) a číselník
- * 0 až 10 (`BusKeypad`). Rozložení se bere podle herní plochy (iPad,
+ * s autobusem (`BusStageView`) a číselník 0 až 10 (`BusKeypad`). Příklad
+ * se neukazuje (#205): nad dveřmi vyskočí „−1“ za každého vystupujícího
+ * a „+1“ za každého nastupujícího a po správné odpovědi je nad autobusem
+ * velké zelené číslo (`BusCallouts`). Rozložení se bere podle herní plochy (iPad,
  * telefon na šířku i na výšku) a po otočení se překreslí bez nové
  * zastávky. Po 10. hvězdičce Rudy, konfety a karta se společnou mapou
  * postupu jako ve Znaménkách. Rudy je zatím bez hlasu: nahrávky všech
@@ -48,7 +50,7 @@ export class BusScene extends Phaser.Scene {
   private gameArea: GameArea = gameAreaFor(undefined, BUS_GAME_AREA_FIT);
   private layout: BusScreenLayout = layoutBusScreen(this.gameArea);
   private stage: BusStageView | null = null;
-  private problem: BusProblemView | null = null;
+  private callouts: BusCallouts | null = null;
   private keypad: BusKeypad | null = null;
   private host: GameHost | undefined;
   /** Kdo sedí v autobuse (jen obrázek, počty hlídá sezení). */
@@ -152,14 +154,18 @@ export class BusScene extends Phaser.Scene {
       case 'stopStarted':
         this.startStop();
         break;
-      case 'problemShown':
-        this.drawProblem();
-        this.problem?.popIn();
+      case 'passengerLeft':
+        this.callouts?.showChange('left');
+        break;
+      case 'passengerBoarded':
+        this.callouts?.showChange('boarded');
+        break;
+      case 'keypadReady':
         this.keypad?.setEnabled(true);
         break;
       case 'solved':
         this.keypad?.markCorrect(change.answer);
-        this.problem?.showAnswer(change.answer);
+        this.callouts?.showAnswer(change.answer, true);
         this.stage?.hideHint();
         this.flyStar();
         break;
@@ -170,8 +176,7 @@ export class BusScene extends Phaser.Scene {
         this.stage?.showHint(true);
         break;
       case 'departing':
-        this.problem?.destroy();
-        this.problem = null;
+        this.callouts?.hideAnswer();
         this.keypad?.setEnabled(false);
         this.keypad?.resetLooks();
         this.stage?.depart();
@@ -185,23 +190,23 @@ export class BusScene extends Phaser.Scene {
         break;
       case 'mapShown':
         this.progressMap.show(this.starRow);
-        this.syncProblemVisibility();
+        this.syncKeypadVisibility();
         break;
       case 'mapHidden':
         this.confetti.forget();
         this.progressMap.hide();
-        this.syncProblemVisibility();
+        this.syncKeypadVisibility();
         break;
       case 'mapStopped':
         this.confetti.clear();
         this.starRow.stopMapFlight();
         this.progressMap.hide();
-        this.syncProblemVisibility();
+        this.syncKeypadVisibility();
         break;
     }
   }
 
-  /** Nová zastávka: autobus přijede, lidé vystoupí a nastoupí; příklad zatím není. */
+  /** Nová zastávka: autobus přijede, lidé vystoupí a nastoupí; číselník je zatím pobledlý. */
   private startStop(): void {
     const stop = this.session.stop();
     const plan = planStop(this.seats, stop, Math.random);
@@ -212,7 +217,7 @@ export class BusScene extends Phaser.Scene {
   }
 
   /**
-   * Ťuknutí na číslo. Když se zrovna nepočítá (dveře ještě nejsou
+   * Ťuknutí na číslo. Když se zrovna nepočítá (lidé ještě vystupují nebo
    * zavřené, autobus odjíždí), tlačítko se jen tiše zhoupne.
    */
   private onKeyTapped(value: number): void {
@@ -221,17 +226,18 @@ export class BusScene extends Phaser.Scene {
     }
   }
 
-  /** Hvězdička vyletí z odpovědi do řady. */
+  /** Hvězdička vyletí ze zeleného čísla nad autobusem do řady (#205 AC5). */
   private flyStar(): void {
-    const origin = this.problem?.answerCenter() ?? this.stage?.doorTop();
+    const origin = this.callouts?.answerPoint();
     if (origin) {
       this.starRow.flyToRow(origin, () => undefined);
     }
   }
 
   /**
-   * Nakreslí scénu s autobusem a číselník podle rozložení (bez animace
-   * zastávky; tu pustí `startStop`). Příklad jen, když je vidět.
+   * Nakreslí scénu s autobusem, symboly nad ním a číselník podle rozložení
+   * (bez animace zastávky; tu pustí `startStop`). Zelené číslo jen po
+   * správné odpovědi.
    */
   private drawScreen(): void {
     this.layout = layoutBusScreen(this.gameArea);
@@ -240,35 +246,26 @@ export class BusScene extends Phaser.Scene {
       onDoorOpened: () => this.tones.play(BUS_SOUNDS.door),
       onHintStep: () => this.tones.play(BUS_SOUNDS.hintCount),
     });
+    this.callouts?.destroy();
+    this.callouts = new BusCallouts(this, this.layout);
     this.keypad?.destroy();
     this.keypad = new BusKeypad(this, this.layout, (value) => this.onKeyTapped(value));
     this.keypad.setEnabled(this.session.phase() === 'waiting');
-    this.drawProblem();
-    this.syncProblemVisibility();
-  }
-
-  /** Příklad podle zastávky, se zelenou odpovědí po správném ťuknutí. */
-  private drawProblem(): void {
-    this.problem?.destroy();
-    this.problem = null;
-    if (!this.session.problemVisible()) {
-      return;
-    }
-    const stop = this.session.stop();
-    const font = problemFontFor(this.layout, stop);
-    this.problem = new BusProblemView(this, this.layout.problem, font, stop);
     const answer = this.session.solvedAnswer();
-    if (answer !== null) {
-      this.problem.showAnswer(answer);
-      this.keypad?.markCorrect(answer);
+    if (answer !== null && this.session.phase() !== 'departing') {
+      this.callouts.showAnswer(answer, false);
+      this.keypad.markCorrect(answer);
     }
-    this.syncProblemVisibility();
+    this.syncKeypadVisibility();
   }
 
-  /** Během karty s mapou je příklad i číselník schovaný, jinak by vyčníval po stranách karty. */
-  private syncProblemVisibility(): void {
-    const hidden = this.session.problemHidden();
-    this.problem?.setVisible(!hidden);
+  /**
+   * Během karty s mapou je číselník i zelené číslo schované, jinak by
+   * vyčnívaly po stranách karty.
+   */
+  private syncKeypadVisibility(): void {
+    const hidden = this.session.keypadHidden();
+    this.callouts?.setVisible(!hidden);
     this.keypad?.setVisible(!hidden);
   }
 

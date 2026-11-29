@@ -15,7 +15,7 @@ import {
 import { openProfiles } from '../../../src/shared/storage/profileStorage';
 import type { ProfileStore } from '../../../src/shared/storage/profileStorage';
 import { DeviceStorage } from '../../shared/profileFixtures';
-import { FakeRudy, openBus, rightAnswer, solveStop, waitForProblem } from './busFakes';
+import { FakeRudy, openBus, rightAnswer, solveStop, waitForKeypad } from './busFakes';
 import type { TestBus } from './busFakes';
 
 /**
@@ -62,7 +62,7 @@ function fillRow(game: MapBus): void {
   for (let solved = 0; solved < STARS_PER_SET - 1; solved += 1) {
     solveStop(game);
   }
-  waitForProblem(game);
+  waitForKeypad(game);
   game.session.answer(rightAnswer(game));
 }
 
@@ -89,7 +89,7 @@ describe('#202 AC5: po 10 hvězdičkách oslava s Rudym a kartou společné mapy
     expect(game.sounds.played.at(-1)).toBe('celebration');
     game.timers.advance(CELEBRATION_TO_MAP_MS);
     expect(game.session.shownMap()).toMatchObject({ from: 0, to: 1, reachedGoal: false });
-    expect(game.session.problemHidden()).toBe(true);
+    expect(game.session.keypadHidden()).toBe(true);
   });
 
   it('oslava Rudyho se stáhne dopředu od 8. hvězdičky', () => {
@@ -140,7 +140,7 @@ describe('#202 AC5: po 10 hvězdičkách oslava s Rudym a kartou společné mapy
     for (let solved = 0; solved < STARS_PER_SET - 1; solved += 1) {
       solveStop(game);
     }
-    waitForProblem(game);
+    waitForKeypad(game);
     game.session.answer(rightAnswer(game));
     waitUntil(game, () => game.session.shownMap() !== null);
     expect(game.sounds.played).toContain('celebration');

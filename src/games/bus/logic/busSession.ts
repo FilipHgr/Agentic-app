@@ -5,14 +5,17 @@
  * rodiče (#192) a odchod. Scéna jen kreslí a animuje, co sezení ohlásí
  * (`onChange`), a předává ťuknutí.
  *
- * Kolo (#202 AC2): `stopStarted` – autobus přijede s cestujícími, na
- * zastávce už čekají ti, kdo nastoupí, otevřou se dveře, někdo vystoupí,
- * někdo nastoupí a dveře se zavřou (časy v `busTimeline.ts`). Teprve pak
- * `problemShown` – pod autobusem příklad a číselník 0 až 10. Dokud příklad
- * není vidět, ťuknutí do číselníku se nepočítají.
+ * Kolo (#202 AC2, #205): `stopStarted` – autobus přijede s cestujícími, na
+ * zastávce už čekají ti, kdo nastoupí, otevřou se dveře, nejdřív lidé
+ * jeden po druhém vystoupí (každý `passengerLeft`: „−1“ nad dveřmi
+ * a klesající tón), pak jeden po druhém nastoupí (každý `passengerBoarded`:
+ * „+1“ a stoupající tón) a dveře se zavřou (časy v `busTimeline.ts`).
+ * Příklad se nikde neukazuje, dítě jen spočítá, kolik lidí jede dál.
+ * Teprve pak `keypadReady` – číselník 0 až 10 ožije. Do té doby se
+ * ťuknutí do číselníku nepočítají.
  *
- * Správná odpověď (#202 AC3): hvězdička, chvíli zůstane vyřešený příklad,
- * pak autobus odjede doprava (`departing`) a přijede na další zastávku
+ * Správná odpověď (#202 AC3, #205 AC5): hvězdička, chvíli zůstane zelené
+ * číslo nad autobusem, pak autobus odjede doprava (`departing`) a přijede na další zastávku
  * s novým počtem cestujících. Po 10. hvězdičce nejdřív Rudy, melodie
  * s konfetami a karta s mapou, stejně jako ve Znaménkách (sdílené
  * `mapCardFlow.ts`), a autobus odjede až po zavření karty.
@@ -21,7 +24,7 @@
  * 2. chybě u stejné zastávky se ukáže nápověda: cestující v autobuse se
  * postupně rozsvítí s čísly (`hintShown`). Do přehledu pro rodiče se
  * vyřešená zastávka zapíše napoprvé jen bez chyby, každá chyba se zapíše
- * k příkladu a ukázaná nápověda se počítá jako nápověda.
+ * k zastávce (jako příklad jen v přehledu) a ukázaná nápověda se počítá jako nápověda.
  */
 
 import type { AnswerOutcome, StarProgress } from '../../../shared/logic/stars';
@@ -40,6 +43,7 @@ import type { BusSoundName } from './busSounds';
 import { firstPassengers, nextStop, passengersAfter, stopKind } from './busStops';
 import type { BusStop } from './busStops';
 import { DEPART_MS, SOLVED_PAUSE_MS, stopTimeline } from './busTimeline';
+import type { StopTimeline } from './busTimeline';
 
 export type { BusSoundName } from './busSounds';
 export type { MapTapOutcome } from '../../../shared/logic/mapCardFlow';
@@ -61,7 +65,9 @@ export const PREPARE_CELEBRATION_FROM_STARS = 8;
  */
 export type BusChange =
   | { readonly kind: 'stopStarted'; readonly stop: BusStop }
-  | { readonly kind: 'problemShown' }
+  | { readonly kind: 'passengerLeft'; readonly index: number }
+  | { readonly kind: 'passengerBoarded'; readonly index: number }
+  | { readonly kind: 'keypadReady' }
   | { readonly kind: 'solved'; readonly answer: number }
   | { readonly kind: 'wrong'; readonly answer: number }
   | { readonly kind: 'hintShown' }
@@ -114,7 +120,7 @@ export interface BusSessionOptions {
 
 /**
  * Co hra právě dělá: autobus přijíždí a lidé vystupují a nastupují,
- * čeká se na odpověď, ukazuje se vyřešený příklad, autobus odjíždí,
+ * čeká se na odpověď, ukazuje se zelené číslo odpovědi, autobus odjíždí,
  * slaví se, nebo hra skončila.
  */
 export type BusPhase = 'arriving' | 'waiting' | 'solved' | 'departing' | 'celebrating' | 'left';
@@ -125,18 +131,18 @@ export interface BusSession {
   /** Rozehraná (nebo první) zastávka. */
   stop(): BusStop;
   phase(): BusPhase;
-  /** Je vidět příklad s číselníkem (dveře jsou zavřené)? */
-  problemVisible(): boolean;
+  /** Dovystupovalo a donastupovalo se (dveře jsou zavřené, číselník už ožil)? */
+  countingDone(): boolean;
   /** Je vidět nápověda (cestující s čísly)? */
   hintVisible(): boolean;
-  /** Odpověď v příkladu po správném ťuknutí, jinak `null`. */
+  /** Správná odpověď (zelené číslo nad autobusem) po správném ťuknutí, jinak `null`. */
   solvedAnswer(): number | null;
   starCount(): number;
   mapProgress(): MapProgress;
   shownMap(): MapMove | null;
   goalKeyReward(): KeyReward | null;
-  /** Je příklad i s číselníkem schovaný kvůli kartě s mapou? */
-  problemHidden(): boolean;
+  /** Je číselník i zelené číslo schované kvůli kartě s mapou? */
+  keypadHidden(): boolean;
   /** Ťuknutí kamkoli, když je vidět karta s mapou (#145 AC4). */
   tapMap(): MapTapOutcome;
   homeAvailable(): boolean;
@@ -170,7 +176,8 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     spec: BUS_OVERVIEW,
     today: options.today ?? (() => new Date()),
   });
-  let cancelPending: (() => void) | null = null;
+  /** Zrušení všech naplánovaných akcí (vystupování, nastupování, další krok kola). */
+  let pending: (() => void)[] = [];
   let rudyMoment: { readonly id: number } | null = null;
   let rudyMomentCount = 0;
   let rudyIsOpen = false;
@@ -178,15 +185,39 @@ export function createBusSession(options: BusSessionOptions): BusSession {
   const notify = (change: BusChange): void => options.onChange?.(change);
 
   const schedule = (ms: number, callback: () => void): void => {
-    cancelPending = timers.after(ms, () => {
-      cancelPending = null;
+    const cancel = timers.after(ms, () => {
+      pending = pending.filter((other) => other !== cancel);
       callback();
     });
+    pending.push(cancel);
   };
 
-  const showProblem = (): void => {
+  const cancelAll = (): void => {
+    for (const cancel of pending) {
+      cancel();
+    }
+    pending = [];
+  };
+
+  const showKeypad = (): void => {
     phase = 'waiting';
-    notify({ kind: 'problemShown' });
+    notify({ kind: 'keypadReady' });
+  };
+
+  /** Každý vystupující „−1“ a každý nastupující „+1“, ve chvíli, kdy projde dveřmi. */
+  const scheduleCounting = (timeline: StopTimeline): void => {
+    timeline.leftMs.forEach((ms, index) =>
+      schedule(ms, () => {
+        sounds.play('passengerLeft');
+        notify({ kind: 'passengerLeft', index });
+      }),
+    );
+    timeline.boardedMs.forEach((ms, index) =>
+      schedule(ms, () => {
+        sounds.play('passengerBoarded');
+        notify({ kind: 'passengerBoarded', index });
+      }),
+    );
   };
 
   const startStop = (next: BusStop): void => {
@@ -195,7 +226,9 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     mistakes = 0;
     solvedAnswer = null;
     notify({ kind: 'stopStarted', stop });
-    schedule(stopTimeline(stop).problemMs, showProblem);
+    const timeline = stopTimeline(stop);
+    scheduleCounting(timeline);
+    schedule(timeline.keypadMs, showKeypad);
   };
 
   /** Autobus odjede s cestujícími a přijede na další zastávku s novým počtem. */
@@ -331,14 +364,14 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     },
     stop: () => stop,
     phase: () => phase,
-    problemVisible: () => phase === 'waiting' || phase === 'solved' || phase === 'celebrating',
+    countingDone: () => phase === 'waiting' || phase === 'solved' || phase === 'celebrating',
     hintVisible: () => mistakes >= HINT_AFTER_MISTAKES && phase !== 'departing',
     solvedAnswer: () => solvedAnswer,
     starCount: () => progress.earned,
     mapProgress: () => mapCard.mapProgress(),
     shownMap: () => mapCard.shownMove(),
     goalKeyReward: () => mapCard.goalKeyReward(),
-    problemHidden: () => mapCard.shownMove() !== null,
+    keypadHidden: () => mapCard.shownMove() !== null,
     tapMap: () => mapCard.tap(),
     homeAvailable: () => phase !== 'left',
     answer,
@@ -347,8 +380,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
         return;
       }
       phase = 'left';
-      cancelPending?.();
-      cancelPending = null;
+      cancelAll();
       mapCard.leave();
       if (rudyMoment !== null) {
         rudyMoment = null;

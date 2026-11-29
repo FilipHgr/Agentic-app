@@ -1,15 +1,18 @@
 /**
- * Rozložení obrazovky Autobusu (#202 AC7) podle herní plochy. Nahoře řada
- * hvězdiček mezi domečkem a rohem kolečka, pod ní scéna s autobusem
- * a zastávkou, pod scénou velký příklad a číselník 0 až 10:
+ * Rozložení obrazovky Autobusu (#202 AC7, #205) podle herní plochy. Nahoře
+ * řada hvězdiček mezi domečkem a rohem kolečka, pod ní scéna s autobusem
+ * a zastávkou a číselník 0 až 10. Příklad se neukazuje (#205 AC1), scéna
+ * dostane jeho místo:
  *
- * - iPad (a zmenšené zobrazení): scéna přes celou šířku, pod ní příklad
- *   a dole číselník v jedné řadě,
- * - telefon na šířku: vlevo scéna a pod ní příklad, vpravo číselník
- *   4 × 3 pod rohem kolečka,
- * - telefon na výšku: hvězdičky ve 2 řadách po 5, nízká scéna s autobusem
- *   přes celou šířku, příklad a dole u palce číselník (3 sloupce, na
- *   nízkých telefonech 4).
+ * - iPad (a zmenšené zobrazení): scéna přes celou šířku a dole číselník
+ *   v jedné řadě,
+ * - telefon na šířku: vlevo scéna, vpravo číselník 4 × 3 pod rohem kolečka,
+ * - telefon na výšku: hvězdičky ve 2 řadách po 5, scéna s autobusem přes
+ *   celou šířku a dole u palce číselník (3 sloupce, na nízkých telefonech 4).
+ *
+ * Nad autobusem je ve scéně místo pro „−1“ a „+1“ nad dveřmi (#205 AC2–AC4)
+ * a pro velké zelené číslo správné odpovědi (#205 AC5). Obojí je nad okny
+ * s cestujícími, aby nezakrylo nikoho, koho dítě počítá.
  *
  * Míry se počítají z CSS px okna, aby tlačítka měla aspoň 64 px na každém
  * zařízení a mezi ťukacími plochami bylo aspoň 8 px. Zmenšené zobrazení
@@ -20,9 +23,9 @@
 import { gearSizingFor } from '../../../shared/logic/settingsGear';
 import { isPhoneMode } from '../../../shared/logic/viewportLayout';
 import type { GameArea, GameAreaFit } from '../../../shared/logic/viewportLayout';
-import { BUS_SEATS, solvedText } from './busStops';
-import type { BusStop } from './busStops';
-import { layoutStage } from './busStage';
+import { BUS_SEATS } from './busStops';
+import { CALLOUT_STYLE } from './theme';
+import { keepStopSignClear, layoutStage } from './busStage';
 import type { Point, Rect, StageLayout } from './busStage';
 
 export type { Point, Rect } from './busStage';
@@ -50,13 +53,13 @@ export interface BusScreenLayout {
   };
   /** Scéna s ulicí, zastávkou a autobusem. */
   readonly stage: StageLayout;
-  /** Řádek s příkladem; text je na středu. */
-  readonly problem: Rect;
   /**
-   * Největší písmo příkladu podle výšky řádku; skutečné písmo podle délky
-   * příkladu dá `problemFontFor`.
+   * Kudy letí „−1“ a „+1“ nad dveřmi: celá plocha, kterou symbol zabere od
+   * vyskočení (dole) po zmizení (nahoře), a jeho písmo.
    */
-  readonly problemFontSize: number;
+  readonly change: TextArea;
+  /** Velké zelené číslo správné odpovědi nad autobusem (odtud letí hvězdička). */
+  readonly answer: TextArea;
   /** Tlačítka 0 až 10. */
   readonly keys: readonly KeyLayout[];
   readonly keyFontSize: number;
@@ -72,16 +75,26 @@ const STARS_PER_ROW_PORTRAIT = 5;
 const STAR_SLOT_FILL = 0.78;
 const MAX_STAR_CSS = 48;
 
-/** Šířka znaku příkladu jako díl písma (odhad z #65); rezerva 8 px z obou stran zvlášť. */
-const PROBLEM_CHARACTER_EM = 0.6;
-
-/** Šířka příkladu i s odpovědí jako násobek písma. */
-function problemWidthEm(stop: BusStop): number {
-  return [...solvedText(stop)].length * PROBLEM_CHARACTER_EM;
+/** Plocha s jedním krátkým textem (symbol nebo číslo) a jeho písmem. */
+export interface TextArea {
+  readonly box: Rect;
+  readonly fontSize: number;
 }
-const TEXT_PADDING_CSS = 8;
-/** Výška řádku příkladu jako násobek písma. */
-const PROBLEM_LINE = 1.2;
+
+/** Šířka znaku jako díl písma (odhad z #65). */
+const CHARACTER_EM = 0.6;
+/** Nejdelší symbol nebo číslo nad autobusem má 2 znaky („−1“, „+1“, „10“). */
+const CALLOUT_CHARACTERS = 2;
+/**
+ * Výška řádku jako násobek písma: řádek 1,2 a bílý obrys (díl písma
+ * `CALLOUT_STYLE.outlineShare` z obou stran), aby symbol i s obrysem
+ * zůstal ve své ploše.
+ */
+const CALLOUT_LINE = 1.2 + CALLOUT_STYLE.outlineShare;
+/** O kolik řádků „−1“ a „+1“ při mizení vystoupá. */
+export const CHANGE_RISE_LINES = 0.35;
+/** Nejmenší odstup symbolů od okraje scény v CSS px. */
+const CALLOUT_INSET_CSS = 4;
 /** Číslo v tlačítku jako díl výšky tlačítka. */
 const KEY_LABEL_SHARE = 0.56;
 const KEY_CORNER_SHARE = 0.22;
@@ -92,11 +105,12 @@ interface Sizes {
   readonly margin: number;
   readonly maxKey: number;
   readonly keyGap: number;
-  /** Mezera mezi scénou, příkladem a číselníkem. */
+  /** Mezera mezi scénou a číselníkem. */
   readonly gap: number;
-  readonly maxFont: number;
-  /** Nejvýš tolik výšky volného sloupce dostane příklad. */
-  readonly problemShare: number;
+  /** Nejvýš takové písmo mají „−1“ a „+1“ (CSS px). */
+  readonly maxChangeFont: number;
+  /** Nejvýš takové písmo má zelené číslo odpovědi (CSS px). */
+  readonly maxAnswerFont: number;
 }
 
 const TABLET: Sizes = {
@@ -104,30 +118,30 @@ const TABLET: Sizes = {
   maxKey: 96,
   keyGap: 12,
   gap: 16,
-  maxFont: 96,
-  problemShare: 0.24,
+  maxChangeFont: 80,
+  maxAnswerFont: 120,
 };
 const PHONE_LANDSCAPE: Sizes = {
   margin: 8,
   maxKey: 72,
   keyGap: 8,
   gap: 8,
-  maxFont: 56,
-  problemShare: 0.28,
+  maxChangeFont: 56,
+  maxAnswerFont: 88,
 };
 const PHONE_PORTRAIT: Sizes = {
   margin: 8,
   maxKey: 88,
   keyGap: 12,
   gap: 12,
-  maxFont: 72,
-  problemShare: 0.3,
+  maxChangeFont: 64,
+  maxAnswerFont: 96,
 };
 
 /** Scéna na výšku nejvýš takhle vysoká proti šířce; zbytek místa se rozdělí kolem. */
-const PORTRAIT_STAGE_MAX_ASPECT = 0.5;
+const PORTRAIT_STAGE_MAX_ASPECT = 0.75;
 /** Číselník na výšku má 3 sloupce, jen když zbude scéna aspoň takhle vysoká proti šířce. */
-const PORTRAIT_STAGE_MIN_ASPECT = 0.45;
+const PORTRAIT_STAGE_MIN_ASPECT = 0.55;
 const PORTRAIT_ROOMY_COLUMNS = 3;
 
 /** Strana čtverce v horních rozích (domeček, kolečko) i s mezerou, v CSS px. */
@@ -205,14 +219,6 @@ function gridHeight(size: number, gap: number, columns = GRID_COLUMNS): number {
   return rows * size + (rows - 1) * gap;
 }
 
-/**
- * Největší písmo příkladu: podle zařízení a dílu výšky volného místa
- * `height`. Šířku řádku hlídá až `problemFontFor` podle délky příkladu.
- */
-function problemFont(sizes: Sizes, height: number, unit: number): number {
-  return Math.min(sizes.maxFont * unit, (height * sizes.problemShare) / PROBLEM_LINE);
-}
-
 interface Common {
   readonly width: number;
   readonly height: number;
@@ -221,7 +227,7 @@ interface Common {
   readonly sizes: Sizes;
 }
 
-/** iPad: scéna přes šířku, pod ní příklad a dole číselník v jedné řadě. */
+/** iPad: scéna přes šířku a dole číselník v jedné řadě. */
 function tabletLayout({ width, height, unit, corner, sizes }: Common) {
   const margin = sizes.margin * unit;
   const gap = sizes.gap * unit;
@@ -233,28 +239,21 @@ function tabletLayout({ width, height, unit, corner, sizes }: Common) {
     unit,
   );
   const keysTop = height - margin - key;
-  const columnWidth = width - 2 * margin;
-  const free = keysTop - gap - corner;
-  const font = problemFont(sizes, free, unit);
-  const problemHeight = font * PROBLEM_LINE;
-  const problemTop = keysTop - gap - problemHeight;
   const scene = {
     left: margin,
     top: corner,
-    width: columnWidth,
-    height: problemTop - gap - corner,
+    width: width - 2 * margin,
+    height: keysTop - gap - corner,
   };
   return {
     keypadShape: 'row' as const,
     scene,
-    problem: { left: margin, top: problemTop, width: columnWidth, height: problemHeight },
-    problemFontSize: font,
     keys: keyRow(key, keyGap, width / 2, keysTop),
     key,
   };
 }
 
-/** Telefon na šířku: vlevo scéna a příklad, vpravo pod rohem kolečka číselník 4 × 3. */
+/** Telefon na šířku: vlevo scéna, vpravo pod rohem kolečka číselník 4 × 3. */
 function phoneLandscapeLayout({ width, height, unit, corner, sizes }: Common) {
   const margin = sizes.margin * unit;
   const gap = sizes.gap * unit;
@@ -268,29 +267,22 @@ function phoneLandscapeLayout({ width, height, unit, corner, sizes }: Common) {
   const keysWidth = gridWidth(key, keyGap);
   const keysLeft = width - margin - keysWidth;
   const keysTop = Math.max(corner, height - margin - gridHeight(key, keyGap));
-  const columnWidth = keysLeft - 2 * gap - margin;
-  const columnHeight = height - margin - corner;
-  const font = problemFont(sizes, columnHeight, unit);
-  const problemHeight = font * PROBLEM_LINE;
-  const problemTop = height - margin - problemHeight;
   const scene = {
     left: margin,
     top: corner,
-    width: columnWidth,
-    height: problemTop - gap - corner,
+    width: keysLeft - 2 * gap - margin,
+    height: height - margin - corner,
   };
   return {
     keypadShape: 'grid' as const,
     scene,
-    problem: { left: margin, top: problemTop, width: columnWidth, height: problemHeight },
-    problemFontSize: font,
     keys: keyGrid(key, keyGap, keysLeft, keysTop),
     key,
   };
 }
 
 /**
- * Telefon na výšku: scéna, pod ní příklad a dole u palce číselník. Na
+ * Telefon na výšku: scéna a dole u palce číselník. Na
  * vyšších telefonech má číselník 3 sloupce s většími tlačítky, když nad ním
  * zbude místo na scénu aspoň `PORTRAIT_STAGE_MIN_ASPECT` šířky; jinak 4
  * sloupce.
@@ -311,19 +303,13 @@ function phonePortraitWithColumns({ width, height, unit, corner, sizes }: Common
   const key = keySize(sizes.maxKey * unit, (columnWidth - (columns - 1) * keyGap) / columns, unit);
   const keysHeight = gridHeight(key, keyGap, columns);
   const keysTop = height - margin - keysHeight;
-  const free = keysTop - gap - corner;
-  const font = problemFont(sizes, free, unit);
-  const problemHeight = font * PROBLEM_LINE;
-  const stageRoom = free - problemHeight - gap;
+  const stageRoom = keysTop - gap - corner;
   const stageHeight = Math.min(stageRoom, columnWidth * PORTRAIT_STAGE_MAX_ASPECT);
-  // Scéna a příklad jsou spolu na středu volného místa nad číselníkem.
+  // Scéna je na středu volného místa nad číselníkem.
   const stageTop = corner + (stageRoom - stageHeight) / 2;
-  const problemTop = stageTop + stageHeight + gap;
   return {
     keypadShape: 'grid' as const,
     scene: { left: margin, top: stageTop, width: columnWidth, height: stageHeight },
-    problem: { left: margin, top: problemTop, width: columnWidth, height: problemHeight },
-    problemFontSize: font,
     keys: keyGrid(key, keyGap, (width - gridWidth(key, keyGap, columns)) / 2, keysTop, columns),
     key,
   };
@@ -351,12 +337,15 @@ export function layoutBusScreen(area: GameArea): BusScreenLayout {
     : phone
       ? phoneLandscapeLayout(common)
       : tabletLayout(common);
+  const plainStage = layoutStage(screen.scene, unit, phone ? 'inFront' : 'beside');
+  const callouts = calloutsAbove(plainStage, sizes, unit);
+  // Značka zastávky v ulici nesmí být pod „−1“, „+1“ ani zeleným číslem.
+  const stage = keepStopSignClear(plainStage, [callouts.change.box, callouts.answer.box], unit);
   return {
     keypadShape: screen.keypadShape,
     stars: starRow(area.width, unit, corner, portrait),
-    stage: layoutStage(screen.scene, unit, phone ? 'inFront' : 'beside'),
-    problem: screen.problem,
-    problemFontSize: screen.problemFontSize,
+    stage,
+    ...callouts,
     keys: screen.keys,
     keyFontSize: screen.key * KEY_LABEL_SHARE,
     keyCornerRadius: screen.key * KEY_CORNER_SHARE,
@@ -364,13 +353,51 @@ export function layoutBusScreen(area: GameArea): BusScreenLayout {
   };
 }
 
+/** Vodorovně na střed `centerX`, ale celé uvnitř scény. */
+function centeredIn(scene: Rect, centerX: number, width: number, inset: number): number {
+  const min = scene.left + inset;
+  const max = scene.left + scene.width - inset - width;
+  return Math.min(max, Math.max(min, centerX - width / 2));
+}
+
 /**
- * Písmo příkladu zastávky `stop`: co největší, ale celý příklad i s odpovědí
- * se vejde do řádku. Krátký „3 − 1 = ?“ je tak na úzkém telefonu větší než
- * nejdelší „10 − 5 + 5 = ?“; mezi zastávkami se to nepozná, příklad
- * přijde vždy znovu po zavření dveří.
+ * Místo nad autobusem pro „−1“ a „+1“ (nad dveřmi) a pro zelené číslo
+ * odpovědi (nad středem autobusu): od horního okraje scény po horní okraj
+ * oken s cestujícími, takže nikoho z počítaných nezakryjí.
  */
-export function problemFontFor(layout: BusScreenLayout, stop: BusStop): number {
-  const padding = 2 * TEXT_PADDING_CSS * layout.unitsPerCssPx;
-  return Math.min(layout.problemFontSize, (layout.problem.width - padding) / problemWidthEm(stop));
+function calloutsAbove(stage: StageLayout, sizes: Sizes, unit: number) {
+  const { scene, bus, door, windows } = stage;
+  const inset = CALLOUT_INSET_CSS * unit;
+  const windowsTop = bus.top + Math.min(...windows.map((window) => window.top));
+  const room = windowsTop - scene.top - inset;
+  const changeFont = Math.min(
+    sizes.maxChangeFont * unit,
+    room / (CALLOUT_LINE * (1 + CHANGE_RISE_LINES)),
+  );
+  const changeWidth = changeFont * CHARACTER_EM * CALLOUT_CHARACTERS;
+  const changeHeight = changeFont * CALLOUT_LINE * (1 + CHANGE_RISE_LINES);
+  const doorCenterX = bus.left + door.left + door.width / 2;
+  const answerFont = Math.min(sizes.maxAnswerFont * unit, room / CALLOUT_LINE);
+  const answerWidth = answerFont * CHARACTER_EM * CALLOUT_CHARACTERS;
+  const answerHeight = answerFont * CALLOUT_LINE;
+  return {
+    change: {
+      box: {
+        left: centeredIn(scene, doorCenterX, changeWidth, inset),
+        top: windowsTop - changeHeight,
+        width: changeWidth,
+        height: changeHeight,
+      },
+      fontSize: changeFont,
+    },
+    answer: {
+      box: {
+        left: centeredIn(scene, bus.left + bus.width / 2, answerWidth, inset),
+        top: windowsTop - answerHeight,
+        width: answerWidth,
+        height: answerHeight,
+      },
+      fontSize: answerFont,
+    },
+  };
 }

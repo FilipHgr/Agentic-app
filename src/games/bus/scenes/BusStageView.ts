@@ -12,7 +12,8 @@ import {
   GET_OFF_HOP_MS,
   GET_OFF_PAUSE_MS,
   GET_OFF_WALK_MS,
-  GET_ON_WALK_MS,
+  GET_ON_REACH_DOOR_MS,
+  SEAT_FADE_MS,
   stopTimeline,
 } from '../logic/busTimeline';
 import type { StopTimeline } from '../logic/busTimeline';
@@ -28,8 +29,6 @@ import {
 
 /** Jak dlouho se nový čekající objeví na zastávce. */
 const APPEAR_MS = 250;
-/** Jak dlouho cestující mizí z okna nebo se v něm objeví. */
-const SEAT_FADE_MS = 180;
 /** Jedno pohoupnutí při chůzi (nahoru a zpět). */
 const STEP_MS = 170;
 /** Sedící se pohupují pomalu, každý jinak rychle (ms jednoho pohybu). */
@@ -65,8 +64,8 @@ export interface BusStageHooks {
  *
  * Místo masky (stencil každý snímek) je nad scénou jednou nakreslený rám
  * v barvě stránky: zaoblené rohy a pruhy vlevo a vpravo od scény, za
- * kterými autobus zajede při příjezdu a odjezdu. Číselník a příklad se
- * kreslí až po scéně, takže jsou nad rámem.
+ * kterými autobus zajede při příjezdu a odjezdu. Číselník a symboly nad
+ * autobusem se kreslí až po scéně, takže jsou nad rámem.
  */
 export class BusStageView {
   private readonly root: Phaser.GameObjects.Container;
@@ -165,12 +164,6 @@ export class BusStageView {
 
   setVisible(visible: boolean): void {
     this.root.setVisible(visible);
-  }
-
-  /** Nad dveřmi autobusu (odtud letí hvězdička, když příklad není vidět). */
-  doorTop(): Point {
-    const { bus, door } = this.layout;
-    return { x: bus.left + door.left + door.width / 2, y: bus.top + door.top };
   }
 
   /**
@@ -496,8 +489,8 @@ export class BusStageView {
 
   private walkIn(walker: Phaser.GameObjects.Image, seat: number, passenger: Passenger): void {
     const { doorFeet } = this.layout;
-    const walkMs = GET_ON_WALK_MS - SEAT_FADE_MS;
-    this.walkTo(walker, doorFeet.x, walkMs, () => {
+    // Ke dveřím dojde přesně, když sezení ukáže „+1“ (#205).
+    this.walkTo(walker, doorFeet.x, GET_ON_REACH_DOOR_MS, () => {
       this.fadeOutAndDestroy(walker);
       const image = this.seatPassenger(seat, passenger).setAlpha(0);
       this.seatImages[seat] = image;

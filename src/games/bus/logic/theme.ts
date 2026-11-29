@@ -1,28 +1,33 @@
 /**
- * Barvy Autobusu (#202) ve stylu ostatních her: tmavý velký příklad na
- * světlém pozadí, šedý otazník, zelená odpověď po správném ťuknutí
- * a číselník jako v Počítání (světle modrá tlačítka s modrými číslicemi).
+ * Barvy Autobusu (#202, #205) ve stylu ostatních her: teplé „−1“ a zelené
+ * „+1“ nad dveřmi, zelené číslo odpovědi po správném ťuknutí a číselník
+ * jako v Počítání (světle modrá tlačítka s modrými číslicemi).
  * K tomu barvy scény: tlumený interiér autobusu za okny, tmavý otvor
  * otevřených dveří, chodník vpředu a modré odznaky s čísly v nápovědě.
  * Čistý TypeScript bez Phaseru.
  */
 
-import {
-  BLUE,
-  PAGE_BACKGROUND,
-  SECONDARY,
-  SUCCESS_GREEN,
-  TEXT,
-  WHITE,
-} from '../../../shared/logic/theme';
+import { BLUE, PAGE_BACKGROUND, SUCCESS_GREEN, WHITE } from '../../../shared/logic/theme';
 
 export { PAGE_BACKGROUND };
 
-/** Příklad pod autobusem. */
-export const PROBLEM_STYLE = {
-  color: TEXT,
-  questionMarkColor: SECONDARY,
+/**
+ * „−1“ a „+1“ nad dveřmi (#205 AC2, AC3) a zelené číslo odpovědi nad
+ * autobusem (#205 AC5). Symboly jsou v kódu, ne v textech jazyka. Bílý
+ * obrys je drží čitelné i nad pestrou ulicí; barvy mají i bez obrysu
+ * kontrast aspoň 3 : 1 proti světlému pozadí.
+ */
+export const CALLOUT_STYLE = {
+  leftSymbol: '−1',
+  boardedSymbol: '+1',
+  /** Teplá oranžovočervená: ubylo. */
+  leftColor: '#C2410C',
+  /** Zelená: přibylo. */
+  boardedColor: SUCCESS_GREEN,
   answerColor: SUCCESS_GREEN,
+  outline: WHITE,
+  /** Tloušťka obrysu jako díl písma. */
+  outlineShare: 0.12,
   fontWeight: 'bold',
 } as const;
 
@@ -37,7 +42,7 @@ export const KEY_STYLE = {
   wrongFill: '#E5E5EA',
   wrongDigit: '#8E8E93',
   fontWeight: 'bold',
-  /** Než se ukáže příklad, je číselník pobledlý a ťuknutí se nepočítají. */
+  /** Než doběhne vystupování a nastupování, je číselník pobledlý a ťuknutí se nepočítají. */
   disabledAlpha: 0.35,
 } as const;
 

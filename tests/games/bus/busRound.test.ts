@@ -15,35 +15,38 @@ import {
   openBus,
   rightAnswer,
   solveStop,
-  waitForProblem,
+  waitForKeypad,
   wrongAnswer,
 } from './busFakes';
 
 /**
- * Testy k #202 AC2 a AC3: kolo na zastávce. Autobus přijede, otevřou se
- * dveře, lidé vystoupí a nastoupí, dveře se zavřou a teprve pak příklad
- * s číselníkem. Správně: hvězdička, autobus odjede a přijede na další
- * zastávku s novým počtem. Chyba: tichý tón, nic se nebere, po 2. chybě
+ * Testy k #202 AC2 a AC3 a #205 AC5: kolo na zastávce. Autobus přijede,
+ * otevřou se dveře, lidé vystoupí a nastoupí, dveře se zavřou a teprve pak
+ * ožije číselník (příklad se neukazuje, viz `busCounting.test.ts`).
+ * Správně: hvězdička, autobus odjede a přijede na další zastávku s novým
+ * počtem. Chyba: tichý tón, nic se nebere, po 2. chybě
  * nápověda s očíslovanými cestujícími.
  */
 
-describe('#202 AC2: příklad přijde, až se zavřou dveře', () => {
-  it('po otevření hry autobus přijíždí a příklad ani číselník ještě nejdou', () => {
+describe('#202 AC2, #205 AC5: číselník ožije, až se zavřou dveře', () => {
+  it('po otevření hry autobus přijíždí a číselník ještě nejde', () => {
     const test = openBus();
     expect(test.changes[0]?.kind).toBe('stopStarted');
     expect(test.session.phase()).toBe('arriving');
-    expect(test.session.problemVisible()).toBe(false);
+    expect(test.session.countingDone()).toBe(false);
     expect(test.session.answer(rightAnswer(test))).toBe('ignored');
   });
 
-  it('příklad se ukáže přesně po příjezdu, vystoupení, nastoupení a zavření dveří', () => {
+  it('číselník ožije přesně po příjezdu, vystoupení, nastoupení a zavření dveří', () => {
     const test = openBus();
     const timeline = stopTimeline(test.session.stop());
-    test.timers.advance(timeline.problemMs - 1);
-    expect(test.session.problemVisible()).toBe(false);
+    test.timers.advance(timeline.keypadMs - 1);
+    expect(test.session.countingDone()).toBe(false);
+    expect(test.session.answer(rightAnswer(test))).toBe('ignored');
     test.timers.advance(1);
-    expect(test.session.problemVisible()).toBe(true);
-    expect(test.changes.map((change) => change.kind)).toEqual(['stopStarted', 'problemShown']);
+    expect(test.session.countingDone()).toBe(true);
+    expect(test.changes.at(-1)?.kind).toBe('keypadReady');
+    expect(test.session.answer(rightAnswer(test))).toBe('correct');
   });
 
   it('dveře se otevřou až po příjezdu, vystupující jdou dřív než nastupující a dveře se zavřou po všech', () => {
@@ -64,33 +67,33 @@ describe('#202 AC2: příklad přijde, až se zavřou dveře', () => {
       }
       const lastWalk = Math.max(...timeline.getOffMs, ...timeline.getOnMs);
       expect(timeline.doorClosesMs).toBeGreaterThan(lastWalk);
-      expect(timeline.problemMs).toBe(timeline.doorClosesMs + DOOR_MS);
+      expect(timeline.keypadMs).toBeGreaterThanOrEqual(timeline.doorClosesMs + DOOR_MS);
     }
   });
 
-  it('ani nejdelší zastávka (5 vystoupí a 5 nastoupí) netrvá do příkladu déle než 9 s', () => {
-    expect(stopTimeline({ before: 10, off: 5, on: 5 }).problemMs).toBeLessThanOrEqual(9000);
+  it('ani nejdelší zastávka (5 vystoupí a 5 nastoupí) netrvá do číselníku déle než 9 s', () => {
+    expect(stopTimeline({ before: 10, off: 5, on: 5 }).keypadMs).toBeLessThanOrEqual(9000);
   });
 });
 
 describe('#202 AC3: správná odpověď dá hvězdičku a autobus jede dál', () => {
   it('po správné odpovědi se přičte hvězdička a zazní veselá melodie', () => {
     const test = openBus();
-    waitForProblem(test);
+    waitForKeypad(test);
     expect(test.session.answer(rightAnswer(test))).toBe('correct');
     expect(test.session.starCount()).toBe(1);
     expect(test.sounds.played).toContain('correct');
     expect(test.session.solvedAnswer()).toBe(rightAnswer(test));
   });
 
-  it('chvíli zůstane vyřešený příklad, pak autobus odjede doprava a přijede na další zastávku', () => {
+  it('chvíli zůstane zelené číslo odpovědi, pak autobus odjede doprava a přijede na další zastávku', () => {
     const test = openBus();
-    waitForProblem(test);
+    waitForKeypad(test);
     const stop = test.session.stop();
     test.session.answer(rightAnswer(test));
     test.timers.advance(SOLVED_PAUSE_MS);
     expect(test.session.phase()).toBe('departing');
-    expect(test.session.problemVisible()).toBe(false);
+    expect(test.session.countingDone()).toBe(false);
     test.timers.advance(DEPART_MS);
     expect(test.session.phase()).toBe('arriving');
     expect(test.session.stop().before).toBe(passengersAfter(stop));
@@ -99,7 +102,7 @@ describe('#202 AC3: správná odpověď dá hvězdičku a autobus jede dál', ()
   it('autobus přijede na další zastávku s tolika lidmi, kolik jich jelo dál, i po mnoha zastávkách', () => {
     const test = openBus({ seed: 7 });
     for (let index = 0; index < 25; index += 1) {
-      waitForProblem(test);
+      waitForKeypad(test);
       const answer = rightAnswer(test);
       solveStop(test);
       expect(test.session.stop().before).toBe(answer);
@@ -108,7 +111,7 @@ describe('#202 AC3: správná odpověď dá hvězdičku a autobus jede dál', ()
 
   it('během odjezdu a příjezdu se ťuknutí do číselníku nepočítají', () => {
     const test = openBus();
-    waitForProblem(test);
+    waitForKeypad(test);
     test.session.answer(rightAnswer(test));
     expect(test.session.answer(rightAnswer(test))).toBe('ignored');
     test.timers.advance(SOLVED_PAUSE_MS);
@@ -136,11 +139,11 @@ describe('#202 AC3: správná odpověď dá hvězdičku a autobus jede dál', ()
 });
 
 describe('#202 AC3: chyba netrestá', () => {
-  it('po špatné odpovědi zazní tichý tón, hvězdička se nebere a příklad zůstává', () => {
+  it('po špatné odpovědi zazní tichý tón, hvězdička se nebere a zastávka zůstává', () => {
     const storage = new MemoryStorage();
     const test = openBus({ storage });
     solveStop(test);
-    waitForProblem(test);
+    waitForKeypad(test);
     const stop = test.session.stop();
     expect(test.session.answer(wrongAnswer(test))).toBe('wrong');
     expect(test.sounds.played).toContain('wrong');
@@ -151,7 +154,7 @@ describe('#202 AC3: chyba netrestá', () => {
 
   it('po chybě jde odpovědět znovu a správná odpověď dá hvězdičku', () => {
     const test = openBus();
-    waitForProblem(test);
+    waitForKeypad(test);
     test.session.answer(wrongAnswer(test));
     expect(test.session.answer(rightAnswer(test))).toBe('correct');
     expect(test.session.starCount()).toBe(1);
@@ -162,7 +165,7 @@ describe('#202 AC3: po 2. chybě nápověda', () => {
   it('nápověda se ukáže po 2. chybě, po 1. ještě ne', () => {
     expect(HINT_AFTER_MISTAKES).toBe(2);
     const test = openBus();
-    waitForProblem(test);
+    waitForKeypad(test);
     test.session.answer(wrongAnswer(test));
     expect(test.session.hintVisible()).toBe(false);
     test.session.answer(wrongAnswer(test));
@@ -172,7 +175,7 @@ describe('#202 AC3: po 2. chybě nápověda', () => {
 
   it('další chyby nápovědu neopakují a nová zastávka začne bez nápovědy', () => {
     const test = openBus();
-    waitForProblem(test);
+    waitForKeypad(test);
     for (let mistake = 0; mistake < 4; mistake += 1) {
       test.session.answer(wrongAnswer(test));
     }

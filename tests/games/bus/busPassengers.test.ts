@@ -15,7 +15,7 @@ import { seededRandom } from './busFakes';
 
 /**
  * Testy k #202 AC2 a AC6: cestující jsou vždy vidět (rozhodnutí
- * vlastníka). Kolik lidí sedí v oknech, odpovídá příkladu před zastávkou
+ * vlastníka). Kolik lidí sedí v oknech, odpovídá zastávce před vystupováním
  * i po ní, vystupuje jen ten, kdo sedí, a nastupující si sedne na volné
  * místo. Cestujících je šest různých (děti i dospělí).
  */

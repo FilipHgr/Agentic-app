@@ -9,16 +9,15 @@ import {
   isSameStop,
   nextStop,
   passengersAfter,
-  problemText,
   stopKind,
 } from '../../../src/games/bus/logic/busStops';
 import type { BusStop } from '../../../src/games/bus/logic/busStops';
-import { seededRandom } from './busFakes';
+import { labelOf, seededRandom } from './busFakes';
 
 /**
- * Testy k #202 AC2 a AC4: příklad podle toho, co se na zastávce stalo,
- * rozsah do 10 (autobus s 10 místy), výsledek ani mezistav nikdy pod 0
- * ani nad 10 a stejný příklad dvakrát po sobě ne. Pravidla jdou v cyklu
+ * Testy k #202 AC2 a AC4: kolik lidí jede dál podle toho, co se na
+ * zastávce stalo, rozsah do 10 (autobus s 10 místy), výsledek ani mezistav nikdy pod 0
+ * ani nad 10 a stejná zastávka dvakrát po sobě ne. Pravidla jdou v cyklu
  * přes všechny počty v autobuse a dlouhou jízdu se seedem.
  */
 
@@ -44,7 +43,7 @@ describe('#202 AC4: počet v autobuse je vždy 0 až 10', () => {
   it('výsledek ani mezistav po vystoupení nikdy neklesne pod 0 ani nepřeleze 10', () => {
     for (let before = 0; before <= BUS_SEATS; before += 1) {
       for (const stop of allStops(before)) {
-        const label = problemText(stop);
+        const label = labelOf(stop);
         expect(afterGettingOff(stop), label).toBeGreaterThanOrEqual(0);
         expect(afterGettingOff(stop), label).toBeLessThanOrEqual(BUS_SEATS);
         expect(passengersAfter(stop), label).toBeGreaterThanOrEqual(0);
@@ -55,9 +54,9 @@ describe('#202 AC4: počet v autobuse je vždy 0 až 10', () => {
 
   it('na každé zastávce někdo vystoupí nebo nastoupí, nikdy víc než 5 najednou', () => {
     for (const stop of RIDES) {
-      expect(stop.off + stop.on, problemText(stop)).toBeGreaterThan(0);
-      expect(stop.off, problemText(stop)).toBeLessThanOrEqual(MAX_CHANGE);
-      expect(stop.on, problemText(stop)).toBeLessThanOrEqual(MAX_CHANGE);
+      expect(stop.off + stop.on, labelOf(stop)).toBeGreaterThan(0);
+      expect(stop.off, labelOf(stop)).toBeLessThanOrEqual(MAX_CHANGE);
+      expect(stop.on, labelOf(stop)).toBeLessThanOrEqual(MAX_CHANGE);
     }
   });
 
@@ -115,19 +114,17 @@ describe('#202 AC4: stejný příklad dvakrát po sobě nepřijde', () => {
   });
 });
 
-describe('#202 AC2: příklad odpovídá tomu, co se na zastávce stalo', () => {
-  it('jen vystupují: „5 − 2 = ?“', () => {
-    expect(problemText({ before: 5, off: 2, on: 0 })).toBe('5 − 2 = ?');
+describe('#202 AC2: kolik lidí jede dál, odpovídá tomu, co se na zastávce stalo', () => {
+  it('jen vystupují: 5 přijelo, 2 vystoupili, dál jedou 3', () => {
+    expect(passengersAfter({ before: 5, off: 2, on: 0 })).toBe(3);
   });
 
-  it('jen nastupují: „3 + 2 = ?“', () => {
-    expect(problemText({ before: 3, off: 0, on: 2 })).toBe('3 + 2 = ?');
+  it('jen nastupují: 3 přijeli, 2 nastoupili, dál jede 5', () => {
+    expect(passengersAfter({ before: 3, off: 0, on: 2 })).toBe(5);
   });
 
-  it('obojí: „5 − 2 + 1 = ?“ a odpověď je 4', () => {
-    const stop = { before: 5, off: 2, on: 1 };
-    expect(problemText(stop)).toBe('5 − 2 + 1 = ?');
-    expect(passengersAfter(stop)).toBe(4);
+  it('obojí: 5 přijelo, 2 vystoupili, 1 nastoupil, dál jedou 4', () => {
+    expect(passengersAfter({ before: 5, off: 2, on: 1 })).toBe(4);
   });
 
   it('při jízdě přijdou všechny tři druhy zastávek', () => {

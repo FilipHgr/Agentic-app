@@ -7,6 +7,7 @@ import type {
   BusSoundName,
 } from '../../../src/games/bus/logic/busSession';
 import { passengersAfter } from '../../../src/games/bus/logic/busStops';
+import type { BusStop } from '../../../src/games/bus/logic/busStops';
 import type { KeyRewards } from '../../../src/shared/logic/keyRewards';
 import type { MapProgressStore } from '../../../src/shared/logic/progressMap';
 import type { KeyValueStorage } from '../../../src/shared/storage/keyValueStorage';
@@ -190,6 +191,11 @@ export function openBus(
   return { session, timers, sounds, changes };
 }
 
+/** Popis zastávky v hlášce testu: „5 −2 +1“ (kolik přijelo, vystoupilo, nastoupilo). */
+export function labelOf(stop: BusStop): string {
+  return `${stop.before} −${stop.off} +${stop.on}`;
+}
+
 /** Kolik lidí jede dál: správná odpověď rozehrané zastávky. */
 export function rightAnswer(test: TestBus): number {
   return passengersAfter(test.session.stop());
@@ -200,16 +206,16 @@ export function wrongAnswer(test: TestBus): number {
   return rightAnswer(test) === 0 ? 1 : 0;
 }
 
-/** Počká, až se zavřou dveře a ukáže se příklad. */
-export function waitForProblem(test: TestBus): void {
-  for (let step = 0; step < 200 && !test.session.problemVisible(); step += 1) {
+/** Počká, až lidé dovystupují a donastupují, zavřou se dveře a ožije číselník. */
+export function waitForKeypad(test: TestBus): void {
+  for (let step = 0; step < 200 && !test.session.countingDone(); step += 1) {
     test.timers.advance(100);
   }
 }
 
-/** Dítě počká na příklad, odpoví správně a počká, až autobus přijede na další zastávku. */
+/** Dítě počká na číselník, odpoví správně a počká, až autobus přijede na další zastávku. */
 export function solveStop(test: TestBus): void {
-  waitForProblem(test);
+  waitForKeypad(test);
   test.session.answer(rightAnswer(test));
   for (let step = 0; step < 400 && test.session.phase() !== 'arriving'; step += 1) {
     test.timers.advance(100);

@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { layoutBusScreen, problemFontFor } from '../../../src/games/bus/logic/busLayout';
-import type { BusScreenLayout, Rect } from '../../../src/games/bus/logic/busLayout';
-import { WIDEST_STOP, allStops, solvedText } from '../../../src/games/bus/logic/busStops';
-import type { BusStop } from '../../../src/games/bus/logic/busStops';
+import { layoutBusScreen } from '../../../src/games/bus/logic/busLayout';
+import type { BusScreenLayout, Rect, TextArea } from '../../../src/games/bus/logic/busLayout';
+import { STREET_IMAGE, stopSignBox } from '../../../src/games/bus/logic/busStage';
+import { CALLOUT_STYLE } from '../../../src/games/bus/logic/theme';
 import { homeButtonFor } from '../../../src/shared/logic/homeButton';
 import { settingsGearFor } from '../../../src/shared/logic/settingsGear';
 import { gameAreaFor } from '../../../src/shared/logic/viewportLayout';
 import type { GameArea } from '../../../src/shared/logic/viewportLayout';
 import { LANGUAGES, selectLanguage } from '../../../src/shared/texts/languages';
 import type { Language } from '../../../src/shared/texts/languages';
-import { HOME_SCREEN_WINDOWS, LAYOUT_RULES, textFitViolations } from '../../shared/layoutRules';
+import { HOME_SCREEN_WINDOWS, LAYOUT_RULES } from '../../shared/layoutRules';
 import type { LayoutItem, LayoutScene } from '../../shared/layoutRules';
 import {
   IPAD_WINDOWS,
@@ -25,13 +25,15 @@ import {
 import type { Box, TestWindow } from '../../shared/viewportFixtures';
 
 /**
- * Testy k #202 AC7: rozložení Autobusu na iPadu, telefonu na šířku i na
- * výšku jako pravidla v cyklu přes zkušební okna a oba jazyky (obrazovka
- * hry texty nemá, příklad a číslice jsou symboly, rozložení musí v každém
- * jazyce vyjít stejně). Společná pravidla: vejde se do okna i mimo
- * výřez, nic se nepřekrývá (ani s domečkem a rohem kolečka), tlačítka
- * číselníku aspoň 64 px, mezi nimi aspoň 8 px a aspoň 4 px od okraje.
- * K tomu nejdelší příklad „10 − 5 + 5 = 10“ se vejde do svého řádku.
+ * Testy k #202 AC7 a #205: rozložení Autobusu na iPadu, telefonu na šířku
+ * i na výšku jako pravidla v cyklu přes zkušební okna a oba jazyky
+ * (obrazovka hry texty nemá, „−1“, „+1“ a číslice jsou symboly, rozložení
+ * musí v každém jazyce vyjít stejně). Společná pravidla: vejde se do okna
+ * i mimo výřez, nic se nepřekrývá (ani s domečkem a rohem kolečka),
+ * tlačítka číselníku aspoň 64 px, mezi nimi aspoň 8 px a aspoň 4 px od
+ * okraje. Příklad nikde není (#205 AC1); „−1“, „+1“ a zelené číslo
+ * odpovědi jsou ve scéně nad okny s cestujícími, mimo značku zastávky
+ * a dost velké.
  */
 
 /** Okno mimo telefon i iPad: zmenšené zobrazení celé plochy 1024 × 768. */
@@ -54,20 +56,12 @@ const DEVICE_WINDOWS: readonly TestWindow[] = [
 /** Ve zmenšeném zobrazení se jen kontroluje, že se všechno vejde a nepřekrývá. */
 const SCALED_RULES = ['vejde se do okna i mimo výřez', 'nic se nepřekrývá'];
 
-/** Číslice v tlačítku i v příkladu jsou tučné a široké asi 0,6 písma. */
+/** Číslice a symboly jsou tučné a široké asi 0,6 písma. */
 const DIGIT_WIDTH = 0.6;
 
-/** Nejmenší písmo příkladu v CSS px na zařízení: příklad je velký (#202). */
-const MIN_PROBLEM_FONT_CSS = 32;
-
-/** Jedna zastávka za každou délku příkladu (s odpovědí), od „0 + 1 = 1“ po „10 − 5 + 5 = 10“. */
-const PROBLEM_SHAPES: readonly BusStop[] = [
-  ...new Map(
-    Array.from({ length: 11 }, (_, before) => allStops(before))
-      .flat()
-      .map((stop) => [solvedText(stop).length, stop] as const),
-  ).values(),
-];
+/** Nejmenší písmo „−1“ a „+1“ v CSS px: na iPadu 48 px (#205 AC4), na telefonu 28 px. */
+const MIN_CHANGE_FONT_TABLET_CSS = 48;
+const MIN_CHANGE_FONT_PHONE_CSS = 28;
 
 afterEach(() => {
   selectLanguage('cs');
@@ -147,19 +141,6 @@ function sceneOf(screen: Screen): LayoutScene {
       ...corners(window),
       ...stars,
       { name: 'scéna s autobusem', box: cssOf(layout.stage.scene, area) },
-      {
-        name: 'příklad',
-        box: cssOf(layout.problem, area),
-        texts: PROBLEM_SHAPES.map((stop) => {
-          const font = problemFontFor(layout, stop) * area.scale;
-          return {
-            text: solvedText(stop),
-            fontSize: font,
-            charWidth: DIGIT_WIDTH,
-            lineHeight: font,
-          };
-        }),
-      },
       ...layout.keys.map((key): LayoutItem => ({
         name: `tlačítko ${key.value}`,
         box: cssOf(key.rect, area),
@@ -181,12 +162,6 @@ describe('#202 AC7: rozložení dodrží společná pravidla v každém okně a 
     });
   }
 
-  it('každý příklad od „0 + 1 = 1“ po nejdelší „10 − 5 + 5 = 10“ se vejde do svého řádku', () => {
-    for (const scene of DEVICE_SCENES) {
-      expect(textFitViolations(scene), scene.label).toEqual([]);
-    }
-  });
-
   it('ve zmenšeném zobrazení se všechno vejde a nic se nepřekrývá', () => {
     for (const name of SCALED_RULES) {
       const rule = LAYOUT_RULES[name];
@@ -203,44 +178,164 @@ describe('#202 AC7: rozložení dodrží společná pravidla v každém okně a 
   });
 });
 
-describe('#202 AC7: hierarchie obrazovky', () => {
-  it('příklad je velký: i nejdelší má písmo aspoň 32 px a na iPadu větší než čísla v číselníku', () => {
-    for (const screen of screensOf(DEVICE_WINDOWS)) {
-      const font = problemFontFor(screen.layout, WIDEST_STOP) * screen.area.scale;
-      expect(font, screen.label).toBeGreaterThanOrEqual(MIN_PROBLEM_FONT_CSS);
-      if (screen.area.mode === 'tablet') {
-        expect(font, screen.label).toBeGreaterThan(screen.layout.keyFontSize * screen.area.scale);
+/** Kde jsou okna s cestujícími zaparkovaného autobusu (herní jednotky). */
+function seatWindowsOf(layout: BusScreenLayout): Rect[] {
+  const { bus, windows } = layout.stage;
+  return windows.map((window) => ({
+    ...window,
+    left: bus.left + window.left,
+    top: bus.top + window.top,
+  }));
+}
+
+function inside(inner: Box, outer: Box): boolean {
+  return (
+    inner.left >= outer.left - 0.01 &&
+    inner.right <= outer.right + 0.01 &&
+    inner.top >= outer.top - 0.01 &&
+    inner.bottom <= outer.bottom + 0.01
+  );
+}
+
+function overlapsBox(first: Box, second: Box): boolean {
+  return (
+    first.left < second.right - 0.01 &&
+    second.left < first.right - 0.01 &&
+    first.top < second.bottom - 0.01 &&
+    second.top < first.bottom - 0.01
+  );
+}
+
+/** Plochy nad autobusem: „−1“ a „+1“ i zelené číslo odpovědi. */
+function calloutsOf(layout: BusScreenLayout): Array<{ name: string; area: TextArea }> {
+  return [
+    { name: '„−1“ a „+1“', area: layout.change },
+    { name: 'zelené číslo odpovědi', area: layout.answer },
+  ];
+}
+
+describe('#205: „−1“, „+1“ a zelené číslo nad autobusem', () => {
+  it('jsou celé ve scéně s autobusem', () => {
+    for (const screen of screensOf([...DEVICE_WINDOWS, SCALED_WINDOW])) {
+      const scene = cssOf(screen.layout.stage.scene, screen.area);
+      for (const { name, area } of calloutsOf(screen.layout)) {
+        expect(inside(cssOf(area.box, screen.area), scene), `${screen.label}: ${name}`).toBe(true);
       }
     }
   });
 
-  it('krátký příklad má aspoň tak velké písmo jako nejdelší', () => {
-    for (const screen of screensOf(DEVICE_WINDOWS)) {
-      const short = problemFontFor(screen.layout, { before: 3, off: 1, on: 0 });
-      expect(short, screen.label).toBeGreaterThanOrEqual(
-        problemFontFor(screen.layout, WIDEST_STOP),
+  it('nezakryjí žádné okno s počítanými cestujícími (#205 AC4)', () => {
+    for (const screen of screensOf([...DEVICE_WINDOWS, SCALED_WINDOW])) {
+      for (const { name, area } of calloutsOf(screen.layout)) {
+        const box = cssOf(area.box, screen.area);
+        for (const [index, window] of seatWindowsOf(screen.layout).entries()) {
+          expect(
+            overlapsBox(box, cssOf(window, screen.area)),
+            `${screen.label}: ${name} a okno ${index + 1}`,
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('neleží přes značku zastávky v ulici (modré kolečko s autobusem)', () => {
+    for (const screen of screensOf([...DEVICE_WINDOWS, SCALED_WINDOW])) {
+      const sign = cssOf(stopSignBox(screen.layout.stage.background), screen.area);
+      for (const { name, area } of calloutsOf(screen.layout)) {
+        expect(
+          overlapsBox(cssOf(area.box, screen.area), sign),
+          `${screen.label}: ${name} a značka`,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it('i po posunutí ulice kvůli značce pokryje ulice celou scénu', () => {
+    for (const screen of screensOf([...DEVICE_WINDOWS, SCALED_WINDOW])) {
+      const { scene, background } = screen.layout.stage;
+      const imageRight = background.x + STREET_IMAGE.width * background.scale;
+      expect(background.x, screen.label).toBeLessThanOrEqual(scene.left + 0.01);
+      expect(imageRight, screen.label).toBeGreaterThanOrEqual(scene.left + scene.width - 0.01);
+      expect(background.crop.left * background.scale + background.x, screen.label).toBeCloseTo(
+        scene.left,
       );
     }
   });
 
-  it('příklad je pod scénou s autobusem (#202 AC2)', () => {
+  it('„−1“ a „+1“ vyskočí nad dveřmi', () => {
     for (const screen of screensOf(DEVICE_WINDOWS)) {
-      const scene = cssOf(screen.layout.stage.scene, screen.area);
-      const problem = cssOf(screen.layout.problem, screen.area);
-      expect(problem.top, screen.label).toBeGreaterThanOrEqual(scene.bottom);
+      const { bus, door } = screen.layout.stage;
+      const box = screen.layout.change.box;
+      const doorLeft = bus.left + door.left;
+      expect(box.left, screen.label).toBeLessThan(doorLeft + door.width);
+      expect(box.left + box.width, screen.label).toBeGreaterThan(doorLeft);
+      expect(box.top + box.height, screen.label).toBeLessThanOrEqual(
+        bus.top + door.top + door.height,
+      );
     }
   });
 
-  it('číselník má tlačítka 0 až 10, na telefonu na výšku je dole pod příkladem', () => {
+  it('„−1“ a „+1“ mají na iPadu písmo aspoň 48 px, na telefonu aspoň 28 px, a vejdou se do své plochy', () => {
+    for (const screen of screensOf(DEVICE_WINDOWS)) {
+      const font = screen.layout.change.fontSize * screen.area.scale;
+      const min =
+        screen.area.mode === 'tablet' ? MIN_CHANGE_FONT_TABLET_CSS : MIN_CHANGE_FONT_PHONE_CSS;
+      expect(font, screen.label).toBeGreaterThanOrEqual(min);
+      const box = cssOf(screen.layout.change.box, screen.area);
+      for (const symbol of [CALLOUT_STYLE.leftSymbol, CALLOUT_STYLE.boardedSymbol]) {
+        expect(box.right - box.left, `${screen.label}: ${symbol}`).toBeGreaterThanOrEqual(
+          [...symbol].length * DIGIT_WIDTH * font - 0.01,
+        );
+      }
+      expect(box.bottom - box.top, screen.label).toBeGreaterThanOrEqual(font);
+    }
+  });
+
+  it('zelené číslo odpovědi je velké: aspoň jako „−1“ a na iPadu větší než čísla v číselníku, i „10“ se vejde', () => {
+    for (const screen of screensOf(DEVICE_WINDOWS)) {
+      const { answer, change, keyFontSize } = screen.layout;
+      expect(answer.fontSize, screen.label).toBeGreaterThanOrEqual(change.fontSize);
+      if (screen.area.mode === 'tablet') {
+        expect(answer.fontSize, screen.label).toBeGreaterThan(keyFontSize);
+      }
+      expect(answer.box.width, screen.label).toBeGreaterThanOrEqual(
+        2 * DIGIT_WIDTH * answer.fontSize - 0.01,
+      );
+      expect(answer.box.height, screen.label).toBeGreaterThanOrEqual(answer.fontSize);
+    }
+  });
+});
+
+describe('#202 AC7: hierarchie obrazovky', () => {
+  it('příklad nemá místo: scéna s autobusem sahá až k číselníku (#205 AC1)', () => {
+    for (const screen of screensOf(DEVICE_WINDOWS)) {
+      const scene = cssOf(screen.layout.stage.scene, screen.area);
+      const keysTop = Math.min(
+        ...screen.layout.keys.map((key) => cssOf(key.rect, screen.area).top),
+      );
+      const gap = screen.area.mode === 'tablet' ? 16 : 12;
+      if (screen.area.mode === 'phoneLandscape') {
+        // Na šířku je číselník vedle scény a scéna sahá ke spodnímu okraji.
+        const free = freeAreaOf(screen.window);
+        expect(free.bottom - scene.bottom, screen.label).toBeLessThanOrEqual(8 + 0.01);
+      } else if (screen.area.mode === 'tablet') {
+        expect(keysTop - scene.bottom, screen.label).toBeLessThanOrEqual(gap + 0.01);
+      } else {
+        expect(scene.bottom, screen.label).toBeLessThanOrEqual(keysTop);
+      }
+    }
+  });
+
+  it('číselník má tlačítka 0 až 10, na telefonu na výšku je dole pod scénou', () => {
     for (const screen of screensOf(DEVICE_WINDOWS)) {
       expect(
         screen.layout.keys.map((key) => key.value),
         screen.label,
       ).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
       if (screen.area.mode === 'phonePortrait') {
-        const problem = cssOf(screen.layout.problem, screen.area);
+        const scene = cssOf(screen.layout.stage.scene, screen.area);
         for (const key of screen.layout.keys) {
-          expect(cssOf(key.rect, screen.area).top, screen.label).toBeGreaterThan(problem.bottom);
+          expect(cssOf(key.rect, screen.area).top, screen.label).toBeGreaterThan(scene.bottom);
         }
       }
     }

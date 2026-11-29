@@ -66,6 +66,12 @@ export const STREET_IMAGE = {
   busWheelsY: 525,
 } as const;
 
+/** Kolečko značky zastávky (modré s autobusem) v obrázku ulice, v px obrázku. */
+export const STOP_SIGN: Rect = { left: 742, top: 230, width: 62, height: 64 };
+
+/** Mezera mezi značkou zastávky a symboly nad autobusem v CSS px. */
+const SIGN_CLEARANCE_CSS = 8;
+
 /** Velikost obrázků cestujících v px (stojí celí, průhledné pozadí). */
 export const PASSENGER_IMAGES: Readonly<Record<PassengerKind, { width: number; height: number }>> =
   {
@@ -366,3 +372,71 @@ export function standingHeightOf(stage: StageLayout, kind: PassengerKind): numbe
 
 /** Kolik míst je v autobuse (5 oken po 2); musí sedět s `BUS_SEATS`. */
 export const STAGE_SEATS = BUS_WINDOWS.length * SEAT_X_SHARES.length;
+
+/** Kde je kolečko značky zastávky ve scéně (herní jednotky). */
+export function stopSignBox(background: BackgroundPlacement): Rect {
+  return {
+    left: background.x + STOP_SIGN.left * background.scale,
+    top: background.y + STOP_SIGN.top * background.scale,
+    width: STOP_SIGN.width * background.scale,
+    height: STOP_SIGN.height * background.scale,
+  };
+}
+
+function overlapsRect(first: Rect, second: Rect): boolean {
+  return (
+    first.left < second.left + second.width &&
+    second.left < first.left + first.width &&
+    first.top < second.top + second.height &&
+    second.top < first.top + first.height
+  );
+}
+
+/** Ulice posunutá vodorovně o `dx`, výřez podle nového místa. */
+function shiftedBackground(scene: Rect, background: BackgroundPlacement, dx: number) {
+  const x = background.x + dx;
+  return {
+    ...background,
+    x,
+    crop: { ...background.crop, left: (scene.left - x) / background.scale },
+  };
+}
+
+/**
+ * Ulice posunutá tak, aby kolečko značky zastávky nebylo pod plochami
+ * `boxes` (symboly „−1“, „+1“ a zelené číslo nad autobusem, #205):
+ * značka se posune vlevo nebo vpravo od nich, kam je to blíž a kde ulice
+ * dál pokryje celou scénu. Když značka plochám nepřekáží, ulice zůstane.
+ */
+export function keepStopSignClear(
+  stage: StageLayout,
+  boxes: readonly Rect[],
+  unit: number,
+): StageLayout {
+  const { scene, background } = stage;
+  const gap = SIGN_CLEARANCE_CSS * unit;
+  const sign = stopSignBox(background);
+  const padded = {
+    left: sign.left - gap,
+    top: sign.top - gap,
+    width: sign.width + 2 * gap,
+    height: sign.height + 2 * gap,
+  };
+  const inRow = boxes.filter(
+    (box) => box.top < padded.top + padded.height && padded.top < box.top + box.height,
+  );
+  if (!inRow.some((box) => overlapsRect(box, padded))) {
+    return stage;
+  }
+  const left = Math.min(...inRow.map((box) => box.left));
+  const right = Math.max(...inRow.map((box) => box.left + box.width));
+  const minX = scene.left + scene.width - STREET_IMAGE.width * background.scale;
+  const maxX = scene.left;
+  const shifts = [left - gap - (sign.left + sign.width), right + gap - sign.left]
+    .filter((dx) => background.x + dx >= minX && background.x + dx <= maxX)
+    .sort((first, second) => Math.abs(first) - Math.abs(second));
+  const dx = shifts[0];
+  return dx === undefined
+    ? stage
+    : { ...stage, background: shiftedBackground(scene, background, dx) };
+}

@@ -118,28 +118,3 @@ export function firstPassengers(random: () => number): number {
   const choices = FIRST_PASSENGERS_MAX - FIRST_PASSENGERS_MIN + 1;
   return FIRST_PASSENGERS_MIN + Math.min(choices - 1, Math.floor(random() * choices));
 }
-
-/**
- * Příklad podle toho, co se na zastávce stalo: „5 − 2 = ?“, „3 + 2 = ?“,
- * při obojím „5 − 2 + 1 = ?“ (#202 AC2). Znaménka, „=“ a „?“ jsou
- * symboly, ne texty jazyka.
- */
-export function problemText(stop: BusStop): string {
-  const parts = [String(stop.before)];
-  if (stop.off > 0) {
-    parts.push('−', String(stop.off));
-  }
-  if (stop.on > 0) {
-    parts.push('+', String(stop.on));
-  }
-  parts.push('=', '?');
-  return parts.join(' ');
-}
-
-/** Příklad s doplněnou odpovědí („5 − 2 = 3“) po správné odpovědi. */
-export function solvedText(stop: BusStop): string {
-  return problemText(stop).replace('?', String(passengersAfter(stop)));
-}
-
-/** Nejdelší příklad, podle kterého se počítá písmo: „10 − 5 + 5 = ?“. */
-export const WIDEST_STOP: BusStop = { before: 10, off: 5, on: 5 };
