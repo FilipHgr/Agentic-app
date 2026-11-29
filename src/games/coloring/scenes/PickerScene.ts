@@ -48,7 +48,11 @@ import {
 } from '../logic/pickerLayout';
 import type { AlbumLayout, BigPictureLayout, PickerLayout } from '../logic/pickerLayout';
 import { PICKER_PLACES } from '../logic/pickerLayout';
-import { openPictureLocks, unlockPaintedPictures } from '../logic/pictureLocks';
+import { checkPaintedPicturesOnce } from '../logic/freeUnlockCheck';
+import { openPictureLocks } from '../logic/pictureLocks';
+import { afterRealTime } from '../logic/realTime';
+import { finishUnlock } from '../logic/unlockFinish';
+import { checkablePictures, prepareOutlinesInTurn } from '../logic/outlinePreparation';
 import type { PictureLocks } from '../logic/pictureLocks';
 import { loadPicturePreview, previewOfColors } from '../logic/picturePreview';
 import { COLORING_PICTURES } from '../logic/pictureSet';
@@ -292,7 +296,7 @@ export class PickerScene extends Phaser.Scene {
     this.settling = this.settleSwap();
     this.album = null;
     this.readAlbumAgain();
-    void this.unlockPaintedOnce(this.albumReading);
+    this.unlockPaintedOnce(this.albumReading);
     this.listen();
     const screen = this.choice.screen();
     if (screen.kind === 'opening') {
@@ -308,16 +312,28 @@ export class PickerScene extends Phaser.Scene {
    * odemkne jen omalovánky zkontrolované dřív (#195). Dostane jen omalovánky s připraveným obrysem;
    * ostatní se zkontrolují při dalším otevření a klíč je do té doby neodemkne.
    */
-  private async unlockPaintedOnce(reading: Promise<AlbumContents>): Promise<void> {
-    const album = await reading;
-    if (!this.running) {
-      return;
-    }
-    unlockPaintedPictures({
+  private unlockPaintedOnce(reading: Promise<AlbumContents>): void {
+    // Kontrola proběhne i po chybě čtení a klíč na ni nečeká déle než limit (#203).
+    checkPaintedPicturesOnce({
+      reading,
+      pictures: () => this.albumPictures,
       storage: this.readHost()?.storage,
-      pictures: this.albumPictures,
-      album,
+      isRunning: () => this.running,
+      after: afterRealTime,
+      onReady: () => this.onFreeCheckReady(),
+      onChecked: (late) => {
+        if (late && this.painting === null && this.choice.screen().kind === 'picker') {
+          // Dodatečná kontrola po limitu: zámky podle ní.
+          this.showLocks();
+        }
+        // Až po odemčení zdarma, aby se rozmalovaná stránka neschovala do alba nepřečtená (#141).
+        void this.showMoves(this.choice.movePagesToAlbum());
+      },
     });
+  }
+
+  /** Odemčení zdarma proběhlo (nebo vypršel limit): klíč, který čekal, se utratí nebo vrátí. */
+  private onFreeCheckReady(): void {
     this.locksReady = true;
     if (this.painting === null && this.choice.screen().kind === 'picker') {
       this.showLocks();
@@ -327,8 +343,6 @@ export class PickerScene extends Phaser.Scene {
     if (waitedTap !== null) {
       this.onPreviewTap(waitedTap, waitedTap.index);
     }
-    // Až po odemčení zdarma, aby se rozmalovaná stránka neschovala do alba nepřečtená (#141).
-    void this.showMoves(this.choice.movePagesToAlbum());
   }
 
   /** Rozložení výběru se šipkami, když má sada víc stránek (#150). */
@@ -351,17 +365,12 @@ export class PickerScene extends Phaser.Scene {
    * spočítají po jedné, každá v dalším snímku.
    */
   private loadPictures(): PictureAssets[] {
-    let previous: Promise<unknown> = Promise.resolve();
-    return COLORING_PICTURES.map((picture) => {
-      const image = loadOutlineImage(picture);
-      const prepared = previous
-        .then(nextFrame)
-        .then(() => image)
-        .then((loaded) =>
-          preparePicture(picture, loaded, PICTURE_PIXEL_WIDTH, PICTURE_PIXEL_HEIGHT),
-        );
-      previous = prepared;
-      return { picture, image, prepared };
+    // Selhání jedné omalovánky (Safari) nezastaví přípravu dalších (#203).
+    return prepareOutlinesInTurn(COLORING_PICTURES, {
+      load: loadOutlineImage,
+      prepare: (picture, loaded) =>
+        preparePicture(picture, loaded, PICTURE_PIXEL_WIDTH, PICTURE_PIXEL_HEIGHT),
+      pause: nextFrame,
     });
   }
 
@@ -548,11 +557,9 @@ export class PickerScene extends Phaser.Scene {
   }
 
   /** Omalovánky sady s vykresleným obrysem, až jsou všechny připravené. */
-  private async preparedAlbumPictures(): Promise<AlbumPicture[]> {
-    const prepared = await Promise.all(this.assets.map((each) => each.prepared));
-    return prepared
-      .filter((each) => each.outline.drawn)
-      .map((each) => ({ identity: each.picture, regions: each.regions }));
+  private preparedAlbumPictures(): Promise<AlbumPicture[]> {
+    // Omalovánka, kterou nešlo připravit, do alba ani ke kontrole nepatří (#203).
+    return checkablePictures(this.assets);
   }
 
   /**
@@ -1451,14 +1458,7 @@ export class PickerScene extends Phaser.Scene {
         // Druhé ťuknutí (#159 AC3): klíč se v zámku otočí, ukazatel ubere klíč,
         // zámek se otevře a pak malování.
         this.sounds.play(tap.tones);
-        this.keyIndicatorView.turnKey(() => {
-          if (!this.running) {
-            return;
-          }
-          this.showKeyIndicator();
-          this.keyIndicatorView.pulse();
-          this.openUnlocked(tap.picture, tile);
-        });
+        this.showUnlockAfterSpend(tap.picture, tile);
         return;
       case 'open':
         this.sounds.play(tap.tones);
@@ -1473,17 +1473,38 @@ export class PickerScene extends Phaser.Scene {
     }
   }
 
-  /** Zámek odemčené omalovánky se otevře a pak se otevře malování (#140 AC5). */
-  private openUnlocked(picture: PictureIdentity, tile: PreviewTileView | undefined): void {
-    if (tile === undefined) {
-      this.openPainting(picture);
-      return;
-    }
-    tile.openLock(() => {
-      // Zámek zmizí i se zrušenou dlaždicí (odchod ze hry): malování jen v běžící scéně.
-      if (this.running) {
-        this.openPainting(picture);
-      }
+  /**
+   * Po utraceném klíči (#140 AC5, #159 AC3): klíč se v zámku otočí,
+   * ukazatel ubere klíč, zámek se otevře a pak malování. Když animace
+   * v Safari selže (plátno nad limitem paměti) nebo nedoběhne, zámek se
+   * schová a malování se otevře i tak; herní smyčka se nezastaví (#203).
+   */
+  private showUnlockAfterSpend(picture: PictureIdentity, tile: PreviewTileView | undefined): void {
+    finishUnlock({
+      turnKey: (done) => this.keyIndicatorView.turnKey(done),
+      showSpentKey: () => {
+        this.showKeyIndicator();
+        this.keyIndicatorView.pulse();
+      },
+      openLock: (done) => {
+        if (tile === undefined) {
+          done();
+          return;
+        }
+        tile.openLock(done);
+      },
+      showUnlocked: () => {
+        this.keyIndicatorView.dropLooseKey();
+        tile?.setLocked(false);
+        this.showKeyIndicator();
+      },
+      openPainting: () => {
+        if (this.choice.screen().kind === 'opening' && this.painting === null) {
+          this.openPainting(picture);
+        }
+      },
+      isRunning: () => this.running,
+      after: afterRealTime,
     });
   }
 

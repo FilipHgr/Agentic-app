@@ -12,6 +12,8 @@
  */
 
 import { blankPaperRegions, isBlankPaper } from '../logic/blankPaper';
+import { waitForOutlineImage } from '../logic/outlineImageLoad';
+import { afterRealTime } from '../logic/realTime';
 import { buildRegionMap, outlineFromImage } from '../logic/regionMap';
 import type { RegionMap } from '../logic/regionMap';
 import type { PictureIdentity } from '../logic/savedPicture';
@@ -99,15 +101,22 @@ async function loadSvgOutline(svg: string): Promise<HTMLImageElement | null> {
   }
 }
 
-/** Obrázek z adresy; `null`, když se nenačte. */
+/**
+ * Obrázek z adresy; `null`, když se nenačte. Zamítnuté `decode()` u načteného
+ * obrázku (Safari) obrázek nezahodí (#203, `waitForOutlineImage`).
+ */
 async function loadImageFrom(url: string): Promise<HTMLImageElement | null> {
   try {
     const image = new Image();
     image.src = url;
-    await image.decode();
-    return image;
-  } catch (error) {
+    // Události načtení přijdou až po tomto kroku, čekání je proto zachytí.
+    if (await waitForOutlineImage(image, afterRealTime)) {
+      return image;
+    }
     // Obrázek se nenačetl: plocha zůstane bez obrysu jako jedna oblast, hrát jde dál.
+    console.warn('obrys omalovánky se nenačetl', url);
+    return null;
+  } catch (error) {
     console.warn('obrys omalovánky se nenačetl', error);
     return null;
   }

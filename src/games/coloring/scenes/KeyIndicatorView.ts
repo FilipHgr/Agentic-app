@@ -280,6 +280,14 @@ export class KeyIndicatorView {
     });
   }
 
+  /**
+   * Záchrana po utraceném klíči (#203): klíč mimo ukazatel hned zmizí bez
+   * animace; ukazatel nakreslí znovu scéna.
+   */
+  dropLooseKey(): void {
+    this.destroyLooseKey(false);
+  }
+
   /** Klíč odletí zpátky do ukazatele a zmizí (#159 AC4). */
   returnKey(): void {
     const key = this.looseKey;

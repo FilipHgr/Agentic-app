@@ -39,17 +39,18 @@ const BITMAP_ICON_URLS: Readonly<Record<string, string>> = Object.fromEntries(
 /** Velikost, ve které Phaser SVG načte; ostré velikosti se z něj kreslí znovu. */
 const SOURCE_SIZE_PX = 128;
 
-function sourceKey(file: string): string {
+/** Klíč načteného zdroje ikony `file` v texturách scény (#203: i pro testy). */
+export function iconSourceKey(file: string): string {
   return `coloringIcon:${file}`;
 }
 
 /** Načte SVG a obrázky WebP všech ikon; volá se v `preload` scény. */
 export function preloadToolIcons(scene: Phaser.Scene): void {
   for (const [file, url] of Object.entries(ICON_URLS)) {
-    scene.load.svg(sourceKey(file), url, { width: SOURCE_SIZE_PX, height: SOURCE_SIZE_PX });
+    scene.load.svg(iconSourceKey(file), url, { width: SOURCE_SIZE_PX, height: SOURCE_SIZE_PX });
   }
   for (const [file, url] of Object.entries(BITMAP_ICON_URLS)) {
-    scene.load.image(sourceKey(file), url);
+    scene.load.image(iconSourceKey(file), url);
   }
 }
 
@@ -68,7 +69,7 @@ export function toolIconTexture(scene: Phaser.Scene, tool: ToolId, sideCss: numb
  * `null`, když se SVG nenačetlo.
  */
 export function iconFileTexture(scene: Phaser.Scene, file: string, sideCss: number): string | null {
-  const source = sourceKey(file);
+  const source = iconSourceKey(file);
   if (!scene.textures.exists(source)) {
     return null;
   }
@@ -82,16 +83,26 @@ export function iconFileTexture(scene: Phaser.Scene, file: string, sideCss: numb
   if (!(image instanceof HTMLImageElement)) {
     return null;
   }
-  const texture = scene.textures.createCanvas(key, pixels, pixels);
-  if (texture === null) {
+  try {
+    const texture = scene.textures.createCanvas(key, pixels, pixels);
+    if (texture === null) {
+      return null;
+    }
+    // SVG obrázek se v plátně vykreslí vektorově přímo ve velikosti textury,
+    // WebP se zmenší (čtvercový obrázek, poměr stran zůstane).
+    texture.context.imageSmoothingQuality = 'high';
+    texture.context.drawImage(image, 0, 0, pixels, pixels);
+    texture.refresh();
+    return key;
+  } catch (error) {
+    // Safari nad limitem paměti pláten vrátí místo kontextu `null` a Phaser
+    // vyhodí výjimku (#203): ikona bude bez obrázku, hra jede dál.
+    console.warn('Omalovánky: ikonu nejde nakreslit', file, error);
+    if (scene.textures.exists(key)) {
+      scene.textures.remove(key);
+    }
     return null;
   }
-  // SVG obrázek se v plátně vykreslí vektorově přímo ve velikosti textury,
-  // WebP se zmenší (čtvercový obrázek, poměr stran zůstane).
-  texture.context.imageSmoothingQuality = 'high';
-  texture.context.drawImage(image, 0, 0, pixels, pixels);
-  texture.refresh();
-  return key;
 }
 
 /**
