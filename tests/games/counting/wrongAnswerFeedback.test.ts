@@ -10,7 +10,7 @@ import {
 } from '../../../src/games/counting/logic/answerRound';
 import type { AnswerRound } from '../../../src/games/counting/logic/answerRound';
 import { SOUNDS, soundForOutcome } from '../../../src/games/counting/logic/answerSounds';
-import type { Stroke } from '../../../src/games/counting/logic/digitRecognition';
+import type { Stroke } from '../../../src/shared/logic/digitRecognition';
 import type { Problem } from '../../../src/games/counting/logic/problems';
 import type { GameSettings } from '../../../src/games/counting/logic/settings';
 import { answerButtonLook, KEYPAD_BUTTON_STYLE } from '../../../src/games/counting/logic/theme';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { recognizeDigit } from '../../../src/games/counting/logic/digitRecognition';
-import type { Stroke } from '../../../src/games/counting/logic/digitRecognition';
+import { recognizeDigit } from '../../../src/shared/logic/digitRecognition';
+import type { Stroke } from '../../../src/shared/logic/digitRecognition';
 
 import { NOT_DIGITS, SCRIBBLES, SHORT_DASHES, TAPS } from './notDigitStrokes';
 import { WRITING_AREA, densify, placeStroke, uciTestSamples } from './penDigits';

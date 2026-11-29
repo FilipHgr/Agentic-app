@@ -4,7 +4,7 @@
  * `digitRecognition.slow.test.ts` a `phonePortraitRecognition.slow.test.ts` (#56, AC6).
  */
 
-import type { Stroke, StrokePoint } from '../../../src/games/counting/logic/digitRecognition';
+import type { Stroke, StrokePoint } from '../../../src/shared/logic/digitRecognition';
 
 import { WRITING_AREA } from './penDigits';
 

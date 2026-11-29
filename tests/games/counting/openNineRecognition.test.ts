@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { AnswerRound } from '../../../src/games/counting/logic/answerRound';
 import { isHintVisible } from '../../../src/games/counting/logic/answerRound';
-import { recognizeDigit } from '../../../src/games/counting/logic/digitRecognition';
-import type { Stroke } from '../../../src/games/counting/logic/digitRecognition';
+import { recognizeDigit } from '../../../src/shared/logic/digitRecognition';
+import type { Stroke } from '../../../src/shared/logic/digitRecognition';
 import type { Problem } from '../../../src/games/counting/logic/problems';
 import {
   RECOGNITION_DELAY_MS,

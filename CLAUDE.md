@@ -108,9 +108,10 @@ Webová hra v prohlížeči na výuku matematiky pro děti.
   hry a test hranic. Pomalé testy hry (soubory `*.slow.test.ts`)
   `test:<hra>` vynechává, mají vlastní skupinu níž.
 - `npm run test:recognition` pomalé testy rozpoznávání psaní (soubory
-  `*.slow.test.ts` v `tests/games/counting/`). Pouští se při změně
-  rozpoznávání, jeho vzorů, sady vzorků nebo testů skupiny (`test:changed`
-  ji pustí sám) a vždy v `npm test`, a tedy i v CI.
+  `*.slow.test.ts` v `tests/games/counting/`). Rozpoznávání číslic a jeho
+  vzory jsou ve sdílené části (`src/shared/logic/digitRecognition.ts`,
+  `digitTemplates.ts`). Pouští se při změně rozpoznávání, jeho vzorů,
+  sady vzorků nebo testů skupiny (`test:changed` ji pustí sám) a vždy v `npm test`, a tedy i v CI.
 - `npm run test:coloring:slow` pomalé testy ukládání obrázku Omalovánek
   (matice těsných tahů, soubory `*.slow.test.ts` v `tests/games/coloring/`).
   Pouští se při změně kódování vrstvy barev (`colorLayerCode.ts`), záznamu

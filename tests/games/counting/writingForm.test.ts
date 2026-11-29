@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  recognizeDigit,
-  recognizeDigitWithForm,
-} from '../../../src/games/counting/logic/digitRecognition';
-import type { Stroke, WritingForm } from '../../../src/games/counting/logic/digitRecognition';
+import { recognizeDigit, recognizeDigitWithForm } from '../../../src/shared/logic/digitRecognition';
+import type { Stroke, WritingForm } from '../../../src/shared/logic/digitRecognition';
 
 import { NOT_DIGITS } from './notDigitStrokes';
 import {

@@ -66,10 +66,13 @@ interface SlowTestGroup {
   readonly matches: (path: string) => boolean;
 }
 
-/** Soubory, na kterých závisí pomalé testy rozpoznávání psaní (#80, AC5). */
+/**
+ * Soubory, na kterých závisí pomalé testy rozpoznávání psaní (#80, AC5).
+ * Rozpoznávání a vzory jsou od #208 ve sdílené části.
+ */
 const RECOGNITION_PATHS: ReadonlySet<string> = new Set([
-  'src/games/counting/logic/digitRecognition.ts',
-  'src/games/counting/logic/digitTemplates.ts',
+  'src/shared/logic/digitRecognition.ts',
+  'src/shared/logic/digitTemplates.ts',
   'tests/games/counting/penDigits.ts',
   'tests/games/counting/notDigitStrokes.ts',
 ]);
@@ -170,6 +173,9 @@ export function planChangedTests(
     for (const group of SLOW_TEST_GROUPS) {
       if (group.matches(path)) {
         slowGroups.add(group);
+        // Skupina se pouští za svou hrou, i když se změnil soubor ve sdílené
+        // části (rozpoznávání od #208); rychlé testy psaní jsou v testech hry.
+        gameIds.add(group.gameId);
       }
     }
     const part = partOfPath(path);

@@ -7,7 +7,7 @@
  */
 
 import type { AnswerRound, TapOutcome } from './answerRound';
-import type { Stroke, WritingAreaSize } from './digitRecognition';
+import type { Stroke, WritingAreaSize } from '../../../shared/logic/strokes';
 import { isCorrectAnswer } from './problems';
 import {
   RECOGNITION_DELAY_MS,

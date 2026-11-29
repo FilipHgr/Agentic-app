@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
 
-import { recognizeDigit } from '../../../src/games/counting/logic/digitRecognition';
-import { DIGIT_TEMPLATES } from '../../../src/games/counting/logic/digitTemplates';
+import { recognizeDigit } from '../../../src/shared/logic/digitRecognition';
+import { DIGIT_TEMPLATES } from '../../../src/shared/logic/digitTemplates';
 import { loadDigitRecognizer } from '../../../src/games/counting/logic/recognizerLoading';
 
 /**
@@ -35,8 +35,8 @@ const ENTRY = 'src/main.ts';
 const GAME_ENTRIES = Object.keys(SOURCES).filter((path) =>
   /^src\/games\/[^/]+\/index\.ts$/.test(path),
 );
-const TEMPLATES = 'src/games/counting/logic/digitTemplates.ts';
-const RECOGNITION = 'src/games/counting/logic/digitRecognition.ts';
+const TEMPLATES = 'src/shared/logic/digitTemplates.ts';
+const RECOGNITION = 'src/shared/logic/digitRecognition.ts';
 
 /** Zdroják bez komentářů, aby se nepočítaly importy zmíněné v dokumentaci. */
 function withoutComments(text: string): string {

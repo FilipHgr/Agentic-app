@@ -16,8 +16,8 @@ import {
   playStateAfterResize,
 } from '../../../src/games/counting/logic/deviceLayout';
 import type { PanelPlacement, PlayState } from '../../../src/games/counting/logic/deviceLayout';
-import { recognizeDigit } from '../../../src/games/counting/logic/digitRecognition';
-import type { Stroke, WritingAreaSize } from '../../../src/games/counting/logic/digitRecognition';
+import { recognizeDigit } from '../../../src/shared/logic/digitRecognition';
+import type { Stroke, WritingAreaSize } from '../../../src/shared/logic/digitRecognition';
 import { startDotCounting } from '../../../src/games/counting/logic/dotCounting';
 import type { Problem } from '../../../src/games/counting/logic/problems';
 import { STAR_SIZE, slotWidth } from '../../../src/games/counting/logic/screenLayout';

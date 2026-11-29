@@ -7,7 +7,7 @@ import {
   tapAnswer,
 } from '../../../src/games/counting/logic/answerRound';
 import type { AnswerRound } from '../../../src/games/counting/logic/answerRound';
-import type { Stroke } from '../../../src/games/counting/logic/digitRecognition';
+import type { Stroke } from '../../../src/shared/logic/digitRecognition';
 import { gameAreaFor } from '../../../src/shared/logic/viewportLayout';
 import {
   layoutPhoneHint,

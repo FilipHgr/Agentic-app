@@ -12,7 +12,7 @@
  */
 
 import type { AnswerRound } from './answerRound';
-import type { WritingAreaSize } from './digitRecognition';
+import type { WritingAreaSize } from '../../../shared/logic/strokes';
 import { canCountDots } from './dotCounting';
 import type { DotCounting } from './dotCounting';
 import { visibleGroups } from './phoneHint';

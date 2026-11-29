@@ -19,7 +19,7 @@ export type LoadRecognizer = () => Promise<DigitRecognizer>;
 
 /** Dynamický import: Vite z rozpoznávání a vzorů udělá samostatný soubor. */
 export const loadDigitRecognizer: LoadRecognizer = () =>
-  import('./digitRecognition').then((module) => module.recognizeDigit);
+  import('../../../shared/logic/digitRecognition').then((module) => module.recognizeDigit);
 
 export interface RecognizerLoading {
   status(): RecognizerLoadStatus;

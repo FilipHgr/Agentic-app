@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { recognizeDigit } from '../../../src/games/counting/logic/digitRecognition';
-import type { Stroke, StrokePoint } from '../../../src/games/counting/logic/digitRecognition';
+import { recognizeDigit } from '../../../src/shared/logic/digitRecognition';
+import type { Stroke, StrokePoint } from '../../../src/shared/logic/digitRecognition';
 
 /**
  * Pojistka k připomínce vlastníka k #41 (devítka poznaná jako 4): úprava,

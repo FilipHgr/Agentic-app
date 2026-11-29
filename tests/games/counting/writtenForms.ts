@@ -8,7 +8,7 @@ import type {
   Stroke,
   StrokePoint,
   WritingAreaSize,
-} from '../../../src/games/counting/logic/digitRecognition';
+} from '../../../src/shared/logic/digitRecognition';
 
 /** Plocha na psaní, do které se kreslí pevné tvary (stejná jako u sady UCI). */
 export const FORM_AREA: WritingAreaSize = { width: 320, height: 320 };

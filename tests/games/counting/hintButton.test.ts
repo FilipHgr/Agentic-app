@@ -14,7 +14,7 @@ import { SOUNDS } from '../../../src/games/counting/logic/answerSounds';
 import { STAR_FLIGHT_MS } from '../../../src/games/counting/logic/countingSession';
 import type { CountingSession } from '../../../src/games/counting/logic/countingSession';
 import { playStateAfterResize } from '../../../src/games/counting/logic/deviceLayout';
-import type { Stroke } from '../../../src/games/counting/logic/digitRecognition';
+import type { Stroke } from '../../../src/shared/logic/digitRecognition';
 import { countDot, startDotCounting } from '../../../src/games/counting/logic/dotCounting';
 import type { Problem } from '../../../src/games/counting/logic/problems';
 import { CLOSED_SETTINGS, openSettings } from '../../../src/games/counting/logic/settingsSession';

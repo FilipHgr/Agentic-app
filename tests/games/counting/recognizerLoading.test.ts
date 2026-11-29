@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createAnswerRound, tapAnswer } from '../../../src/games/counting/logic/answerRound';
-import type { Stroke } from '../../../src/games/counting/logic/digitRecognition';
+import type { Stroke } from '../../../src/shared/logic/digitRecognition';
 import { createRecognizerLoading } from '../../../src/games/counting/logic/recognizerLoading';
 import type {
   LoadRecognizer,

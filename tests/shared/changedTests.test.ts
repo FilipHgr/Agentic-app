@@ -283,20 +283,46 @@ const COUNTING_WITH_RECOGNITION: ChangedTestsPlan = {
   scripts: ['test:counting', 'test:recognition', 'test:whole'],
 };
 
+/**
+ * Rozpoznávání a jeho vzory jsou od #208 ve sdílené části: jejich změna
+ * pustí sdílenou část, testy Počítání (rychlé testy psaní) i skupinu.
+ */
+const SHARED_COUNTING_WITH_RECOGNITION: ChangedTestsPlan = {
+  headline: 'Testy: shared, counting, rozpoznávání, celek',
+  scripts: ['test:shared', 'test:counting', 'test:recognition', 'test:whole'],
+};
+
 const COUNTING_ONLY: ChangedTestsPlan = {
   headline: 'Testy: counting, celek',
   scripts: ['test:counting', 'test:whole'],
 };
 
 describe('#80 AC5: změna rozpoznávání pustí skupinu rozpoznávání', () => {
-  it('změna rozpoznávání, jeho vzorů, pomůcek se vzorky nebo testů skupiny pustí testy Počítání a skupinu', () => {
+  it('změna rozpoznávání nebo jeho vzorů ve sdílené části pustí sdílenou část, testy Počítání a skupinu', () => {
     expectEachPlan(
       [
         {
           label: 'rozpoznávání číslic',
-          paths: ['src/games/counting/logic/digitRecognition.ts'],
+          paths: ['src/shared/logic/digitRecognition.ts'],
         },
-        { label: 'vzory rozpoznávání', paths: ['src/games/counting/logic/digitTemplates.ts'] },
+        { label: 'vzory rozpoznávání', paths: ['src/shared/logic/digitTemplates.ts'] },
+        {
+          label: 'víc souborů rozpoznávání naráz pustí skupinu jen jednou',
+          paths: [
+            'src/shared/logic/digitRecognition.ts',
+            'src/shared/logic/digitTemplates.ts',
+            'tests/games/counting/penDigits.ts',
+            'tests/games/counting/digitRecognition.slow.test.ts',
+          ],
+        },
+      ],
+      SHARED_COUNTING_WITH_RECOGNITION,
+    );
+  });
+
+  it('změna pomůcek se vzorky nebo testů skupiny pustí testy Počítání a skupinu', () => {
+    expectEachPlan(
+      [
         { label: 'pomůcka se vzorky', paths: ['tests/games/counting/penDigits.ts'] },
         { label: 'pomůcka s nečíslicemi', paths: ['tests/games/counting/notDigitStrokes.ts'] },
         {
@@ -312,11 +338,10 @@ describe('#80 AC5: změna rozpoznávání pustí skupinu rozpoznávání', () =>
           paths: ['tests/games/counting/twoDigitRecognition.slow.test.ts'],
         },
         {
-          label: 'víc souborů rozpoznávání naráz pustí skupinu jen jednou',
+          label: 'víc pomůcek a testů skupiny naráz pustí skupinu jen jednou',
           paths: [
-            'src/games/counting/logic/digitRecognition.ts',
-            'src/games/counting/logic/digitTemplates.ts',
             'tests/games/counting/penDigits.ts',
+            'tests/games/counting/notDigitStrokes.ts',
             'tests/games/counting/digitRecognition.slow.test.ts',
           ],
         },
@@ -333,7 +358,7 @@ describe('#80 AC5: změna rozpoznávání pustí skupinu rozpoznávání', () =>
         { label: 'trénovací část sady vzorků', paths: ['data/pendigits/pendigits.tra'] },
         {
           label: 'sada vzorků spolu s rozpoznáváním',
-          paths: ['data/pendigits/pendigits.tes', 'src/games/counting/logic/digitRecognition.ts'],
+          paths: ['data/pendigits/pendigits.tes', 'src/shared/logic/digitRecognition.ts'],
         },
       ],
       ALL_TESTS,
@@ -411,11 +436,8 @@ describe('#80 AC6: okrajové případy skupiny rozpoznávání', () => {
     const cases: readonly (PlanCase & { readonly expected: ChangedTestsPlan })[] = [
       {
         label: 'příklady a rozpoznávání',
-        paths: [
-          'src/games/counting/logic/problems.ts',
-          'src/games/counting/logic/digitRecognition.ts',
-        ],
-        expected: COUNTING_WITH_RECOGNITION,
+        paths: ['src/games/counting/logic/problems.ts', 'src/shared/logic/digitRecognition.ts'],
+        expected: SHARED_COUNTING_WITH_RECOGNITION,
       },
       {
         label: 'rychlý test Počítání a pomůcka se vzorky v obráceném pořadí',
@@ -424,7 +446,7 @@ describe('#80 AC6: okrajové případy skupiny rozpoznávání', () => {
       },
       {
         label: 'sdílená část, menu, Počítání a vzory rozpoznávání',
-        paths: ['src/games/counting/logic/digitTemplates.ts', 'src/menu/a.ts', 'src/shared/a.ts'],
+        paths: ['src/shared/logic/digitTemplates.ts', 'src/menu/a.ts', 'src/shared/a.ts'],
         expected: {
           headline: 'Testy: shared, menu, counting, rozpoznávání, celek',
           scripts: ['test:shared', 'test:menu', 'test:counting', 'test:recognition', 'test:whole'],
@@ -432,10 +454,16 @@ describe('#80 AC6: okrajové případy skupiny rozpoznávání', () => {
       },
       {
         label: 'druhá hra a rozpoznávání: skupina za Počítáním, ne na konci',
-        paths: ['src/games/shapes/a.ts', 'src/games/counting/logic/digitRecognition.ts'],
+        paths: ['src/games/shapes/a.ts', 'src/shared/logic/digitRecognition.ts'],
         expected: {
-          headline: 'Testy: counting, rozpoznávání, shapes, celek',
-          scripts: ['test:counting', 'test:recognition', 'test:shapes', 'test:whole'],
+          headline: 'Testy: shared, counting, rozpoznávání, shapes, celek',
+          scripts: [
+            'test:shared',
+            'test:counting',
+            'test:recognition',
+            'test:shapes',
+            'test:whole',
+          ],
         },
       },
     ];
@@ -493,8 +521,8 @@ describe('#117 AC3: změna jen dokumentace pustí jen kontroly celku', () => {
       },
       {
         label: 'rozpoznávání',
-        paths: ['src/games/counting/logic/digitRecognition.ts'],
-        expected: COUNTING_WITH_RECOGNITION,
+        paths: ['src/shared/logic/digitRecognition.ts'],
+        expected: SHARED_COUNTING_WITH_RECOGNITION,
       },
       {
         label: 'sdílená část a menu',
@@ -686,18 +714,16 @@ describe('#119: změna ukládání obrázku pustí pomalé testy Omalovánek', (
       },
       {
         label: 'rozpoznávání psaní',
-        paths: ['src/games/counting/logic/digitRecognition.ts'],
-        expected: COUNTING_WITH_RECOGNITION,
+        paths: ['src/shared/logic/digitRecognition.ts'],
+        expected: SHARED_COUNTING_WITH_RECOGNITION,
       },
       {
         label: 'ukládání obrázku i rozpoznávání: každá skupina hned za svou hrou',
-        paths: [
-          'src/games/counting/logic/digitRecognition.ts',
-          'src/games/coloring/logic/savedPicture.ts',
-        ],
+        paths: ['src/shared/logic/digitRecognition.ts', 'src/games/coloring/logic/savedPicture.ts'],
         expected: {
-          headline: 'Testy: coloring, ukládání obrázku, counting, rozpoznávání, celek',
+          headline: 'Testy: shared, coloring, ukládání obrázku, counting, rozpoznávání, celek',
           scripts: [
+            'test:shared',
             'test:coloring',
             'test:coloring:slow',
             'test:counting',

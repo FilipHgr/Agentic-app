@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { isHintVisible, tapAnswer } from '../../../src/games/counting/logic/answerRound';
 import type { AnswerRound } from '../../../src/games/counting/logic/answerRound';
-import { recognizeDigit } from '../../../src/games/counting/logic/digitRecognition';
-import type { Stroke, WritingAreaSize } from '../../../src/games/counting/logic/digitRecognition';
+import { recognizeDigit } from '../../../src/shared/logic/digitRecognition';
+import type { Stroke, WritingAreaSize } from '../../../src/shared/logic/digitRecognition';
 import type { Problem } from '../../../src/games/counting/logic/problems';
 import { layoutWritingScreen } from '../../../src/games/counting/logic/screenLayout';
 import { STARS_PER_SET, createStarProgress, starsAfterTap } from '../../../src/shared/logic/stars';

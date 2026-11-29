@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { recognizeDigit } from '../../../src/games/counting/logic/digitRecognition';
+import { recognizeDigit } from '../../../src/shared/logic/digitRecognition';
 
 import { WRITING_AREA, uciTestSamples } from './penDigits';
 import type { PenDigitSample } from './penDigits';

@@ -9,7 +9,7 @@
  * měřily jen zapamatování sady.
  */
 
-import type { Stroke, StrokePoint } from '../../../src/games/counting/logic/digitRecognition';
+import type { Stroke, StrokePoint } from '../../../src/shared/logic/digitRecognition';
 
 /** Popsaný zápis číslice: jak vznikl a jeho tahy. */
 export interface ShapedDigit {

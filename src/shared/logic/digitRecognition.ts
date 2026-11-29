@@ -1,14 +1,15 @@
 /**
  * Rozpoznání jedné číslice napsané prstem (#41). Běží jen v zařízení:
  * zápis se porovná se vzory z veřejné sady UCI (`digitTemplates.ts`)
- * a vyhraje číslice nejpodobnějších vzorů. Čistý TypeScript bez Phaseru.
+ * a vyhraje číslice nejpodobnějších vzorů. Od #208 ve sdílené části, aby ho
+ * mohly používat všechny hry s psaním číslic. Čistý TypeScript bez Phaseru.
  */
 
-import type { Stroke, StrokePoint, WritingAreaSize } from '../../../shared/logic/strokes';
+import type { Stroke, StrokePoint, WritingAreaSize } from './strokes';
 import { DIGIT_TEMPLATES, OPEN_NINE_TEMPLATES } from './digitTemplates';
 
 /** Bod tahu, tah a velikost plochy na psaní jsou od #188 společné všem hrám s psaním prstem. */
-export type { Stroke, StrokePoint, WritingAreaSize } from '../../../shared/logic/strokes';
+export type { Stroke, StrokePoint, WritingAreaSize } from './strokes';
 
 /** Kolik bodů má zápis po převzorkování, stejně jako vzory v sadě UCI. */
 const SAMPLE_POINTS = 8;

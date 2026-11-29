@@ -7,7 +7,7 @@ import {
   tapAnswer,
 } from '../../../src/games/counting/logic/answerRound';
 import type { AnswerRound } from '../../../src/games/counting/logic/answerRound';
-import type { Stroke } from '../../../src/games/counting/logic/digitRecognition';
+import type { Stroke } from '../../../src/shared/logic/digitRecognition';
 import type { Problem } from '../../../src/games/counting/logic/problems';
 import {
   START_PROGRESS,
