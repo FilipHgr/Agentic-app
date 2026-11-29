@@ -373,3 +373,4 @@ změní starší, napiš nové a u starého doplň „(nahrazeno)“.
 - 2026-11-29 Omalovánky s nedotaženými čarami (kočka, pejsek, jednorožec, dinosaurus): obrázky zůstanou stejné, malování se změní tak, aby barva nepřetekla přes čáru (obarví se jen to, kam se z místa tahu dá dojít bez překročení čáry) (#204).
 - 2026-11-29 Autobus bez příkladu: dítě jen určí, kolik lidí jede dál. Nástup ukazuje zelené „+1“ a stoupající tón, výstup „−1“ a klesající tón, aby dítě vidělo, že nastoupení je plus a vystoupení mínus (#205).
 - 2026-11-29 Autobus: místo „−1“/„+1“ po jednom jedno trvalé číslo za zastávku („−3“, „+2“, u smíšené obě), vidět až do odjezdu; nástup a výstup asi dvakrát pomaleji (#209, nahrazuje #205 AC2–AC4).
+- 2026-11-29 Autobus: zastávka podle #209 je moc pomalá, časy asi 1,4× první verze (5 + 5 asi 14 s). Nad autobusem je vidět počet lidí při příjezdu, během zastávky se nemění, po správné odpovědi se přepíše na nový (#210, nahrazuje 2× z #209).
