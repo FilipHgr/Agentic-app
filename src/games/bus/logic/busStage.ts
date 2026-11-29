@@ -404,7 +404,7 @@ function shiftedBackground(scene: Rect, background: BackgroundPlacement, dx: num
 
 /**
  * Ulice posunutá tak, aby kolečko značky zastávky nebylo pod plochami
- * `boxes` (symboly „−1“, „+1“ a zelené číslo nad autobusem, #205):
+ * `boxes` (čísla zastávky „−N“, „+N“ a zelené číslo nad autobusem, #205, #209):
  * značka se posune vlevo nebo vpravo od nich, kam je to blíž a kde ulice
  * dál pokryje celou scénu. Když značka plochám nepřekáží, ulice zůstane.
  */

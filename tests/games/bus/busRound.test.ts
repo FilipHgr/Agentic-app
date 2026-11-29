@@ -71,8 +71,8 @@ describe('#202 AC2, #205 AC5: číselník ožije, až se zavřou dveře', () => 
     }
   });
 
-  it('ani nejdelší zastávka (5 vystoupí a 5 nastoupí) netrvá do číselníku déle než 9 s', () => {
-    expect(stopTimeline({ before: 10, off: 5, on: 5 }).keypadMs).toBeLessThanOrEqual(9000);
+  it('ani nejdelší zastávka (5 vystoupí a 5 nastoupí) netrvá do číselníku déle než 20 s (#209 AC4, dřív 9 s)', () => {
+    expect(stopTimeline({ before: 10, off: 5, on: 5 }).keypadMs).toBeLessThanOrEqual(20_000);
   });
 });
 

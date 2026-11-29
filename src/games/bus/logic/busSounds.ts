@@ -2,9 +2,10 @@
  * Tóny Autobusu (#202): veselá melodie za správnou odpověď, jeden tichý
  * hluboký tón za chybu (žádný bzučák, chyba netrestá), jemné ťuknutí při
  * rozsvícení každého cestujícího v nápovědě, krátké „cink“ dveří
- * a slavnostní melodie po zaplnění řady hvězdiček. Ke každému „−1“ zazní
- * krátký klesající tón a ke každému „+1“ stoupající (#205 AC2, AC3), aby
- * dítě slyšelo, že ubylo nebo přibylo. Zvuky mapy postupu
+ * a slavnostní melodie po zaplnění řady hvězdiček. Za každého
+ * vystupujícího zazní krátký klesající tón a za každého nastupujícího
+ * stoupající (#205 AC2, AC3, #209 AC3), aby dítě slyšelo, že ubylo nebo
+ * přibylo. Zvuky mapy postupu
  * (krok, cíl, půlka klíče) jsou společné všem hrám (#193). Čistý
  * TypeScript bez Web Audio.
  */
@@ -44,13 +45,13 @@ const HINT_COUNT_TONES: readonly Tone[] = [
   { frequencyHz: 987.77, startSeconds: 0, durationSeconds: 0.07, volume: 0.12 },
 ];
 
-/** Vystoupil cestující („−1“): dva tóny dolů. */
+/** Vystoupil cestující: dva tóny dolů. */
 const PASSENGER_LEFT_TONES: readonly Tone[] = [
   { frequencyHz: 659.25, startSeconds: 0, durationSeconds: 0.1, volume: 0.18 },
   { frequencyHz: 440, startSeconds: 0.09, durationSeconds: 0.14, volume: 0.18 },
 ];
 
-/** Nastoupil cestující („+1“): dva tóny nahoru. */
+/** Nastoupil cestující: dva tóny nahoru. */
 const PASSENGER_BOARDED_TONES: readonly Tone[] = [
   { frequencyHz: 440, startSeconds: 0, durationSeconds: 0.1, volume: 0.18 },
   { frequencyHz: 659.25, startSeconds: 0.09, durationSeconds: 0.14, volume: 0.18 },

@@ -489,7 +489,7 @@ export class BusStageView {
 
   private walkIn(walker: Phaser.GameObjects.Image, seat: number, passenger: Passenger): void {
     const { doorFeet } = this.layout;
-    // Ke dveřím dojde přesně, když sezení ukáže „+1“ (#205).
+    // Ke dveřím dojde přesně, když zazní tón nastupujícího (#205, #209).
     this.walkTo(walker, doorFeet.x, GET_ON_REACH_DOOR_MS, () => {
       this.fadeOutAndDestroy(walker);
       const image = this.seatPassenger(seat, passenger).setAlpha(0);

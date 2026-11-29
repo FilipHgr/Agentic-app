@@ -1,6 +1,6 @@
 /**
- * Barvy Autobusu (#202, #205) ve stylu ostatních her: teplé „−1“ a zelené
- * „+1“ nad dveřmi, zelené číslo odpovědi po správném ťuknutí a číselník
+ * Barvy Autobusu (#202, #205, #209) ve stylu ostatních her: teplé „−N“
+ * a zelené „+N“ nad dveřmi, zelené číslo odpovědi po správném ťuknutí a číselník
  * jako v Počítání (světle modrá tlačítka s modrými číslicemi).
  * K tomu barvy scény: tlumený interiér autobusu za okny, tmavý otvor
  * otevřených dveří, chodník vpředu a modré odznaky s čísly v nápovědě.
@@ -12,14 +12,15 @@ import { BLUE, PAGE_BACKGROUND, SUCCESS_GREEN, WHITE } from '../../../shared/log
 export { PAGE_BACKGROUND };
 
 /**
- * „−1“ a „+1“ nad dveřmi (#205 AC2, AC3) a zelené číslo odpovědi nad
- * autobusem (#205 AC5). Symboly jsou v kódu, ne v textech jazyka. Bílý
+ * Čísla zastávky nad dveřmi (#209: „−3“ za vystupující, „+2“ za
+ * nastupující) a zelené číslo odpovědi nad autobusem (#205 AC5). Znaménka
+ * jsou symboly v kódu, ne v textech jazyka. Bílý
  * obrys je drží čitelné i nad pestrou ulicí; barvy mají i bez obrysu
  * kontrast aspoň 3 : 1 proti světlému pozadí.
  */
 export const CALLOUT_STYLE = {
-  leftSymbol: '−1',
-  boardedSymbol: '+1',
+  leftSign: '−',
+  boardedSign: '+',
   /** Teplá oranžovočervená: ubylo. */
   leftColor: '#C2410C',
   /** Zelená: přibylo. */
@@ -76,3 +77,8 @@ export const BADGE_STYLE = {
   digit: WHITE,
   fontWeight: 'bold',
 } as const;
+
+/** Text čísla zastávky nad dveřmi: „−3“ za vystupující, „+2“ za nastupující (#209). */
+export function changeLabel(kind: 'left' | 'boarded', count: number): string {
+  return `${kind === 'left' ? CALLOUT_STYLE.leftSign : CALLOUT_STYLE.boardedSign}${count}`;
+}

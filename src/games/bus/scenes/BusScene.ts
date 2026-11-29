@@ -20,7 +20,7 @@ import type { Seats, StopPlan } from '../logic/busPassengers';
 import { createBusSession } from '../logic/busSession';
 import type { BusChange, BusRudy, BusSession } from '../logic/busSession';
 import { BUS_SOUNDS } from '../logic/busSounds';
-import { BUS_SEATS } from '../logic/busStops';
+import { BUS_SEATS, stopKind } from '../logic/busStops';
 import { BusCallouts } from './BusCallouts';
 import { BusKeypad } from './BusKeypad';
 import { BusStageView } from './BusStageView';
@@ -34,9 +34,9 @@ const STAR_FLIGHT_MS = 600;
  * děje (zastávka, odpovědi, nápověda, hvězdičky, oslava, uložení), řídí
  * sezení `busSession.ts`. Nahoře sdílená řada hvězdiček, pod ní scéna
  * s autobusem (`BusStageView`) a číselník 0 až 10 (`BusKeypad`). Příklad
- * se neukazuje (#205): nad dveřmi vyskočí „−1“ za každého vystupujícího
- * a „+1“ za každého nastupujícího a po správné odpovědi je nad autobusem
- * velké zelené číslo (`BusCallouts`). Rozložení se bere podle herní plochy (iPad,
+ * se neukazuje (#205): nad dveřmi naskočí „−N“ za všechny vystupující
+ * a „+N“ za všechny nastupující, vidět až do odjezdu (#209), a po správné
+ * odpovědi je nad autobusem velké zelené číslo (`BusCallouts`). Rozložení se bere podle herní plochy (iPad,
  * telefon na šířku i na výšku) a po otočení se překreslí bez nové
  * zastávky. Po 10. hvězdičce Rudy, konfety a karta se společnou mapou
  * postupu jako ve Znaménkách. Rudy je zatím bez hlasu: nahrávky všech
@@ -155,10 +155,8 @@ export class BusScene extends Phaser.Scene {
         this.startStop();
         break;
       case 'passengerLeft':
-        this.callouts?.showChange('left');
-        break;
       case 'passengerBoarded':
-        this.callouts?.showChange('boarded');
+        this.showCounts(true);
         break;
       case 'keypadReady':
         this.keypad?.setEnabled(true);
@@ -177,6 +175,7 @@ export class BusScene extends Phaser.Scene {
         break;
       case 'departing':
         this.callouts?.hideAnswer();
+        this.callouts?.fadeOutCounts();
         this.keypad?.setEnabled(false);
         this.keypad?.resetLooks();
         this.stage?.depart();
@@ -226,6 +225,13 @@ export class BusScene extends Phaser.Scene {
     }
   }
 
+  /** Čísla zastávky nad dveřmi podle sezení (#209); u smíšené zastávky vedle sebe. */
+  private showCounts(animate: boolean): void {
+    const stop = this.session.stop();
+    const mixed = stopKind(stop) === 'both';
+    this.callouts?.showCounts(this.session.shownCounts(), mixed, animate);
+  }
+
   /** Hvězdička vyletí ze zeleného čísla nad autobusem do řady (#205 AC5). */
   private flyStar(): void {
     const origin = this.callouts?.answerPoint();
@@ -235,7 +241,7 @@ export class BusScene extends Phaser.Scene {
   }
 
   /**
-   * Nakreslí scénu s autobusem, symboly nad ním a číselník podle rozložení
+   * Nakreslí scénu s autobusem, čísla nad ním a číselník podle rozložení
    * (bez animace zastávky; tu pustí `startStop`). Zelené číslo jen po
    * správné odpovědi.
    */
@@ -248,6 +254,7 @@ export class BusScene extends Phaser.Scene {
     });
     this.callouts?.destroy();
     this.callouts = new BusCallouts(this, this.layout);
+    this.showCounts(false);
     this.keypad?.destroy();
     this.keypad = new BusKeypad(this, this.layout, (value) => this.onKeyTapped(value));
     this.keypad.setEnabled(this.session.phase() === 'waiting');

@@ -10,9 +10,11 @@
  * - telefon na výšku: hvězdičky ve 2 řadách po 5, scéna s autobusem přes
  *   celou šířku a dole u palce číselník (3 sloupce, na nízkých telefonech 4).
  *
- * Nad autobusem je ve scéně místo pro „−1“ a „+1“ nad dveřmi (#205 AC2–AC4)
- * a pro velké zelené číslo správné odpovědi (#205 AC5). Obojí je nad okny
- * s cestujícími, aby nezakrylo nikoho, koho dítě počítá.
+ * Nad autobusem je ve scéně místo pro čísla zastávky nad dveřmi („−3“,
+ * „+2“, u smíšené zastávky obě vedle sebe, #209) a pro velké zelené číslo
+ * správné odpovědi (#205 AC5) v řádku nad nimi a vlevo; čísla zastávky
+ * i odpověď jsou vidět zároveň, nepřekrývají se a netvoří jeden příklad. Všechno je nad okny s cestujícími, aby
+ * nezakrylo nikoho, koho dítě počítá.
  *
  * Míry se počítají z CSS px okna, aby tlačítka měla aspoň 64 px na každém
  * zařízení a mezi ťukacími plochami bylo aspoň 8 px. Zmenšené zobrazení
@@ -53,11 +55,8 @@ export interface BusScreenLayout {
   };
   /** Scéna s ulicí, zastávkou a autobusem. */
   readonly stage: StageLayout;
-  /**
-   * Kudy letí „−1“ a „+1“ nad dveřmi: celá plocha, kterou symbol zabere od
-   * vyskočení (dole) po zmizení (nahoře), a jeho písmo.
-   */
-  readonly change: TextArea;
+  /** Kde jsou nad dveřmi čísla zastávky „−N“ a „+N“ (#209). */
+  readonly change: ChangeSlots;
   /** Velké zelené číslo správné odpovědi nad autobusem (odtud letí hvězdička). */
   readonly answer: TextArea;
   /** Tlačítka 0 až 10. */
@@ -81,9 +80,20 @@ export interface TextArea {
   readonly fontSize: number;
 }
 
+/**
+ * Místa pro čísla zastávky nad dveřmi (#209): jedno číslo, když lidé jen
+ * vystupují nebo jen nastupují, a dvě vedle sebe u smíšené zastávky
+ * („−2  +3“, vlevo vystoupili, vpravo nastoupili). Všechna mají stejné písmo.
+ */
+export interface ChangeSlots {
+  readonly single: Rect;
+  readonly pair: readonly [Rect, Rect];
+  readonly fontSize: number;
+}
+
 /** Šířka znaku jako díl písma (odhad z #65). */
 const CHARACTER_EM = 0.6;
-/** Nejdelší symbol nebo číslo nad autobusem má 2 znaky („−1“, „+1“, „10“). */
+/** Nejdelší číslo nad autobusem má 2 znaky („−5“, „+5“, „10“). */
 const CALLOUT_CHARACTERS = 2;
 /**
  * Výška řádku jako násobek písma: řádek 1,2 a bílý obrys (díl písma
@@ -91,10 +101,12 @@ const CALLOUT_CHARACTERS = 2;
  * zůstal ve své ploše.
  */
 const CALLOUT_LINE = 1.2 + CALLOUT_STYLE.outlineShare;
-/** O kolik řádků „−1“ a „+1“ při mizení vystoupá. */
-export const CHANGE_RISE_LINES = 0.35;
-/** Nejmenší odstup symbolů od okraje scény v CSS px. */
+/** Mezera mezi „−N“ a „+N“ u smíšené zastávky jako počet znaků. */
+const PAIR_GAP_CHARACTERS = 1;
+/** Nejmenší odstup čísel od okraje scény v CSS px. */
 const CALLOUT_INSET_CSS = 4;
+/** Nejmenší mezera mezi čísly zastávky a zeleným číslem odpovědi v CSS px. */
+const CALLOUT_GAP_CSS = 8;
 /** Číslo v tlačítku jako díl výšky tlačítka. */
 const KEY_LABEL_SHARE = 0.56;
 const KEY_CORNER_SHARE = 0.22;
@@ -107,8 +119,10 @@ interface Sizes {
   readonly keyGap: number;
   /** Mezera mezi scénou a číselníkem. */
   readonly gap: number;
-  /** Nejvýš takové písmo mají „−1“ a „+1“ (CSS px). */
+  /** Nejvýš takové písmo mají „−N“ a „+N“ (CSS px). */
   readonly maxChangeFont: number;
+  /** Aspoň takové písmo mají „−N“ a „+N“, když je odpověď v řádku nad nimi (CSS px). */
+  readonly minChangeFont: number;
   /** Nejvýš takové písmo má zelené číslo odpovědi (CSS px). */
   readonly maxAnswerFont: number;
 }
@@ -119,6 +133,7 @@ const TABLET: Sizes = {
   keyGap: 12,
   gap: 16,
   maxChangeFont: 80,
+  minChangeFont: 48,
   maxAnswerFont: 120,
 };
 const PHONE_LANDSCAPE: Sizes = {
@@ -127,6 +142,7 @@ const PHONE_LANDSCAPE: Sizes = {
   keyGap: 8,
   gap: 8,
   maxChangeFont: 56,
+  minChangeFont: 28,
   maxAnswerFont: 88,
 };
 const PHONE_PORTRAIT: Sizes = {
@@ -135,6 +151,7 @@ const PHONE_PORTRAIT: Sizes = {
   keyGap: 12,
   gap: 12,
   maxChangeFont: 64,
+  minChangeFont: 28,
   maxAnswerFont: 96,
 };
 
@@ -339,8 +356,12 @@ export function layoutBusScreen(area: GameArea): BusScreenLayout {
       : tabletLayout(common);
   const plainStage = layoutStage(screen.scene, unit, phone ? 'inFront' : 'beside');
   const callouts = calloutsAbove(plainStage, sizes, unit);
-  // Značka zastávky v ulici nesmí být pod „−1“, „+1“ ani zeleným číslem.
-  const stage = keepStopSignClear(plainStage, [callouts.change.box, callouts.answer.box], unit);
+  // Značka zastávky v ulici nesmí být pod čísly zastávky ani zeleným číslem.
+  const stage = keepStopSignClear(
+    plainStage,
+    [callouts.change.single, ...callouts.change.pair, callouts.answer.box],
+    unit,
+  );
   return {
     keypadShape: screen.keypadShape,
     stars: starRow(area.width, unit, corner, portrait),
@@ -361,43 +382,113 @@ function centeredIn(scene: Rect, centerX: number, width: number, inset: number):
 }
 
 /**
- * Místo nad autobusem pro „−1“ a „+1“ (nad dveřmi) a pro zelené číslo
- * odpovědi (nad středem autobusu): od horního okraje scény po horní okraj
- * oken s cestujícími, takže nikoho z počítaných nezakryjí.
+ * Místo nad autobusem pro čísla zastávky (nad dveřmi) a pro zelené číslo
+ * odpovědi: od horního okraje scény po horní okraj oken s cestujícími,
+ * takže nikoho z počítaných nezakryjí. Čísla zastávky a odpověď jsou vidět
+ * zároveň (#209), a aby se nečetly jako jeden příklad („6 −2 +3“), stojí
+ * odpověď vlevo od nich v řádku nad nimi. Kde se dva řádky nevejdou (nízké
+ * telefony na šířku), je odpověď ve stejném řádku, ale od čísel zastávky
+ * dál než šířka dvou svých znaků.
  */
 function calloutsAbove(stage: StageLayout, sizes: Sizes, unit: number) {
-  const { scene, bus, door, windows } = stage;
   const inset = CALLOUT_INSET_CSS * unit;
-  const windowsTop = bus.top + Math.min(...windows.map((window) => window.top));
-  const room = windowsTop - scene.top - inset;
-  const changeFont = Math.min(
-    sizes.maxChangeFont * unit,
-    room / (CALLOUT_LINE * (1 + CHANGE_RISE_LINES)),
-  );
-  const changeWidth = changeFont * CHARACTER_EM * CALLOUT_CHARACTERS;
-  const changeHeight = changeFont * CALLOUT_LINE * (1 + CHANGE_RISE_LINES);
-  const doorCenterX = bus.left + door.left + door.width / 2;
-  const answerFont = Math.min(sizes.maxAnswerFont * unit, room / CALLOUT_LINE);
-  const answerWidth = answerFont * CHARACTER_EM * CALLOUT_CHARACTERS;
-  const answerHeight = answerFont * CALLOUT_LINE;
+  const gap = CALLOUT_GAP_CSS * unit;
+  const room = windowsTopOf(stage) - stage.scene.top - inset;
+  const fullChange = Math.min(sizes.maxChangeFont * unit, room / CALLOUT_LINE);
+  const answerAbove = (room - fullChange * CALLOUT_LINE - gap) / CALLOUT_LINE;
+  if (answerAbove >= fullChange) {
+    return answerInOwnRow(stage, sizes, unit, fullChange);
+  }
+  const sharedFont = Math.min(sizes.maxChangeFont * unit, (room - gap) / (2 * CALLOUT_LINE));
+  if (sharedFont >= sizes.minChangeFont * unit) {
+    return answerInOwnRow(stage, sizes, unit, sharedFont);
+  }
+  return answerFarInSameRow(stage, sizes, unit, fullChange);
+}
+
+/** Čísla zastávky v řádku nad okny, odpověď v řádku nad nimi a vlevo od nich. */
+function answerInOwnRow(stage: StageLayout, sizes: Sizes, unit: number, changeFont: number) {
+  const inset = CALLOUT_INSET_CSS * unit;
+  const gap = CALLOUT_GAP_CSS * unit;
+  const change = changeSlots(stage, changeFont, inset);
+  const rowTop = change.single.top;
+  const room = rowTop - gap - stage.scene.top - inset;
+  const answer = answerLeftOf(stage, change, sizes.maxAnswerFont * unit, room, gap, unit);
   return {
-    change: {
-      box: {
-        left: centeredIn(scene, doorCenterX, changeWidth, inset),
-        top: windowsTop - changeHeight,
-        width: changeWidth,
-        height: changeHeight,
-      },
-      fontSize: changeFont,
-    },
-    answer: {
-      box: {
-        left: centeredIn(scene, bus.left + bus.width / 2, answerWidth, inset),
-        top: windowsTop - answerHeight,
-        width: answerWidth,
-        height: answerHeight,
-      },
-      fontSize: answerFont,
-    },
+    change,
+    answer: { ...answer, box: { ...answer.box, top: rowTop - gap - answer.box.height } },
   };
+}
+
+/**
+ * Nízké okno: odpověď ve stejném řádku jako čísla zastávky, ale vlevo od
+ * nich s mezerou aspoň dvou svých znaků, aby netvořila s „−N +N“ příklad.
+ */
+function answerFarInSameRow(stage: StageLayout, sizes: Sizes, unit: number, changeFont: number) {
+  const inset = CALLOUT_INSET_CSS * unit;
+  const change = changeSlots(stage, changeFont, inset);
+  const room = windowsTopOf(stage) - stage.scene.top - inset;
+  const answer = answerLeftOf(stage, change, sizes.maxAnswerFont * unit, room, 0, unit, true);
+  return {
+    change,
+    answer: { ...answer, box: { ...answer.box, top: windowsTopOf(stage) - answer.box.height } },
+  };
+}
+
+/**
+ * Zelené číslo vlevo od čísel zastávky: písmo podle výšky `room` a místa
+ * vlevo, na středu autobusu, kde to jde. S `farApart` je mezera od čísel
+ * zastávky aspoň šířka dvou znaků odpovědi, jinak `gap`.
+ */
+function answerLeftOf(
+  stage: StageLayout,
+  change: ChangeSlots,
+  maxFont: number,
+  room: number,
+  gap: number,
+  unit: number,
+  farApart = false,
+): TextArea {
+  const { scene, bus } = stage;
+  const inset = CALLOUT_INSET_CSS * unit;
+  const changeLeft = Math.min(change.single.left, change.pair[0].left);
+  const roomLeft = scene.left + inset;
+  const charactersOfGap = farApart ? CALLOUT_CHARACTERS : 0;
+  const font = Math.min(
+    maxFont,
+    room / CALLOUT_LINE,
+    (changeLeft - gap - roomLeft) / (CHARACTER_EM * (CALLOUT_CHARACTERS + charactersOfGap)),
+  );
+  const width = font * CHARACTER_EM * CALLOUT_CHARACTERS;
+  const rightLimit = changeLeft - gap - font * CHARACTER_EM * charactersOfGap;
+  const left = Math.min(
+    rightLimit - width,
+    centeredIn(scene, bus.left + bus.width / 2, width, inset),
+  );
+  return { box: { left, top: 0, width, height: font * CALLOUT_LINE }, fontSize: font };
+}
+
+/** Jedno číslo na středu nad dveřmi a dvojice vedle sebe na středu nad dveřmi. */
+function changeSlots(stage: StageLayout, fontSize: number, inset: number): ChangeSlots {
+  const { scene, bus, door } = stage;
+  const windowsTop = windowsTopOf(stage);
+  const width = fontSize * CHARACTER_EM * CALLOUT_CHARACTERS;
+  const height = fontSize * CALLOUT_LINE;
+  const top = windowsTop - height;
+  const pairGap = fontSize * CHARACTER_EM * PAIR_GAP_CHARACTERS;
+  const doorCenterX = bus.left + door.left + door.width / 2;
+  const pairLeft = centeredIn(scene, doorCenterX, 2 * width + pairGap, inset);
+  return {
+    single: { left: centeredIn(scene, doorCenterX, width, inset), top, width, height },
+    pair: [
+      { left: pairLeft, top, width, height },
+      { left: pairLeft + width + pairGap, top, width, height },
+    ],
+    fontSize,
+  };
+}
+
+/** Horní okraj oken s cestujícími ve scéně. */
+function windowsTopOf(stage: StageLayout): number {
+  return stage.bus.top + Math.min(...stage.windows.map((window) => window.top));
 }

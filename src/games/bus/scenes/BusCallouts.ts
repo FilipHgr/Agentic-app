@@ -1,34 +1,34 @@
 import type Phaser from 'phaser';
 
 import { FONT_FAMILY } from '../../../shared/logic/theme';
-import { CHANGE_RISE_LINES } from '../logic/busLayout';
-import type { BusScreenLayout, Point, TextArea } from '../logic/busLayout';
-import { CHANGE_SYMBOL_MS } from '../logic/busTimeline';
-import { CALLOUT_STYLE } from '../logic/theme';
+import type { BusScreenLayout, Point, Rect, TextArea } from '../logic/busLayout';
+import type { ShownCounts } from '../logic/busSession';
+import { CALLOUT_STYLE, changeLabel } from '../logic/theme';
 
-/** Kdo prošel dveřmi: vystoupil („−1“), nebo nastoupil („+1“). */
+/** Kdo prošel dveřmi: vystoupil („−N“), nebo nastoupil („+N“). */
 export type PassengerChange = 'left' | 'boarded';
 
-/** Jak dlouho symbol vyskakuje (zvětší se z malého). */
-const POP_MS = 160;
-/** Odkdy (díl doby symbolu) začne symbol blednout. */
-const FADE_FROM_SHARE = 0.45;
+/** Jak dlouho číslo zastávky naskočí (zvětší se z malého). */
+const POP_MS = 320;
+/** Jak dlouho čísla zastávky blednou, když autobus odjíždí. */
+const FADE_OUT_MS = 300;
 /** Jak dlouho naskočí zelené číslo odpovědi. */
 const ANSWER_POP_MS = 260;
 
 /**
- * Symboly nad autobusem (#205): při každém vystupujícím vyskočí nad dveřmi
- * „−1“ v teplé barvě, při každém nastupujícím zelené „+1“; symbol
- * vystoupá o kus řádku a do `CHANGE_SYMBOL_MS` zmizí. Když vyskočí další
- * dřív, předchozí hned zmizí, takže je vidět vždy jen jeden. Symbol
- * i číslo naskočí ze zmenšení bez překmitu, aby i s obrysem zůstaly ve
- * své ploše a nesáhly na okna. Po správné odpovědi
- * je nad autobusem velké zelené číslo, odkud letí hvězdička. Všechno je
- * v plochách z rozložení (`layout.change`, `layout.answer`), které končí
- * nad okny s cestujícími, takže nikoho z počítaných nezakryjí.
+ * Čísla nad autobusem (#205, #209): s prvním vystupujícím naskočí nad
+ * dveřmi „−N“ v teplé barvě za celou zastávku, s prvním nastupujícím
+ * zelené „+N“. U smíšené zastávky stojí obě vedle sebe („−2  +3“), jinak
+ * je jediné číslo na středu nad dveřmi. Čísla zůstanou vidět, dokud autobus
+ * neodjede, i při odpovídání, a pak krátce vyblednou. Po správné odpovědi
+ * je v řádku nad nimi (v nízkém okně daleko vlevo) velké zelené číslo,
+ * odkud letí hvězdička. Všechno je v plochách z rozložení
+ * (`layout.change`, `layout.answer`), které končí nad okny s cestujícími,
+ * takže nikoho z počítaných nezakryjí. Čísla naskočí ze zmenšení bez
+ * překmitu, aby i s obrysem zůstala ve své ploše.
  */
 export class BusCallouts {
-  private readonly symbols: Phaser.GameObjects.Text[] = [];
+  private readonly counts = new Map<PassengerChange, Phaser.GameObjects.Text>();
   private answer: Phaser.GameObjects.Text | null = null;
   private visible = true;
 
@@ -38,47 +38,49 @@ export class BusCallouts {
   ) {}
 
   destroy(): void {
-    this.removeSymbols();
+    this.hideCounts();
     this.hideAnswer();
   }
 
   setVisible(visible: boolean): void {
     this.visible = visible;
-    for (const symbol of this.symbols) {
-      symbol.setVisible(visible);
+    for (const count of this.counts.values()) {
+      count.setVisible(visible);
     }
     this.answer?.setVisible(visible);
   }
 
-  /** „−1“ nebo „+1“ vyskočí nad dveřmi, vystoupá a zmizí. */
-  showChange(change: PassengerChange): void {
-    const area = this.layout.change;
-    const lineHeight = area.box.height / (1 + CHANGE_RISE_LINES);
-    const centerX = area.box.left + area.box.width / 2;
-    const startY = area.box.top + area.box.height - lineHeight / 2;
-    const endY = area.box.top + lineHeight / 2;
-    this.removeSymbols();
-    const symbol = this.text(
-      change === 'left' ? CALLOUT_STYLE.leftSymbol : CALLOUT_STYLE.boardedSymbol,
-      change === 'left' ? CALLOUT_STYLE.leftColor : CALLOUT_STYLE.boardedColor,
-      area,
-      { x: centerX, y: startY },
-    ).setScale(0.4);
-    this.symbols.push(symbol);
-    this.scene.tweens.add({ targets: symbol, scale: 1, duration: POP_MS, ease: 'Quad.easeOut' });
-    this.scene.tweens.add({
-      targets: symbol,
-      y: endY,
-      duration: CHANGE_SYMBOL_MS,
-      ease: 'Sine.easeOut',
-    });
-    this.scene.tweens.add({
-      targets: symbol,
-      alpha: 0,
-      delay: CHANGE_SYMBOL_MS * FADE_FROM_SHARE,
-      duration: CHANGE_SYMBOL_MS * (1 - FADE_FROM_SHARE),
-      onComplete: () => this.forget(symbol),
-    });
+  /**
+   * Ukáže čísla zastávky podle sezení. `mixed`: zastávka, kde lidé
+   * vystupují i nastupují, takže čísla mají místo vedle sebe hned od
+   * prvního. Nové číslo s `animate` naskočí, už ukázané zůstane, jak je.
+   */
+  showCounts(shown: ShownCounts, mixed: boolean, animate: boolean): void {
+    this.showCount('left', shown.left, mixed, animate);
+    this.showCount('boarded', shown.boarded, mixed, animate);
+  }
+
+  /** Autobus odjíždí: čísla zastávky krátce vyblednou a zmizí. */
+  fadeOutCounts(): void {
+    for (const count of this.counts.values()) {
+      this.scene.tweens.killTweensOf(count);
+      this.scene.tweens.add({
+        targets: count,
+        alpha: 0,
+        duration: FADE_OUT_MS,
+        onComplete: () => count.destroy(),
+      });
+    }
+    this.counts.clear();
+  }
+
+  /** Čísla zastávky hned zmizí (překreslení scény). */
+  hideCounts(): void {
+    for (const count of this.counts.values()) {
+      this.scene.tweens.killTweensOf(count);
+      count.destroy();
+    }
+    this.counts.clear();
   }
 
   /**
@@ -90,13 +92,7 @@ export class BusCallouts {
     const area = this.layout.answer;
     this.answer = this.text(String(value), CALLOUT_STYLE.answerColor, area, this.answerPoint());
     if (animate) {
-      this.answer.setScale(0.3);
-      this.scene.tweens.add({
-        targets: this.answer,
-        scale: 1,
-        duration: ANSWER_POP_MS,
-        ease: 'Quad.easeOut',
-      });
+      this.pop(this.answer, 0.3, ANSWER_POP_MS);
     }
   }
 
@@ -110,8 +106,36 @@ export class BusCallouts {
 
   /** Střed zeleného čísla (odtud letí hvězdička). */
   answerPoint(): Point {
-    const box = this.layout.answer.box;
-    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    return centerOf(this.layout.answer.box);
+  }
+
+  private showCount(
+    kind: PassengerChange,
+    count: number | null,
+    mixed: boolean,
+    animate: boolean,
+  ): void {
+    if (count === null || this.counts.has(kind)) {
+      return;
+    }
+    const slots = this.layout.change;
+    const box = mixed ? slots.pair[kind === 'left' ? 0 : 1] : slots.single;
+    const color = kind === 'left' ? CALLOUT_STYLE.leftColor : CALLOUT_STYLE.boardedColor;
+    const label = this.text(
+      changeLabel(kind, count),
+      color,
+      { box, fontSize: slots.fontSize },
+      centerOf(box),
+    );
+    this.counts.set(kind, label);
+    if (animate) {
+      this.pop(label, 0.4, POP_MS);
+    }
+  }
+
+  private pop(target: Phaser.GameObjects.Text, fromScale: number, duration: number): void {
+    target.setScale(fromScale);
+    this.scene.tweens.add({ targets: target, scale: 1, duration, ease: 'Quad.easeOut' });
   }
 
   private text(label: string, color: string, area: TextArea, at: Point): Phaser.GameObjects.Text {
@@ -128,21 +152,8 @@ export class BusCallouts {
       .setOrigin(0.5)
       .setVisible(this.visible);
   }
+}
 
-  /** Předchozí symbol hned zmizí, aby nad dveřmi byl vidět vždy jen jeden. */
-  private removeSymbols(): void {
-    for (const symbol of this.symbols) {
-      this.scene.tweens.killTweensOf(symbol);
-      symbol.destroy();
-    }
-    this.symbols.length = 0;
-  }
-
-  private forget(symbol: Phaser.GameObjects.Text): void {
-    const index = this.symbols.indexOf(symbol);
-    if (index >= 0) {
-      this.symbols.splice(index, 1);
-    }
-    symbol.destroy();
-  }
+function centerOf(box: Rect): Point {
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
 }

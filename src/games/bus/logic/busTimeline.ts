@@ -1,48 +1,52 @@
 /**
- * Časy kola v Autobusu (#202 AC2, AC3, #205): autobus přijede a zastaví,
- * otevřou se dveře, cestující jeden po druhém vystoupí a odejdou (každý ve
- * dveřích ukáže „−1“), čekající jeden po druhém nastoupí (každý ve dveřích
- * „+1“), dveře se zavřou a teprve pak ožije číselník. Po správné odpovědi
- * autobus odjede doprava a přijede na další zastávku. Sezení podle těchto
- * časů ví, kdy ukázat „−1“, „+1“ a kdy pustit číselník, a scéna podle nich
- * animuje; obě strany tak zůstanou v souladu. Čistý TypeScript.
+ * Časy kola v Autobusu (#202 AC2, AC3, #205, #209): autobus přijede
+ * a zastaví, otevřou se dveře, cestující jeden po druhém vystoupí a odejdou
+ * (první z nich ukáže nad dveřmi „−N“ za celou zastávku), čekající jeden po
+ * druhém nastoupí (první ukáže „+N“), dveře se zavřou a teprve pak ožije
+ * číselník. Každý cestující, který projde dveřmi, zahraje svůj tón. Po
+ * správné odpovědi autobus odjede doprava a přijede na další zastávku.
+ * Sezení podle těchto časů ví, kdy zahrát tón, ukázat číslo a kdy pustit
+ * číselník, a scéna podle nich animuje; obě strany tak zůstanou v souladu.
+ *
+ * Od #209 je všechno asi dvakrát pomalejší než v #205, aby dítě stihlo
+ * sledovat každého cestujícího: mezi dvěma lidmi ve dveřích je vidět pauza,
+ * a přesto zastávka s 5 + 5 lidmi od příjezdu po odjezd nepřesáhne 20 s.
+ * Čistý TypeScript.
  */
 
 import type { BusStop } from './busStops';
 
 /** Jak dlouho autobus přijíždí zleva na zastávku. */
-export const ARRIVE_MS = 1600;
+export const ARRIVE_MS = 3200;
 /** Jak dlouho se otevírají (a zavírají) dveře. */
-export const DOOR_MS = 400;
-/** Po kolika ms vyrazí další cestující (vystupující i nastupující). */
-export const PASSENGER_STAGGER_MS = 450;
+export const DOOR_MS = 800;
+/**
+ * Po kolika ms vyrazí další cestující (vystupující i nastupující). Je to
+ * déle, než trvá poskočení v okně, takže mezi dvěma vystupujícími je chvíle,
+ * kdy se nic neděje, a každého jde sledovat.
+ */
+export const PASSENGER_STAGGER_MS = 900;
 /**
  * Jak dlouho trvá jedno vystoupení: cestující v okně poskočí
  * (`GET_OFF_HOP_MS`), objeví se ve dveřích a chvíli postojí na chodníku
  * (`GET_OFF_PAUSE_MS`) a pak odejde doprava. Dítě tak vidí, kdo vystoupil.
  */
-export const GET_OFF_WALK_MS = 1300;
-export const GET_OFF_HOP_MS = 300;
-export const GET_OFF_PAUSE_MS = 300;
+export const GET_OFF_WALK_MS = 2600;
+export const GET_OFF_HOP_MS = 600;
+export const GET_OFF_PAUSE_MS = 600;
 /** Jak dlouho jde nastupující od zastávky ke dveřím a do autobusu. */
-export const GET_ON_WALK_MS = 1000;
+export const GET_ON_WALK_MS = 2000;
 /** Jak dlouho cestující mizí z okna nebo ze dveří a objevuje se v okně. */
-export const SEAT_FADE_MS = 180;
+export const SEAT_FADE_MS = 300;
 /**
  * Za jak dlouho od vyražení dojde nastupující ke dveřím: zbytek chůze
  * zabere zmizení ve dveřích a objevení v okně.
  */
 export const GET_ON_REACH_DOOR_MS = GET_ON_WALK_MS - SEAT_FADE_MS;
-/**
- * Jak dlouho je vidět „−1“ nebo „+1“ nad dveřmi (#205 AC4: zmizí do 1 s).
- * Když vyskočí další symbol dřív, předchozí rychle zmizí, takže nad dveřmi
- * je vidět vždy jen jeden.
- */
-export const CHANGE_SYMBOL_MS = 800;
 /** Pauza mezi vystupováním a nastupováním, aby šly obě části rozlišit. */
-export const BETWEEN_GROUPS_MS = 250;
+export const BETWEEN_GROUPS_MS = 500;
 /** Jak dlouho autobus odjíždí doprava. */
-export const DEPART_MS = 1300;
+export const DEPART_MS = 2600;
 /** Po správné odpovědi chvíli zůstane zelené číslo nad autobusem, hvězdička doletí. */
 export const SOLVED_PAUSE_MS = 1200;
 
@@ -54,13 +58,13 @@ export interface StopTimeline {
   readonly getOffMs: readonly number[];
   /** Kdy vyrazí každý nastupující ze zastávky, podle pořadí. */
   readonly getOnMs: readonly number[];
-  /** Kdy vystupující projde dveřmi a nad dveřmi vyskočí „−1“, podle pořadí. */
+  /** Kdy vystupující projde dveřmi (tón; u prvního naskočí „−N“), podle pořadí. */
   readonly leftMs: readonly number[];
-  /** Kdy nastupující projde dveřmi a nad dveřmi vyskočí „+1“, podle pořadí. */
+  /** Kdy nastupující projde dveřmi (tón; u prvního naskočí „+N“), podle pořadí. */
   readonly boardedMs: readonly number[];
   /** Dveře se začnou zavírat. */
   readonly doorClosesMs: number;
-  /** Dveře jsou zavřené, poslední „+1“ nebo „−1“ zmizel a číselník ožije. */
+  /** Dveře jsou zavřené a číselník ožije; čísla nad dveřmi zůstávají. */
   readonly keypadMs: number;
 }
 
@@ -86,7 +90,6 @@ export function stopTimeline(stop: BusStop): StopTimeline {
   const doorClosesMs = Math.max(offEnd, onEnd);
   const leftMs = getOffMs.map((start) => start + GET_OFF_HOP_MS);
   const boardedMs = getOnMs.map((start) => start + GET_ON_REACH_DOOR_MS);
-  const lastSymbolEnd = Math.max(0, ...leftMs, ...boardedMs) + CHANGE_SYMBOL_MS;
   return {
     doorOpensMs,
     getOffMs,
@@ -94,6 +97,6 @@ export function stopTimeline(stop: BusStop): StopTimeline {
     leftMs,
     boardedMs,
     doorClosesMs,
-    keypadMs: Math.max(doorClosesMs + DOOR_MS, lastSymbolEnd),
+    keypadMs: doorClosesMs + DOOR_MS,
   };
 }

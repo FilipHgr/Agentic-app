@@ -5,11 +5,14 @@
  * rodiče (#192) a odchod. Scéna jen kreslí a animuje, co sezení ohlásí
  * (`onChange`), a předává ťuknutí.
  *
- * Kolo (#202 AC2, #205): `stopStarted` – autobus přijede s cestujícími, na
- * zastávce už čekají ti, kdo nastoupí, otevřou se dveře, nejdřív lidé
- * jeden po druhém vystoupí (každý `passengerLeft`: „−1“ nad dveřmi
- * a klesající tón), pak jeden po druhém nastoupí (každý `passengerBoarded`:
- * „+1“ a stoupající tón) a dveře se zavřou (časy v `busTimeline.ts`).
+ * Kolo (#202 AC2, #205, #209): `stopStarted` – autobus přijede
+ * s cestujícími, na zastávce už čekají ti, kdo nastoupí, otevřou se dveře,
+ * nejdřív lidé jeden po druhém vystoupí (každý `passengerLeft` s klesajícím
+ * tónem), pak jeden po druhém nastoupí (každý `passengerBoarded` se
+ * stoupajícím tónem) a dveře se zavřou (časy v `busTimeline.ts`). S prvním
+ * vystupujícím naskočí nad dveřmi „−N“ za celou zastávku, s prvním
+ * nastupujícím „+N“ (`shownCounts`); obě čísla zůstanou vidět až do
+ * odjezdu autobusu.
  * Příklad se nikde neukazuje, dítě jen spočítá, kolik lidí jede dál.
  * Teprve pak `keypadReady` – číselník 0 až 10 ožije. Do té doby se
  * ťuknutí do číselníku nepočítají.
@@ -133,6 +136,12 @@ export interface BusSession {
   phase(): BusPhase;
   /** Dovystupovalo a donastupovalo se (dveře jsou zavřené, číselník už ožil)? */
   countingDone(): boolean;
+  /**
+   * Čísla nad dveřmi za celou zastávku (#209): kolik lidí vystoupilo
+   * („−N“) a kolik nastoupilo („+N“); `null`, dokud dveřmi nikdo z nich
+   * neprošel, a obě `null` od odjezdu autobusu.
+   */
+  shownCounts(): ShownCounts;
   /** Je vidět nápověda (cestující s čísly)? */
   hintVisible(): boolean;
   /** Správná odpověď (zelené číslo nad autobusem) po správném ťuknutí, jinak `null`. */
@@ -151,6 +160,14 @@ export interface BusSession {
   /** Odchod z hry: zruší naplánované akce a ztiší zvuky. */
   leave(): void;
 }
+
+/** Čísla nad dveřmi: „−N“ za vystupující a „+N“ za nastupující, `null` = není vidět. */
+export interface ShownCounts {
+  readonly left: number | null;
+  readonly boarded: number | null;
+}
+
+const NO_COUNTS: ShownCounts = { left: null, boarded: null };
 
 /** Příklad v záznamu chyb přehledu pro rodiče (#192): „5-2“, „3+2“ nebo „5-2+1“. */
 export function overviewKeyOf(stop: BusStop): string {
@@ -171,6 +188,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
   let phase: BusPhase = 'arriving';
   let mistakes = 0;
   let solvedAnswer: number | null = null;
+  let shownCounts: ShownCounts = NO_COUNTS;
   const activityLog = createActivityLog({
     storage,
     spec: BUS_OVERVIEW,
@@ -204,16 +222,21 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     notify({ kind: 'keypadReady' });
   };
 
-  /** Každý vystupující „−1“ a každý nastupující „+1“, ve chvíli, kdy projde dveřmi. */
+  /**
+   * Každý cestující zahraje tón, když projde dveřmi; první vystupující
+   * ukáže „−N“ a první nastupující „+N“ za celou zastávku (#209).
+   */
   const scheduleCounting = (timeline: StopTimeline): void => {
     timeline.leftMs.forEach((ms, index) =>
       schedule(ms, () => {
+        shownCounts = { ...shownCounts, left: stop.off };
         sounds.play('passengerLeft');
         notify({ kind: 'passengerLeft', index });
       }),
     );
     timeline.boardedMs.forEach((ms, index) =>
       schedule(ms, () => {
+        shownCounts = { ...shownCounts, boarded: stop.on };
         sounds.play('passengerBoarded');
         notify({ kind: 'passengerBoarded', index });
       }),
@@ -225,6 +248,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     phase = 'arriving';
     mistakes = 0;
     solvedAnswer = null;
+    shownCounts = NO_COUNTS;
     notify({ kind: 'stopStarted', stop });
     const timeline = stopTimeline(stop);
     scheduleCounting(timeline);
@@ -237,6 +261,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
       return;
     }
     phase = 'departing';
+    shownCounts = NO_COUNTS;
     notify({ kind: 'departing' });
     schedule(DEPART_MS, () => startStop(nextStop(passengersAfter(stop), stop, random)));
   };
@@ -367,6 +392,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     countingDone: () => phase === 'waiting' || phase === 'solved' || phase === 'celebrating',
     hintVisible: () => mistakes >= HINT_AFTER_MISTAKES && phase !== 'departing',
     solvedAnswer: () => solvedAnswer,
+    shownCounts: () => shownCounts,
     starCount: () => progress.earned,
     mapProgress: () => mapCard.mapProgress(),
     shownMap: () => mapCard.shownMove(),
