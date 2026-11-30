@@ -17,13 +17,20 @@ import { BUS_GAME_AREA_FIT, layoutBusScreen } from '../logic/busLayout';
 import type { BusScreenLayout } from '../logic/busLayout';
 import { planStop } from '../logic/busPassengers';
 import type { Seats, StopPlan } from '../logic/busPassengers';
+import type { AnswerOutcome } from '../../../shared/logic/stars';
 import { createBusSession } from '../logic/busSession';
 import type { BusChange, BusRudy, BusSession } from '../logic/busSession';
+import type { BusSettings } from '../logic/busSettings';
 import { BUS_SOUNDS } from '../logic/busSounds';
-import { BUS_SEATS, stopKind } from '../logic/busStops';
+import { stopKind } from '../logic/busStops';
+import type { BusWriting } from '../logic/busWriting';
+import { createRecognizerLoading, loadDigitRecognizer } from '../logic/recognizerLoading';
+import { dimSettingsGear } from '../ui/gearOpacity';
 import { BusCallouts } from './BusCallouts';
 import { BusKeypad } from './BusKeypad';
 import { BusStageView } from './BusStageView';
+import { BusWritingPad } from './BusWritingPad';
+import { SettingsPanel } from './SettingsPanel';
 import { addDoorFrames, loadBusTextures } from './busTextures';
 
 /** Jak dlouho letí hvězdička od odpovědi do řady. */
@@ -31,9 +38,12 @@ const STAR_FLIGHT_MS = 600;
 
 /**
  * Jediná scéna hry Autobus (#202). Scéna jen kreslí a animuje; co se ve hře
- * děje (zastávka, odpovědi, nápověda, hvězdičky, oslava, uložení), řídí
- * sezení `busSession.ts`. Nahoře sdílená řada hvězdiček, pod ní scéna
- * s autobusem (`BusStageView`) a číselník 0 až 10 (`BusKeypad`). Příklad
+ * děje (zastávka, odpovědi, nápověda, hvězdičky, oslava, nastavení,
+ * uložení), řídí sezení `busSession.ts`. Nahoře sdílená řada hvězdiček, pod
+ * ní scéna s autobusem (`BusStageView`, do 20 patrový) a číselník 0 až 10,
+ * do 20 0 až 20 (`BusKeypad`), nebo podle nastavení okénka na psaní
+ * (`BusWritingPad`, #206). Podržení kolečka stránky otevře nastavení pro
+ * rodiče (`SettingsPanel`). Příklad
  * se neukazuje (#205): nad dveřmi naskočí „−N“ za všechny vystupující
  * a „+N“ za všechny nastupující, vidět až do odjezdu (#209), a po správné
  * odpovědi je nad autobusem velké zelené číslo (`BusCallouts`). Rozložení se bere podle herní plochy (iPad,
@@ -52,9 +62,13 @@ export class BusScene extends Phaser.Scene {
   private stage: BusStageView | null = null;
   private callouts: BusCallouts | null = null;
   private keypad: BusKeypad | null = null;
+  private writingPad: BusWritingPad | null = null;
+  private settingsPanel: SettingsPanel | null = null;
+  /** Rozpoznávání psaných číslic se stáhne, až když je zvolené psaní (#206). */
+  private readonly recognizerLoading = createRecognizerLoading(loadDigitRecognizer);
   private host: GameHost | undefined;
   /** Kdo sedí v autobuse (jen obrázek, počty hlídá sezení). */
-  private seats: Seats = Array.from({ length: BUS_SEATS }, () => null);
+  private seats: Seats = [];
   /** Plán rozehrané zastávky. */
   private plan: StopPlan | null = null;
   private readonly tones = createTonePlayer(sharedToneContext);
@@ -95,6 +109,8 @@ export class BusScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.registry.events.off(`changedata-${GAME_AREA_KEY}`, this.onGameAreaChanged, this);
       this.session.leave();
+      // Kolečko patří stránce: další hra ho dostane neztlumené.
+      dimSettingsGear(false);
     });
 
     const host = this.readHost();
@@ -119,13 +135,26 @@ export class BusScene extends Phaser.Scene {
       rudy: this.sessionRudy(),
       keyRewards: host?.keyRewards,
       mapProgress: host?.mapProgress,
+      // Podržení kolečka stránky otevře nastavení (#206 AC1); bez stránky kolečko není.
+      attachSettingsGear: host ? (open) => host.attachSettingsGear(open) : undefined,
       onChange: (change) => this.onSessionChange(change),
+    });
+    // Když se stahování rozpoznávání nepovede, okénka se vymění za číselník.
+    this.recognizerLoading.onChange(() => {
+      if (this.recognizerLoading.status() === 'failed') {
+        this.relayout();
+      }
     });
     host?.onLeave(() => this.session.leave());
     host?.setHomeAvailable(this.session.homeAvailable());
     this.starRow.paint();
     this.session.start();
     this.progressMap.prepare();
+  }
+
+  /** Plocha na psaní se posouvá v čase každý snímek (rozpoznání 1 s po zvednutí prstu). */
+  override update(time: number): void {
+    this.writingPad?.update(time);
   }
 
   /** Rudy oslaví po 10. hvězdičce přímo na obrazovce (#186), zatím bez hlasu (limit 250 KB). */
@@ -160,9 +189,11 @@ export class BusScene extends Phaser.Scene {
         break;
       case 'keypadReady':
         this.keypad?.setEnabled(true);
+        this.writingPad?.setEnabled(true);
         break;
       case 'solved':
         this.keypad?.markCorrect(change.answer);
+        this.writingPad?.lock();
         this.callouts?.showAnswer(change.answer, true);
         this.stage?.hideHint();
         this.flyStar();
@@ -177,6 +208,7 @@ export class BusScene extends Phaser.Scene {
         this.callouts?.hideAnswer();
         this.callouts?.fadeOutCounts();
         this.keypad?.setEnabled(false);
+        this.writingPad?.setEnabled(false);
         this.keypad?.resetLooks();
         this.stage?.depart();
         break;
@@ -202,13 +234,47 @@ export class BusScene extends Phaser.Scene {
         this.progressMap.hide();
         this.syncKeypadVisibility();
         break;
+      case 'settingsOpened':
+        this.openSettingsPanel();
+        break;
+      case 'settingsClosed':
+        this.closeSettingsPanel();
+        break;
     }
+  }
+
+  /** Nastavení pro rodiče přes celou plochu; kolečko je ztlumené a domeček schovaný. */
+  private openSettingsPanel(): void {
+    this.settingsPanel?.destroy();
+    this.settingsPanel = new SettingsPanel(this, this.gameArea, {
+      choice: () => this.session.settingsChoice(),
+      choose: (change) => this.session.chooseSetting(change),
+      confirm: () => this.session.confirmSettings(),
+    });
+    dimSettingsGear(true);
+    this.host?.setHomeAvailable(this.session.homeAvailable());
+  }
+
+  /** Po ✓: panel zmizí, kolečko a domeček jsou zpátky. Novou zastávku ohlásí sezení. */
+  private closeSettingsPanel(): void {
+    this.settingsPanel?.destroy();
+    this.settingsPanel = null;
+    dimSettingsGear(false);
+    this.host?.setHomeAvailable(this.session.homeAvailable());
+    this.starRow.paint();
+  }
+
+  /** Nastavení, podle kterého se kreslí ovládání: bez staženého rozpoznávání číselník. */
+  private screenSettings(): BusSettings {
+    const settings = this.session.settings();
+    return { ...settings, answerInput: this.recognizerLoading.answerInput(settings) };
   }
 
   /** Nová zastávka: autobus přijede, lidé vystoupí a nastoupí; číselník je zatím pobledlý. */
   private startStop(): void {
     const stop = this.session.stop();
-    const plan = planStop(this.seats, stop, Math.random);
+    this.recognizerLoading.stopStarted(this.session.settings());
+    const plan = planStop(this.seats, stop, Math.random, this.session.seatCount());
     this.plan = plan;
     this.seats = plan.leaving;
     this.drawScreen();
@@ -223,6 +289,18 @@ export class BusScene extends Phaser.Scene {
     if (this.session.answer(value) === 'ignored') {
       this.keypad?.sway(value);
     }
+  }
+
+  /**
+   * Dítě potvrdilo napsané číslo ✓ (#206 AC4); vyhodnotí se jako ťuknutí
+   * na číselník. Když se zrovna nepočítá, okénka se jen zhoupnou.
+   */
+  private onWrittenAnswer(value: number): AnswerOutcome {
+    const outcome = this.session.answer(value);
+    if (outcome === 'ignored') {
+      this.writingPad?.sway();
+    }
+    return outcome;
   }
 
   /** Čísla zastávky nad dveřmi podle sezení (#209); u smíšené zastávky vedle sebe. */
@@ -241,12 +319,13 @@ export class BusScene extends Phaser.Scene {
   }
 
   /**
-   * Nakreslí scénu s autobusem, čísla nad ním a číselník podle rozložení
-   * (bez animace zastávky; tu pustí `startStop`). Zelené číslo jen po
-   * správné odpovědi.
+   * Nakreslí scénu s autobusem, čísla nad ním a číselník nebo okénka na
+   * psaní podle rozložení (bez animace zastávky; tu pustí `startStop`).
+   * Zelené číslo jen po správné odpovědi. `previousWriting` je rozepsaný
+   * zápis, který má přežít otočení zařízení.
    */
-  private drawScreen(): void {
-    this.layout = layoutBusScreen(this.gameArea);
+  private drawScreen(previousWriting?: BusWriting): void {
+    this.layout = layoutBusScreen(this.gameArea, this.screenSettings());
     this.stage?.destroy();
     this.stage = new BusStageView(this, this.layout.stage, this.layout.unitsPerCssPx, {
       onDoorOpened: () => this.tones.play(BUS_SOUNDS.door),
@@ -255,15 +334,39 @@ export class BusScene extends Phaser.Scene {
     this.callouts?.destroy();
     this.callouts = new BusCallouts(this, this.layout);
     this.showCounts(false);
-    this.keypad?.destroy();
-    this.keypad = new BusKeypad(this, this.layout, (value) => this.onKeyTapped(value));
-    this.keypad.setEnabled(this.session.phase() === 'waiting');
+    this.drawControls(previousWriting);
     const answer = this.session.solvedAnswer();
     if (answer !== null && this.session.phase() !== 'departing') {
       this.callouts.showAnswer(answer, false);
-      this.keypad.markCorrect(answer);
+      this.keypad?.markCorrect(answer);
+      this.writingPad?.lock();
     }
     this.syncKeypadVisibility();
+  }
+
+  /** Číselník, nebo okénka na psaní podle rozložení. */
+  private drawControls(previousWriting: BusWriting | undefined): void {
+    this.keypad?.destroy();
+    this.keypad = null;
+    this.writingPad?.destroy();
+    this.writingPad = null;
+    const writing = this.layout.writing;
+    if (writing !== null) {
+      this.writingPad = new BusWritingPad(
+        this,
+        writing,
+        this.layout.unitsPerCssPx,
+        {
+          answer: (value) => this.onWrittenAnswer(value),
+          recognizer: () => this.recognizerLoading.recognizer(),
+        },
+        previousWriting,
+      );
+      this.writingPad.setEnabled(this.session.phase() === 'waiting');
+      return;
+    }
+    this.keypad = new BusKeypad(this, this.layout, (value) => this.onKeyTapped(value));
+    this.keypad.setEnabled(this.session.phase() === 'waiting');
   }
 
   /**
@@ -274,12 +377,25 @@ export class BusScene extends Phaser.Scene {
     const hidden = this.session.keypadHidden();
     this.callouts?.setVisible(!hidden);
     this.keypad?.setVisible(!hidden);
+    this.writingPad?.setHidden(hidden);
   }
 
   /** Otočení zařízení: stejná zastávka v novém rozložení, rozehraná animace skočí na konec. */
   private onGameAreaChanged(): void {
     this.gameArea = this.readGameArea();
-    this.drawScreen();
+    this.relayout();
+    this.starRow.redraw();
+    this.progressMap.relayout();
+    this.rudy.relayout();
+    this.settingsPanel?.fitTo(this.gameArea);
+  }
+
+  /**
+   * Překreslí stejnou zastávku v novém rozložení (otočení zařízení, nebo
+   * okénka vyměněná za číselník); rozehraná animace skočí na konec.
+   */
+  private relayout(): void {
+    this.drawScreen(this.writingPad?.writing);
     if (this.session.phase() === 'departing') {
       this.stage?.showGone(this.seats);
     } else {
@@ -288,9 +404,6 @@ export class BusScene extends Phaser.Scene {
         this.stage?.showHint(false);
       }
     }
-    this.starRow.redraw();
-    this.progressMap.relayout();
-    this.rudy.relayout();
   }
 }
 

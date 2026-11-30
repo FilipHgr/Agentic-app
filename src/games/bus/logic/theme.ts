@@ -7,7 +7,14 @@
  * Čistý TypeScript bez Phaseru.
  */
 
-import { BLUE, PAGE_BACKGROUND, SUCCESS_GREEN, WHITE } from '../../../shared/logic/theme';
+import {
+  BLUE,
+  PAGE_BACKGROUND,
+  SECONDARY,
+  SUCCESS_GREEN,
+  TEXT,
+  WHITE,
+} from '../../../shared/logic/theme';
 
 export { PAGE_BACKGROUND };
 
@@ -61,6 +68,11 @@ export const STAGE_STYLE = {
   /** Okno řidiče je ztmavené, aby dítě řidiče nepočítalo mezi cestující. */
   driverShade: '#2C3440',
   driverShadeAlpha: 0.72,
+  /**
+   * Patrový autobus (#206): v horním patře je místo dveří žlutá barva
+   * autobusu a okno nad řidičem je celé tmavé (bez řidiče).
+   */
+  bodyYellow: '#FDD712',
 } as const;
 
 /**
@@ -68,7 +80,14 @@ export const STAGE_STYLE = {
  * jsou teplejší a chladnější, aby se dva stejní lidé na jedné zastávce
  * dali rozlišit. Barvy se násobí s obrázkem (Phaser `setTint`).
  */
-export const PASSENGER_VARIANT_TINTS: readonly (string | null)[] = [null, '#FFC98A', '#9CC2FF'];
+export const PASSENGER_VARIANT_TINTS: readonly (string | null)[] = [
+  null,
+  '#FFC98A',
+  '#9CC2FF',
+  // Další dvě obměny pro patrový autobus do 20 (#206): zelenavá a fialková.
+  '#B6E3A0',
+  '#E2B8F5',
+];
 
 /** Odznak s číslem nad cestujícím v nápovědě (#202 AC3). */
 export const BADGE_STYLE = {
@@ -82,3 +101,52 @@ export const BADGE_STYLE = {
 export function changeLabel(kind: 'left' | 'boarded', count: number): string {
   return `${kind === 'left' ? CALLOUT_STYLE.leftSign : CALLOUT_STYLE.boardedSign}${count}`;
 }
+
+/**
+ * Okénka na psaní (#206 AC4) jako v Počítání a ve Znaménkách: bílá
+ * s šedým okrajem a tmavým inkoustem, smazání jako tlačítka číselníku,
+ * zelené ✓ (pobledlé, dokud nejde potvrdit) a rozpoznaná číslice modře.
+ */
+export const WRITING_PAD_LOOK = {
+  areaBackground: WHITE,
+  areaBorder: SECONDARY,
+  areaBorderWidth: 2,
+  ink: TEXT,
+  clearBackground: KEY_STYLE.fill,
+  clearBorder: KEY_STYLE.border,
+  clearBorderWidth: KEY_STYLE.borderWidth,
+  clearIcon: SECONDARY,
+  confirmBackground: SUCCESS_GREEN,
+  tick: WHITE,
+  disabledAlpha: 0.35,
+  label: BLUE,
+  /** Po správné odpovědi je pobledlé i smazání, jako ✓. */
+  dimClearWhenLocked: true,
+} as const;
+
+// ---------------------------------------------------------------------------
+// Nastavení pro rodiče (#206) ve stejném světlém vzhledu jako ve Znaménkách.
+// ---------------------------------------------------------------------------
+
+/** Pozadí panelu: stejné jako stránka, neprůhledné, aby ťuknutí nepropadla do hry. */
+export const SETTINGS_PANEL_BACKGROUND = PAGE_BACKGROUND;
+
+/** Nevybraná volba jako tlačítka číselníku, vybraná plná modrá s bílým obsahem. */
+export const SETTINGS_OPTION_STYLE = {
+  unselected: { fill: KEY_STYLE.fill, border: KEY_STYLE.border, content: BLUE },
+  selected: { fill: BLUE, border: BLUE, content: WHITE },
+} as const;
+
+/** Popisky řad: druhotná šedá jako popisky skupin v iOS. */
+export const SETTINGS_LABEL_COLOR = '#6E6E73';
+
+export const CONFIRM_BUTTON_STYLE = {
+  fill: SUCCESS_GREEN,
+  tick: WHITE,
+  /** Zaoblení a tloušťka fajfky jako díl strany tlačítka. */
+  cornerShare: 0.25,
+  tickShare: 0.13,
+} as const;
+
+/** Kolečko stránky je při otevřeném nastavení ztlumené. */
+export const GEAR_OPACITY = { open: 0.3, closed: 1, transitionMs: 150 } as const;

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { layoutBusScreen } from '../../../src/games/bus/logic/busLayout';
+import { ANSWER_INPUT_OPTIONS, MAX_NUMBER_OPTIONS } from '../../../src/games/bus/logic/busSettings';
+import type { BusSettings } from '../../../src/games/bus/logic/busSettings';
 import { BUS_DOOR, BUS_WINDOWS, STREET_IMAGE } from '../../../src/games/bus/logic/busStage';
 import type { Rect, StageLayout } from '../../../src/games/bus/logic/busStage';
 import { MAX_CHANGE } from '../../../src/games/bus/logic/busStops';
@@ -33,20 +35,37 @@ const WINDOWS = [
   ...HOME_SCREEN_WINDOWS,
 ];
 
+/** Každé nastavení (#206): do 10 malý autobus, do 20 patrový; číselník i psaní. */
+const ALL_SETTINGS: readonly BusSettings[] = MAX_NUMBER_OPTIONS.flatMap((maxNumber) =>
+  ANSWER_INPUT_OPTIONS.map((answerInput) => ({ maxNumber, answerInput })),
+);
+
+/** Nejmenší výška okna s cestujícími v CSS px: na telefonu 34, na iPadu 40. */
+function minWindowCss(phone: boolean): number {
+  return phone ? MIN_PHONE_WINDOW_CSS : 40;
+}
+
+/** Nejmenší odznak nápovědy v CSS px. */
+const MIN_BADGE_CSS = 22;
+
 const STAGES: ReadonlyArray<{
   readonly name: string;
   readonly stage: StageLayout;
   readonly cssPerUnit: number;
   readonly phone: boolean;
-}> = WINDOWS.map((window) => {
-  const area = gameAreaFor(viewportOf(window), 'fullWindow');
-  return {
-    name: window.name,
-    stage: layoutBusScreen(area).stage,
-    cssPerUnit: area.scale,
-    phone: isPhoneMode(area.mode),
-  };
-});
+  readonly settings: BusSettings;
+}> = WINDOWS.flatMap((window) =>
+  ALL_SETTINGS.map((settings) => {
+    const area = gameAreaFor(viewportOf(window), 'fullWindow');
+    return {
+      name: `${window.name}, do ${settings.maxNumber}, ${settings.answerInput}`,
+      stage: layoutBusScreen(area, settings).stage,
+      cssPerUnit: area.scale,
+      phone: isPhoneMode(area.mode),
+      settings,
+    };
+  }),
+);
 
 const TOLERANCE = 0.01;
 
@@ -152,7 +171,7 @@ describe('#202 AC2: cestující jsou vidět v oknech', () => {
 describe('#202 AC3: nápověda očísluje cestující čitelně', () => {
   it('odznak s číslem má aspoň 22 px, je ve scéně a žádné dva odznaky se nepřekrývají', () => {
     for (const { name, stage, cssPerUnit } of STAGES) {
-      expect(stage.badgeSize * cssPerUnit, name).toBeGreaterThanOrEqual(22 - TOLERANCE);
+      expect(stage.badgeSize * cssPerUnit, name).toBeGreaterThanOrEqual(MIN_BADGE_CSS - TOLERANCE);
       const boxes = stage.badges.map((badge) => ({
         left: stage.bus.left + badge.x - stage.badgeSize / 2,
         top: stage.bus.top + badge.y - stage.badgeSize / 2,
@@ -263,17 +282,17 @@ describe('#202 AC2: dveře a řidič nezakryjí ani nepřidají cestující', ()
   });
 });
 
-describe('#202 AC7: cestující v autobuse jsou dost velcí', () => {
+describe('#202 AC7, #206 AC3: cestující v autobuse jsou dost velcí', () => {
   it('na telefonu zabere autobus aspoň 0,65 šířky scény (i nízké telefony na šířku), na iPadu (i nízkém 932 × 500) aspoň 0,4', () => {
     for (const { name, stage, phone } of STAGES) {
       expect(stage.bus.width / stage.scene.width, name).toBeGreaterThanOrEqual(phone ? 0.65 : 0.4);
     }
   });
 
-  it('okno s cestujícími (viditelná část sedícího) je aspoň 34 px vysoké, na iPadu aspoň 40 px', () => {
+  it('okno s cestujícími (viditelná část sedícího) je aspoň 34 px vysoké, na iPadu aspoň 40 px, i v patrovém autobuse do 20', () => {
     for (const { name, stage, phone, cssPerUnit } of STAGES) {
       const windowCss = (stage.windows[0]?.height ?? 0) * cssPerUnit;
-      expect(windowCss, name).toBeGreaterThanOrEqual(phone ? MIN_PHONE_WINDOW_CSS : 40);
+      expect(windowCss, name).toBeGreaterThanOrEqual(minWindowCss(phone) - TOLERANCE);
     }
   });
 });

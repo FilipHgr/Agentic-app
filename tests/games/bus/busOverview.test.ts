@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BUS_META, BUS_OVERVIEW } from '../../../src/games/bus/meta';
 import { overviewKeyOf } from '../../../src/games/bus/logic/busSession';
-import { BUS_SEATS, allStops } from '../../../src/games/bus/logic/busStops';
+import { BIG_BUS_SEATS, BUS_SEATS, allStops } from '../../../src/games/bus/logic/busStops';
 import {
   formatOverviewProblem,
   isProblemOf,
@@ -46,9 +46,9 @@ function today(test: OverviewBus): { solved: number; firstTry: number } {
 }
 
 describe('#202 AC5: přehled pro rodiče', () => {
-  it('Autobus má v menu přehled pro rodiče s příklady do 10 a nápovědou', () => {
+  it('Autobus má v menu přehled pro rodiče s příklady do 20 (podle nastavení) a nápovědou', () => {
     expect(BUS_META.overview).toBe(BUS_OVERVIEW);
-    expect(BUS_OVERVIEW).toMatchObject({ maxNumber: BUS_SEATS, hints: true });
+    expect(BUS_OVERVIEW).toMatchObject({ maxNumber: BIG_BUS_SEATS, hints: true });
   });
 
   it('po dvou zastávkách napoprvé ukáže přehled u dneška 2 a z toho 2 napoprvé', () => {
@@ -78,27 +78,29 @@ describe('#202 AC5: přehled pro rodiče', () => {
     expect(test.shown().mistakes.hintsUsed).toBe(1);
   });
 
-  it('každý příklad, který Autobus může dát, se v přehledu smí objevit a rodič ho vidí jako zastávku', () => {
-    for (let before = 0; before <= BUS_SEATS; before += 1) {
-      for (const stop of allStops(before)) {
-        const key = overviewKeyOf(stop);
-        expect(isProblemOf(key, BUS_OVERVIEW), key).toBe(true);
-        const shown = formatOverviewProblem(key);
-        const expected = [String(stop.before)];
-        if (stop.off > 0) {
-          expected.push('−', String(stop.off));
-        }
-        if (stop.on > 0) {
-          expected.push('+', String(stop.on));
-        }
-        expect(shown, key).toBe(expected.join(' '));
+  it('každý příklad, který Autobus může dát do 10 i do 20, se v přehledu smí objevit a rodič ho vidí jako zastávku (#206 AC5)', () => {
+    const cases = [BUS_SEATS, BIG_BUS_SEATS].flatMap((seats) =>
+      Array.from({ length: seats + 1 }, (_, before) => allStops(before, seats)).flat(),
+    );
+    for (const stop of cases) {
+      const key = overviewKeyOf(stop);
+      expect(isProblemOf(key, BUS_OVERVIEW), key).toBe(true);
+      const shown = formatOverviewProblem(key);
+      const expected = [String(stop.before)];
+      if (stop.off > 0) {
+        expected.push('−', String(stop.off));
       }
+      if (stop.on > 0) {
+        expected.push('+', String(stop.on));
+      }
+      expect(shown, key).toBe(expected.join(' '));
     }
   });
 
-  it('příklad mimo rozsah autobusu (mezistav pod 0 nebo víc než 10) je v záznamu poškozený', () => {
+  it('příklad mimo rozsah autobusu (mezistav pod 0 nebo víc než 20) je v záznamu poškozený', () => {
     expect(isProblemOf(twoStepsKey(3, 5, 1), BUS_OVERVIEW)).toBe(false);
-    expect(isProblemOf(twoStepsKey(8, 1, 5), BUS_OVERVIEW)).toBe(false);
+    expect(isProblemOf(twoStepsKey(18, 1, 5), BUS_OVERVIEW)).toBe(false);
+    expect(isProblemOf(twoStepsKey(14, 2, 5), BUS_OVERVIEW)).toBe(true);
     expect(isProblemOf(twoStepsKey(5, 2, 1), BUS_OVERVIEW)).toBe(true);
     expect(formatOverviewProblem(twoStepsKey(5, 2, 1))).toBe('5 − 2 + 1');
   });

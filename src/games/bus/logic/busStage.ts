@@ -15,6 +15,12 @@
  * interiéru, aby okny nebyla vidět ulice. Vystupující odcházejí doprava,
  * nastupující přicházejí zleva, takže se nepotkají. Křídla dveří se při
  * otevření jen složí do úzkých pruhů u kraje dveří a nezakryjí žádné okno.
+ *
+ * Při rozsahu do 20 (#206) je autobus patrový: nad dolním patrem (celý
+ * obrázek autobusu bez střechy) je horní patro z horní části téhož obrázku
+ * (střecha a okna), místo dveří a okna řidiče je v něm zakryté. Každé
+ * patro má 5 oken po 2 místech, celkem 20 míst; cestující mají stejnou
+ * velikost jako v malém autobuse a nepřekrývají se.
  */
 
 import { MAX_CHANGE } from './busStops';
@@ -35,6 +41,40 @@ export interface Point {
 
 /** Autobus z boku (`images/bus.webp`) v px obrázku. */
 export const BUS_IMAGE = { width: 1000, height: 379 } as const;
+
+/**
+ * Patrový autobus (#206), v px obrázku autobusu: horní patro je výřez
+ * obrázku od horního okraje po `upperCropBottom` (střecha a okna), dolní
+ * patro je obrázek od `lowerCropTop` dolů (bez střechy). Řádek
+ * `upperCropBottom` horního patra navazuje na řádek `lowerCropTop` dolního.
+ */
+export const DOUBLE_DECK = {
+  upperCropBottom: 192,
+  lowerCropTop: 40,
+} as const;
+
+/** O kolik px obrázku je dolní patro patrového autobusu níž než v malém autobuse. */
+export const DECK_OFFSET_PX = DOUBLE_DECK.upperCropBottom - DOUBLE_DECK.lowerCropTop;
+
+/** Kolik pater má autobus: 1 (do 10), nebo 2 (do 20, #206). */
+export type BusDecks = 1 | 2;
+
+/**
+ * V horním patře se zakryje horní část dveří (žlutou barvou autobusu)
+ * a okno řidiče (tmavě, bez řidiče), v px obrázku autobusu.
+ */
+export const UPPER_DECK_DOOR_COVER: Rect = {
+  left: 541,
+  top: 58,
+  width: 133,
+  height: DOUBLE_DECK.upperCropBottom - 58,
+};
+export const UPPER_DECK_DRIVER_COVER: Rect = {
+  left: 844,
+  top: 66,
+  width: 106,
+  height: DOUBLE_DECK.upperCropBottom - 66,
+};
 
 /** Pět průsvitných oken pro cestující zleva (bez okna řidiče), v px obrázku autobusu. */
 export const BUS_WINDOWS: readonly Rect[] = [
@@ -145,6 +185,15 @@ export type WaitingPlace = 'beside' | 'inFront';
 
 export interface StageLayout {
   readonly scene: Rect;
+  /** Malý autobus (1 patro, 10 míst), nebo patrový (2 patra, 20 míst, #206). */
+  readonly decks: BusDecks;
+  /** O kolik je dolní patro níž od horního okraje autobusu (0 u malého autobusu). */
+  readonly deckShift: number;
+  /**
+   * Zakrytí dveří a okna řidiče v horním patře vůči rohu autobusu; jen
+   * u patrového autobusu.
+   */
+  readonly upperDeckCovers: { readonly door: Rect; readonly driver: Rect } | null;
   readonly waitingPlace: WaitingPlace;
   readonly background: BackgroundPlacement;
   /** Chodník vpředu, na kterém stojí čekající. */
@@ -155,12 +204,18 @@ export interface StageLayout {
   readonly arriveFromLeft: number;
   /** Levý okraj autobusu, když odjel (celý vpravo mimo scénu). */
   readonly departToLeft: number;
-  /** Okna, dveře, křídla dveří a okno řidiče vůči levému hornímu rohu autobusu. */
+  /**
+   * Okna, dveře, křídla dveří a okno řidiče vůči levému hornímu rohu
+   * autobusu. U patrového autobusu jsou okna nejdřív horního, pak dolního patra.
+   */
   readonly windows: readonly Rect[];
   readonly door: Rect;
   readonly doorPanels: DoorPanels;
   readonly driverWindow: Rect;
-  /** Místa v autobuse zleva: kde je hlava a střed sedícího, vůči rohu autobusu. */
+  /**
+   * Místa v autobuse zleva (u patrového nejdřív horní patro): kde je hlava
+   * a střed sedícího, vůči rohu autobusu. Okno místa `i` je `windows[⌊i / 2⌋]`.
+   */
   readonly seats: readonly Point[];
   /** Výška celé postavy sedícího (nohy schová karoserie). */
   readonly seatedHeight: number;
@@ -184,10 +239,10 @@ export interface StageLayout {
   readonly badges: readonly Point[];
 }
 
-function scaledRect(rect: Rect, scale: number): Rect {
+function scaledRect(rect: Rect, scale: number, shiftY = 0): Rect {
   return {
     left: rect.left * scale,
-    top: rect.top * scale,
+    top: rect.top * scale + shiftY,
     width: rect.width * scale,
     height: rect.height * scale,
   };
@@ -240,12 +295,12 @@ function seatPoints(windows: readonly Rect[]): Point[] {
 }
 
 /** Křídla dveří: zavřená vedle sebe, otevřená složená v mezeře u sousedních oken. */
-function doorPanels(scale: number): DoorPanels {
+function doorPanels(scale: number, shiftY: number): DoorPanels {
   const half = BUS_DOOR.width / 2;
   const folded = half * OPEN_DOOR_PANEL_SHARE;
   const right = BUS_DOOR.left + BUS_DOOR.width;
   const panel = (left: number, width: number): Rect =>
-    scaledRect({ left, top: BUS_DOOR.top, width, height: BUS_DOOR.height }, scale);
+    scaledRect({ left, top: BUS_DOOR.top, width, height: BUS_DOOR.height }, scale, shiftY);
   return {
     closed: [panel(BUS_DOOR.left, half), panel(BUS_DOOR.left + half, half)],
     open: [
@@ -257,12 +312,15 @@ function doorPanels(scale: number): DoorPanels {
 
 /**
  * Odznaky nápovědy: v jedné řadě na hlavách sedících, když se tam vejdou
- * aspoň 22 px velké; jinak střídavě nad oknem a pod ním.
+ * aspoň 22 px velké; jinak levé místo okna nad oknem a pravé pod ním.
+ * V dolním patře patrového autobusu (#206) je nad okny horní patro, proto
+ * jsou tam oba odznaky pod oknem ve dvou řadách.
  */
 function badgeLayout(
   windows: readonly Rect[],
   seats: readonly Point[],
   unit: number,
+  decks: BusDecks,
 ): { readonly size: number; readonly points: Point[] } {
   const windowWidth = Math.min(...windows.map((window) => window.width));
   const windowHeight = windows[0]?.height ?? 0;
@@ -278,32 +336,55 @@ function badgeLayout(
     windowWidth * MAX_BADGE_PER_WINDOW_WIDTH,
     Math.max(windowHeight * BADGE_SHARE, MIN_BADGE_CSS * unit),
   );
+  const upperWindows = decks === 2 ? BUS_WINDOWS.length : 0;
   const points = seats.map((seat, index) => {
-    const window = windows[Math.floor(index / 2)] ?? { left: 0, top: 0, width: 0, height: 0 };
-    const above = index % 2 === 0;
-    return {
-      x: seat.x,
-      y: above ? window.top - size * 0.55 : window.top + window.height + size * 0.55,
-    };
+    const windowIndex = Math.floor(index / 2);
+    const window = windows[windowIndex] ?? { left: 0, top: 0, width: 0, height: 0 };
+    const left = index % 2 === 0;
+    const below = window.top + window.height;
+    if (decks === 2 && windowIndex >= upperWindows) {
+      return { x: seat.x, y: below + size * (left ? 0.55 : 1.65) };
+    }
+    return { x: seat.x, y: left ? window.top - size * 0.55 : below + size * 0.55 };
   });
   return { size, points };
 }
 
+/** Výška celého autobusu v px obrázku: malý, nebo patrový. */
+export function busImageHeight(decks: BusDecks): number {
+  return BUS_IMAGE.height + (decks - 1) * DECK_OFFSET_PX;
+}
+
 /**
  * Rozložení scény s autobusem v obdélníku `scene`; `unit` je herních
- * jednotek na CSS px a `waitingPlace` říká, kde stojí čekající.
+ * jednotek na CSS px, `waitingPlace` říká, kde stojí čekající, a `decks`,
+ * jestli je autobus patrový (do 20, #206). Nad okny zbyde aspoň
+ * `headroom` (herní jednotky) na čísla nad autobusem; vyšší patrový autobus
+ * se kvůli tomu zmenší.
  */
-export function layoutStage(scene: Rect, unit: number, waitingPlace: WaitingPlace): StageLayout {
+export function layoutStage(
+  scene: Rect,
+  unit: number,
+  waitingPlace: WaitingPlace,
+  decks: BusDecks = 1,
+  headroom = 0,
+): StageLayout {
   const inFront = waitingPlace === 'inFront';
   const curbHeight = scene.height * CURB_SHARE;
   const sceneRight = scene.left + scene.width;
   const sceneBottom = scene.top + scene.height;
-  const aspect = BUS_IMAGE.height / BUS_IMAGE.width;
+  const aspect = busImageHeight(decks) / BUS_IMAGE.width;
+  const windowsTopShare =
+    Math.min(...BUS_WINDOWS.map((window) => window.top)) / busImageHeight(decks);
   const busHeight = Math.min(
     (scene.height - curbHeight) * (inFront ? FRONT_BUS_HEIGHT_SHARE : SIDE_BUS_HEIGHT_SHARE),
     scene.width * (inFront ? FRONT_BUS_WIDTH_SHARE : SIDE_BUS_WIDTH_SHARE) * aspect,
+    (scene.height - curbHeight - headroom) / (1 - windowsTopShare),
   );
-  const busScale = busHeight / BUS_IMAGE.height;
+  const busScale = busHeight / busImageHeight(decks);
+  const deckShift = (decks - 1) * DECK_OFFSET_PX * busScale;
+  // Jedno patro je vysoké jako malý autobus; podle něj jsou lidé a ulice.
+  const deckHeight = BUS_IMAGE.height * busScale;
   const busWidth = BUS_IMAGE.width * busScale;
   const side = scene.width * SIDE_SHARE;
   const bus: Rect = {
@@ -312,11 +393,13 @@ export function layoutStage(scene: Rect, unit: number, waitingPlace: WaitingPlac
     width: busWidth,
     height: busHeight,
   };
-  const windows = BUS_WINDOWS.map((window) => scaledRect(window, busScale));
-  const door = scaledRect(BUS_DOOR, busScale);
+  const lowerWindows = BUS_WINDOWS.map((window) => scaledRect(window, busScale, deckShift));
+  const upperWindows = decks === 2 ? BUS_WINDOWS.map((window) => scaledRect(window, busScale)) : [];
+  const windows = [...upperWindows, ...lowerWindows];
+  const door = scaledRect(BUS_DOOR, busScale, deckShift);
   const windowHeight = (BUS_WINDOWS[0]?.height ?? 0) * busScale;
   const seats = seatPoints(windows);
-  const badges = badgeLayout(windows, seats, unit);
+  const badges = badgeLayout(windows, seats, unit, decks);
   const feetY = sceneBottom - curbHeight * FEET_FROM_BOTTOM_SHARE;
 
   // Čekající stojí od dveří doleva: vedle autobusu, nebo před ním až po dveře.
@@ -326,7 +409,7 @@ export function layoutStage(scene: Rect, unit: number, waitingPlace: WaitingPlac
   const widestShare = WIDEST_PASSENGER_PX / TALLEST_PASSENGER_PX;
   const windowsBottom = bus.top + Math.max(...windows.map((window) => window.top + window.height));
   const standingHeight = Math.min(
-    busHeight * STANDING_SHARE,
+    deckHeight * STANDING_SHARE,
     (slot - WAITING_GAP_CSS * unit) / widestShare,
     // Před autobusem je hlava čekajících pod okny, aby nezakryli cestující.
     inFront ? feetY - windowsBottom : Number.POSITIVE_INFINITY,
@@ -336,10 +419,21 @@ export function layoutStage(scene: Rect, unit: number, waitingPlace: WaitingPlac
     x: zoneRight - (index + 0.5) * slot,
     y: feetY,
   }));
+  // Ulice se zvětší podle dolního patra, aby přístřešek nebyl obří.
+  const lowerDeck: Rect = { ...bus, top: bus.top + deckShift, height: deckHeight };
   return {
     scene,
+    decks,
+    deckShift,
+    upperDeckCovers:
+      decks === 2
+        ? {
+            door: scaledRect(UPPER_DECK_DOOR_COVER, busScale),
+            driver: scaledRect(UPPER_DECK_DRIVER_COVER, busScale),
+          }
+        : null,
     waitingPlace,
-    background: placeBackground(scene, bus, (zoneLeft + zoneRight) / 2),
+    background: placeBackground(scene, lowerDeck, (zoneLeft + zoneRight) / 2),
     curb: {
       left: scene.left,
       top: sceneBottom - curbHeight,
@@ -351,8 +445,8 @@ export function layoutStage(scene: Rect, unit: number, waitingPlace: WaitingPlac
     departToLeft: sceneRight,
     windows,
     door,
-    doorPanels: doorPanels(busScale),
-    driverWindow: scaledRect(DRIVER_WINDOW, busScale),
+    doorPanels: doorPanels(busScale, deckShift),
+    driverWindow: scaledRect(DRIVER_WINDOW, busScale, deckShift),
     seats,
     seatedHeight: windowHeight * SEATED_HEIGHT_PER_WINDOW,
     standingHeight,
@@ -405,8 +499,8 @@ function shiftedBackground(scene: Rect, background: BackgroundPlacement, dx: num
 /**
  * Ulice posunutá tak, aby kolečko značky zastávky nebylo pod plochami
  * `boxes` (čísla zastávky „−N“, „+N“ a zelené číslo nad autobusem, #205, #209):
- * značka se posune vlevo nebo vpravo od nich, kam je to blíž a kde ulice
- * dál pokryje celou scénu. Když značka plochám nepřekáží, ulice zůstane.
+ * značka se posune vlevo nebo vpravo od některé z nich (i do mezery mezi
+ * nimi), kam je to nejblíž a kde ulice dál pokryje celou scénu. Když značka plochám nepřekáží, ulice zůstane.
  */
 export function keepStopSignClear(
   stage: StageLayout,
@@ -428,12 +522,17 @@ export function keepStopSignClear(
   if (!inRow.some((box) => overlapsRect(box, padded))) {
     return stage;
   }
-  const left = Math.min(...inRow.map((box) => box.left));
-  const right = Math.max(...inRow.map((box) => box.left + box.width));
   const minX = scene.left + scene.width - STREET_IMAGE.width * background.scale;
   const maxX = scene.left;
-  const shifts = [left - gap - (sign.left + sign.width), right + gap - sign.left]
+  // Značka se posune těsně vlevo nebo vpravo od některé plochy, i do mezery
+  // mezi plochami (#206: odpověď vlevo a čísla nad dveřmi), kam je to nejblíž.
+  const shifts = inRow
+    .flatMap((box) => [
+      box.left - gap - (sign.left + sign.width),
+      box.left + box.width + gap - sign.left,
+    ])
     .filter((dx) => background.x + dx >= minX && background.x + dx <= maxX)
+    .filter((dx) => !inRow.some((box) => overlapsRect(box, { ...padded, left: padded.left + dx })))
     .sort((first, second) => Math.abs(first) - Math.abs(second));
   const dx = shifts[0];
   return dx === undefined

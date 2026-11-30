@@ -1,7 +1,7 @@
 /**
  * Kdo sedí v kterém okně autobusu v Autobusu (#202): autobus má 5 oken po
- * 2 místech (10 míst). Cestující jsou vždy vidět (rozhodnutí vlastníka),
- * proto se tu drží, kdo kde sedí, kdo na zastávce vystoupí a na které
+ * 2 místech (10 míst), patrový autobus do 20 (#206) dvakrát tolik.
+ * Cestující jsou vždy vidět (rozhodnutí vlastníka), proto se tu drží, kdo kde sedí, kdo na zastávce vystoupí a na které
  * volné místo si sedne, kdo nastoupí. Hra počítá jen počty (`busStops.ts`);
  * tady jde jen o to, aby obrázek odpovídal příkladu. Čistý TypeScript.
  */
@@ -16,10 +16,10 @@ export type PassengerKind = (typeof PASSENGER_KINDS)[number];
 
 /**
  * Kolik obměn má každý cestující: 0 je obrázek, jak je, další jsou
- * přebarvené. Na jedné zastávce může být až 15 lidí (10 přijede, 5
- * nastoupí), proto 6 cestujících × 3 obměny.
+ * přebarvené. Na jedné zastávce může být až 25 lidí (do 20 přijede 20
+ * a 5 nastoupí, #206), proto 6 cestujících × 5 obměn.
  */
-export const PASSENGER_VARIANTS = 3;
+export const PASSENGER_VARIANTS = 5;
 
 /** Jeden cestující: kdo to je a v jaké obměně (přebarvení). */
 export interface Passenger {
@@ -95,17 +95,21 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
   return result;
 }
 
-/** Autobus s `count` náhodnými cestujícími na náhodných místech. */
-export function randomSeats(count: number, random: () => number): Seats {
+/** Autobus s `seatCount` místy a `count` náhodnými cestujícími na náhodných místech. */
+export function randomSeats(
+  count: number,
+  random: () => number,
+  seatCount: number = BUS_SEATS,
+): Seats {
   const chosen = new Set(
     shuffled(
-      Array.from({ length: BUS_SEATS }, (_, seat) => seat),
+      Array.from({ length: seatCount }, (_, seat) => seat),
       random,
     ).slice(0, count),
   );
   const passengers = pickPassengers(count, random);
   let next = 0;
-  return Array.from({ length: BUS_SEATS }, (_, seat) => {
+  return Array.from({ length: seatCount }, (_, seat) => {
     if (!chosen.has(seat)) {
       return null;
     }
@@ -115,12 +119,19 @@ export function randomSeats(count: number, random: () => number): Seats {
 }
 
 /**
- * Plán zastávky: kdo vystoupí (náhodní cestující) a kam si sednou
- * nastupující (náhodná volná místa). Když počet v autobuse nesedí se
- * zastávkou (první zastávka), autobus přijede s novými cestujícími.
+ * Plán zastávky v autobuse s `seatCount` místy: kdo vystoupí (náhodní
+ * cestující) a kam si sednou nastupující (náhodná volná místa). Když
+ * počet v autobuse nesedí se zastávkou (první zastávka) nebo má autobus
+ * jiný počet míst (změna rozsahu, #206), přijede s novými cestujícími.
  */
-export function planStop(seats: Seats, stop: BusStop, random: () => number): StopPlan {
-  const arriving = passengerCount(seats) === stop.before ? seats : randomSeats(stop.before, random);
+export function planStop(
+  seats: Seats,
+  stop: BusStop,
+  random: () => number,
+  seatCount: number = seats.length,
+): StopPlan {
+  const keepsSeats = seats.length === seatCount && passengerCount(seats) === stop.before;
+  const arriving = keepsSeats ? seats : randomSeats(stop.before, random, seatCount);
   const gettingOff = shuffled(takenSeats(arriving), random).slice(0, stop.off);
   const afterOff = arriving.map((kind, seat) => (gettingOff.includes(seat) ? null : kind));
   const freeSeats = afterOff.flatMap((kind, seat) => (kind === null ? [seat] : []));

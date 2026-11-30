@@ -155,11 +155,31 @@ export class FakeRudy implements BusRudy {
   }
 }
 
+/** Kolečko nastavení na stránce: test ho „podrží“ (`hold`), hra se odpojí při odchodu. */
+export class FakeGear {
+  private open: (() => void) | null = null;
+  detached = 0;
+
+  readonly attach = (open: () => void): (() => void) => {
+    this.open = open;
+    return () => {
+      this.detached += 1;
+      this.open = null;
+    };
+  };
+
+  /** Rodič podržel kolečko 1 s. */
+  hold(): void {
+    this.open?.();
+  }
+}
+
 export interface TestBus {
   readonly session: BusSession;
   readonly timers: FakeTimers;
   readonly sounds: FakeSounds;
   readonly changes: BusChange[];
+  readonly gear: FakeGear;
 }
 
 /** Dítě otevře Autobus; autobus hned vyrazí na první zastávku. */
@@ -174,6 +194,7 @@ export function openBus(
   } = {},
 ): TestBus {
   const timers = new FakeTimers();
+  const gear = new FakeGear();
   const sounds = new FakeSounds();
   const changes: BusChange[] = [];
   const session = createBusSession({
@@ -185,10 +206,11 @@ export function openBus(
     today: options.today,
     keyRewards: options.keyRewards,
     mapProgress: options.mapProgress,
+    attachSettingsGear: gear.attach,
     onChange: (change) => changes.push(change),
   });
   session.start();
-  return { session, timers, sounds, changes };
+  return { session, timers, sounds, changes, gear };
 }
 
 /** Popis zastávky v hlášce testu: „5 −2 +1“ (kolik přijelo, vystoupilo, nastoupilo). */

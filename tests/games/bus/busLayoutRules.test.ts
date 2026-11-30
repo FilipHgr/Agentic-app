@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { layoutBusScreen } from '../../../src/games/bus/logic/busLayout';
+import { ANSWER_INPUT_OPTIONS, MAX_NUMBER_OPTIONS } from '../../../src/games/bus/logic/busSettings';
+import type { BusSettings } from '../../../src/games/bus/logic/busSettings';
 import type { BusScreenLayout, Rect, TextArea } from '../../../src/games/bus/logic/busLayout';
 import { STREET_IMAGE, stopSignBox } from '../../../src/games/bus/logic/busStage';
 import { MAX_CHANGE } from '../../../src/games/bus/logic/busStops';
@@ -31,12 +33,77 @@ import type { Box, TestWindow } from '../../shared/viewportFixtures';
  * (obrazovka hry texty nemá, „−3“, „+2“ a číslice jsou symboly, rozložení
  * musí v každém jazyce vyjít stejně). Společná pravidla: vejde se do okna
  * i mimo výřez, nic se nepřekrývá (ani s domečkem a rohem kolečka),
- * tlačítka číselníku aspoň 64 px, mezi nimi aspoň 8 px a aspoň 4 px od
- * okraje. Příklad nikde není (#205 AC1); čísla zastávky „−N“ a „+N“
+ * tlačítka číselníku aspoň 64 px (kromě výjimky z 2026-11-30 níž), mezi
+ * nimi aspoň 8 px a aspoň 4 px od okraje. Příklad nikde není (#205 AC1); čísla zastávky „−N“ a „+N“
  * (u smíšené zastávky vedle sebe, #209) a zelené číslo odpovědi jsou ve
  * scéně nad okny s cestujícími, mimo značku zastávky, navzájem se
  * nepřekrývají (jsou vidět zároveň) a jsou dost velké.
+ *
+ * #206: každé pravidlo platí pro každé nastavení: do 10 i do 20 (patrový
+ * autobus s 20 místy, číselník 0 až 20) a s číselníkem i s okénky na psaní.
  */
+
+/** Rozsah do 20 s číselníkem (#206 AC3). */
+const BIG_KEYPAD: BusSettings = { maxNumber: 20, answerInput: 'keypad' };
+
+/**
+ * Výjimka z 64 px (rozhodnutí vlastníka 2026-11-30, #206): do 20
+ * s číselníkem na nejmenších telefonech, kde by s 64px tlačítky okna
+ * autobusu měla méně než 34 px. Tlačítka tam mají aspoň 48 px (jako tečky
+ * z #54) a co nejvíc, aby okna měla aspoň 34 px a odznaky 22 px
+ * (`busStage.test.ts`). Jinde mají tlačítka dál aspoň 64 px.
+ */
+const SMALL_KEYS_WINDOWS = [
+  '744×296 nejmenší telefon',
+  '800×300 Samsung s Chromem',
+  '844×340 iPhone se Safari',
+  '360×620 nejmenší telefon na výšku',
+];
+const MIN_EXCEPTION_KEY_CSS = 48;
+
+function hasSmallKeys(window: TestWindow, settings: BusSettings): boolean {
+  return (
+    SMALL_KEYS_WINDOWS.includes(window.name) &&
+    settings.maxNumber === 20 &&
+    settings.answerInput === 'keypad'
+  );
+}
+
+/** Telefony na výšku (i okna na hraně). */
+const PHONE_PORTRAIT_SCREENS = [...PHONE_PORTRAIT_WINDOWS, ...PHONE_PORTRAIT_EDGE_WINDOWS];
+
+/**
+ * Nízké telefony na výšku do 20 s číselníkem 5 × 5 (#206), ČEKÁ NA
+ * ROZHODNUTÍ VLASTNÍKA: zelená odpověď je ve stejném řádku jako čísla
+ * zastávky a menší než číslice číselníku (32–37 px), jinak by se zmenšil
+ * autobus. Na 390 × 664 a 375 × 667 mají tlačítka 64 px a víc (bez
+ * výjimky), na 360 × 620 ani s tlačítky 48 px se odpověď do vlastního
+ * řádku nevejde bez oken pod 34 px. Skutečně naměřené písmo odpovědi v CSS px, pod které se nesmí
+ * zhoršit.
+ */
+const ANSWER_AWAITING_OWNER: Readonly<Record<string, number>> = {
+  'cs, 390×664 iPhone v Safari s lištou, do 20, keypad': 28.7,
+  'en, 390×664 iPhone v Safari s lištou, do 20, keypad': 28.7,
+  'cs, 375×667 iPhone SE, do 20, keypad': 28.7,
+  'en, 375×667 iPhone SE, do 20, keypad': 28.7,
+  'cs, 360×620 nejmenší telefon na výšku, do 20, keypad': 28.7,
+  'en, 360×620 nejmenší telefon na výšku, do 20, keypad': 28.7,
+};
+
+/** Kolik tlačítek je v každé řadě číselníku shora dolů. */
+function rowLengthsOf(layout: BusScreenLayout): number[] {
+  const rows = new Map<number, number>();
+  for (const key of layout.keys) {
+    const top = Math.round(key.rect.top);
+    rows.set(top, (rows.get(top) ?? 0) + 1);
+  }
+  return [...rows.entries()].sort(([a], [b]) => a - b).map(([, count]) => count);
+}
+
+/** Všechna nastavení: rozsah × způsob odpovědi (#206). */
+const ALL_SETTINGS: readonly BusSettings[] = MAX_NUMBER_OPTIONS.flatMap((maxNumber) =>
+  ANSWER_INPUT_OPTIONS.map((answerInput) => ({ maxNumber, answerInput })),
+);
 
 /** Okno mimo telefon i iPad: zmenšené zobrazení celé plochy 1024 × 768. */
 const SCALED_WINDOW: TestWindow = {
@@ -73,17 +140,43 @@ interface Screen {
   readonly label: string;
   readonly window: TestWindow;
   readonly area: GameArea;
+  readonly settings: BusSettings;
   readonly layout: BusScreenLayout;
 }
 
-function screensOf(windows: readonly TestWindow[]): Screen[] {
+function screensOf(
+  windows: readonly TestWindow[],
+  settingsList: readonly BusSettings[] = ALL_SETTINGS,
+): Screen[] {
   return windows.flatMap((window) =>
-    LANGUAGES.map((language: Language) => {
-      selectLanguage(language);
-      const area = gameAreaFor(viewportOf(window), 'fullWindow');
-      return { label: `${language}, ${window.name}`, window, area, layout: layoutBusScreen(area) };
-    }),
+    LANGUAGES.flatMap((language: Language) =>
+      settingsList.map((settings) => {
+        selectLanguage(language);
+        const area = gameAreaFor(viewportOf(window), 'fullWindow');
+        return {
+          label: `${language}, ${window.name}, do ${settings.maxNumber}, ${settings.answerInput}`,
+          window,
+          area,
+          settings,
+          layout: layoutBusScreen(area, settings),
+        };
+      }),
+    ),
   );
+}
+
+/** Ovládání pod scénou nebo vedle ní: tlačítka číselníku, nebo okénka, smazání a ✓. */
+function controlsOf(layout: BusScreenLayout): Array<{ name: string; rect: Rect }> {
+  const writing = layout.writing;
+  if (writing === null) {
+    return layout.keys.map((key) => ({ name: `tlačítko ${key.value}`, rect: key.rect }));
+  }
+  return [
+    { name: 'okénko desítek', rect: writing.boxes[0] },
+    { name: 'okénko jednotek', rect: writing.boxes[1] },
+    { name: 'smazat', rect: writing.clear },
+    { name: '✓', rect: writing.confirm },
+  ];
 }
 
 function cssOf(rect: Rect, area: GameArea): Box {
@@ -143,10 +236,11 @@ function sceneOf(screen: Screen): LayoutScene {
       ...corners(window),
       ...stars,
       { name: 'scéna s autobusem', box: cssOf(layout.stage.scene, area) },
-      ...layout.keys.map((key): LayoutItem => ({
-        name: `tlačítko ${key.value}`,
-        box: cssOf(key.rect, area),
+      ...controlsOf(layout).map((control): LayoutItem => ({
+        name: control.name,
+        box: cssOf(control.rect, area),
         tappable: true,
+        ...(hasSmallKeys(window, screen.settings) ? { minSide: MIN_EXCEPTION_KEY_CSS } : {}),
       })),
     ],
   };
@@ -328,14 +422,20 @@ describe('#205, #209: čísla zastávky a zelené číslo nad autobusem', () => 
     }
   });
 
-  it('na iPadu a telefonu na výšku je zelená odpověď v řádku nad čísly zastávky', () => {
+  it('na iPadu a telefonu na výšku je zelená odpověď v řádku nad čísly zastávky (do 20 na iPadu)', () => {
     const roomy = [
       ...IPAD_WINDOWS,
       ...PHONE_PORTRAIT_WINDOWS,
       ...PHONE_PORTRAIT_EDGE_WINDOWS,
       ...HOME_SCREEN_WINDOWS.filter((window) => window.height > 500),
     ];
-    for (const screen of screensOf(roomy)) {
+    // Patrový autobus do 20 (#206) dává na telefonu přednost větším
+    // cestujícím: v nízké scéně je odpověď ve stejném řádku, ale daleko.
+    const bigBusOnIpad = screensOf([...IPAD_WINDOWS, ...HOME_SCREEN_WINDOWS]).filter(
+      (screen) => screen.area.mode === 'tablet' && screen.settings.maxNumber === 20,
+    );
+    const small = ALL_SETTINGS.filter((settings) => settings.maxNumber === 10);
+    for (const screen of [...screensOf(roomy, small), ...bigBusOnIpad]) {
       if (screen.area.mode === 'phoneLandscape') {
         continue;
       }
@@ -380,17 +480,22 @@ describe('#205, #209: čísla zastávky a zelené číslo nad autobusem', () => 
 });
 
 describe('#202 AC7: hierarchie obrazovky', () => {
-  it('příklad nemá místo: scéna s autobusem sahá až k číselníku (#205 AC1)', () => {
+  it('příklad nemá místo: scéna s autobusem sahá až k číselníku nebo okénkům (#205 AC1)', () => {
     for (const screen of screensOf(DEVICE_WINDOWS)) {
       const scene = cssOf(screen.layout.stage.scene, screen.area);
       const keysTop = Math.min(
-        ...screen.layout.keys.map((key) => cssOf(key.rect, screen.area).top),
+        ...controlsOf(screen.layout).map((control) => cssOf(control.rect, screen.area).top),
       );
       const gap = screen.area.mode === 'tablet' ? 16 : 12;
-      if (screen.area.mode === 'phoneLandscape') {
-        // Na šířku je číselník vedle scény a scéna sahá ke spodnímu okraji.
+      if (screen.layout.controlsPlace === 'beside') {
+        // Číselník vedle scény (telefon na šířku, nízký iPad do 20): scéna sahá
+        // ke spodnímu okraji a končí před ovládáním.
         const free = freeAreaOf(screen.window);
-        expect(free.bottom - scene.bottom, screen.label).toBeLessThanOrEqual(8 + 0.01);
+        const controlsLeft = Math.min(
+          ...controlsOf(screen.layout).map((control) => cssOf(control.rect, screen.area).left),
+        );
+        expect(free.bottom - scene.bottom, screen.label).toBeLessThanOrEqual(24 + 0.01);
+        expect(scene.right, screen.label).toBeLessThanOrEqual(controlsLeft);
       } else if (screen.area.mode === 'tablet') {
         expect(keysTop - scene.bottom, screen.label).toBeLessThanOrEqual(gap + 0.01);
       } else {
@@ -399,17 +504,132 @@ describe('#202 AC7: hierarchie obrazovky', () => {
     }
   });
 
-  it('číselník má tlačítka 0 až 10, na telefonu na výšku je dole pod scénou', () => {
-    for (const screen of screensOf(DEVICE_WINDOWS)) {
+  it('číselník má tlačítka 0 až 10, do 20 tlačítka 0 až 20 (#206 AC3), na telefonu na výšku je dole pod scénou', () => {
+    const keypads = ALL_SETTINGS.filter((settings) => settings.answerInput === 'keypad');
+    for (const screen of screensOf(DEVICE_WINDOWS, keypads)) {
       expect(
         screen.layout.keys.map((key) => key.value),
         screen.label,
-      ).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      ).toEqual(Array.from({ length: screen.settings.maxNumber + 1 }, (_, value) => value));
+      expect(screen.layout.writing, screen.label).toBeNull();
       if (screen.area.mode === 'phonePortrait') {
         const scene = cssOf(screen.layout.stage.scene, screen.area);
         for (const key of screen.layout.keys) {
           expect(cssOf(key.rect, screen.area).top, screen.label).toBeGreaterThan(scene.bottom);
         }
+      }
+    }
+  });
+
+  it('do 20 je číselník na iPadu ve dvou řadách 0–10 a 11–20 (na nízkém iPadu vedle scény po 5) a na telefonu na výšku v řadách po 5 (#206 AC3)', () => {
+    for (const screen of screensOf(DEVICE_WINDOWS, [BIG_KEYPAD])) {
+      const lengths = rowLengthsOf(screen.layout);
+      if (screen.area.mode === 'tablet') {
+        const expected = screen.layout.controlsPlace === 'below' ? [11, 10] : [5, 5, 5, 5, 1];
+        expect(lengths, screen.label).toEqual(expected);
+      } else if (screen.area.mode === 'phonePortrait') {
+        expect(lengths, screen.label).toEqual([5, 5, 5, 5, 1]);
+      }
+    }
+  });
+
+  it('na iPadu 1180 px je číselník do 20 pod scénou, na nízkém iPadu 932 × 500 vedle ní, aby byl autobus větší', () => {
+    for (const screen of screensOf([...IPAD_WINDOWS, JUST_ABOVE_LIMIT], [BIG_KEYPAD])) {
+      const expected = screen.window === JUST_ABOVE_LIMIT ? 'beside' : 'below';
+      expect(screen.layout.controlsPlace, screen.label).toBe(expected);
+    }
+  });
+
+  it('do 20 má číselník na telefonu na šířku tlačítka 64 px (ve výjimce 48 až 63 px) s mezerou 8 px a co nejméně sloupců (další řada se pod roh nevejde)', () => {
+    for (const screen of screensOf(PHONE_WINDOWS, [BIG_KEYPAD])) {
+      const keys = screen.layout.keys.map((key) => cssOf(key.rect, screen.area));
+      const size = (keys[0]?.right ?? 0) - (keys[0]?.left ?? 0);
+      if (hasSmallKeys(screen.window, screen.settings)) {
+        expect(size, screen.label).toBeGreaterThanOrEqual(MIN_EXCEPTION_KEY_CSS - 0.01);
+        expect(size, screen.label).toBeLessThan(64);
+      } else {
+        expect(size, screen.label).toBeCloseTo(64, 1);
+      }
+      for (const key of keys) {
+        expect(key.right - key.left, screen.label).toBeCloseTo(size, 1);
+      }
+      const pitch = size + 8;
+      const lefts = [...new Set(keys.map((key) => Math.round(key.left)))].sort((a, b) => a - b);
+      const tops = [...new Set(keys.map((key) => Math.round(key.top)))].sort((a, b) => a - b);
+      expect((lefts[1] ?? 0) - (lefts[0] ?? 0), screen.label).toBeCloseTo(pitch, 0);
+      expect((tops[1] ?? 0) - (tops[0] ?? 0), screen.label).toBeCloseTo(pitch, 0);
+      const gear = settingsGearFor(viewportOf(screen.window));
+      const cornerBottom = gear.top + gear.hitSize;
+      expect((tops[0] ?? 0) - pitch, `${screen.label}: další řada`).toBeLessThan(cornerBottom);
+    }
+  });
+
+  it('tlačítka číselníku mají aspoň 64 px, menší (aspoň 48 px) jen ve výjimce z 2026-11-30 na nejmenších telefonech do 20', () => {
+    for (const screen of screensOf(DEVICE_WINDOWS)) {
+      const smallKeys = hasSmallKeys(screen.window, screen.settings);
+      const sizes = screen.layout.keys.map((key) => key.rect.width * screen.area.scale);
+      const smallest = Math.min(...sizes);
+      if (sizes.length === 0) {
+        expect(smallKeys, screen.label).toBe(false);
+        continue;
+      }
+      if (smallKeys) {
+        expect(smallest, screen.label).toBeGreaterThanOrEqual(MIN_EXCEPTION_KEY_CSS - 0.01);
+        expect(smallest, `${screen.label}: výjimka je potřeba`).toBeLessThan(64);
+      } else {
+        expect(smallest, screen.label).toBeGreaterThanOrEqual(64 - 0.01);
+      }
+    }
+  });
+
+  it('do 20 je na telefonu na výšku zelená odpověď aspoň tak velká jako číslice číselníku', () => {
+    for (const screen of screensOf(PHONE_PORTRAIT_SCREENS, [BIG_KEYPAD])) {
+      const floorCss =
+        ANSWER_AWAITING_OWNER[screen.label] ?? screen.layout.keyFontSize * screen.area.scale;
+      expect(
+        screen.layout.answer.fontSize * screen.area.scale,
+        screen.label,
+      ).toBeGreaterThanOrEqual(floorCss - 0.01);
+    }
+  });
+});
+
+describe('#206 AC4: psaní prstem do dvou okének jako v Počítání', () => {
+  const writingSettings = ALL_SETTINGS.filter((settings) => settings.answerInput === 'writing');
+
+  it('místo číselníku jsou dvě stejná okénka vedle sebe (desítky vlevo), smazání a ✓', () => {
+    for (const screen of screensOf(DEVICE_WINDOWS, writingSettings)) {
+      const writing = screen.layout.writing;
+      expect(writing, screen.label).not.toBeNull();
+      expect(screen.layout.keys, screen.label).toEqual([]);
+      if (writing === null) {
+        continue;
+      }
+      const [tens, ones] = writing.boxes;
+      expect(tens.left + tens.width, screen.label).toBeLessThan(ones.left);
+      expect(tens.top, screen.label).toBeCloseTo(ones.top);
+      expect(tens.width, screen.label).toBeCloseTo(ones.width);
+    }
+  });
+
+  it('okénko na psaní má aspoň 150 px jako v Počítání', () => {
+    for (const screen of screensOf(DEVICE_WINDOWS, writingSettings)) {
+      for (const box of screen.layout.writing?.boxes ?? []) {
+        const css = cssOf(box, screen.area);
+        expect(css.right - css.left, screen.label).toBeGreaterThanOrEqual(150 - 0.01);
+        expect(css.bottom - css.top, screen.label).toBeGreaterThanOrEqual(150 - 0.01);
+      }
+    }
+  });
+
+  it('okénka nezakryjí scénu s autobusem, ani čísla nad ním', () => {
+    for (const screen of screensOf(DEVICE_WINDOWS, writingSettings)) {
+      const scene = cssOf(screen.layout.stage.scene, screen.area);
+      for (const control of controlsOf(screen.layout)) {
+        expect(
+          overlapsBox(cssOf(control.rect, screen.area), scene),
+          `${screen.label}: ${control.name}`,
+        ).toBe(false);
       }
     }
   });

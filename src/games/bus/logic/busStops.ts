@@ -1,22 +1,33 @@
 /**
  * Zastávky hry Autobus (#202): autobus přijede s cestujícími, na zastávce
  * někdo vystoupí, nastoupí, nebo obojí, a dítě řekne, kolik lidí jede dál.
- * Rozsah je do 10 (autobus má 10 míst): počet v autobuse ani mezistav po
- * vystoupení nikdy neklesne pod 0 ani nepřeleze 10 (#202 AC4). Na jedné
+ * Rozsah je do 10, nebo podle nastavení do 20 (#206): autobus má tolik
+ * míst, počet v autobuse ani mezistav po vystoupení nikdy neklesne pod 0
+ * ani nepřeleze počet míst (#202 AC4, #206 AC3). Na jedné
  * zastávce vystoupí i nastoupí nejvýš 5 lidí, aby se čekající vešli
  * na zastávku a animace netrvala dlouho. Stejný příklad dvakrát po sobě
  * nepřijde. Čistý TypeScript bez Phaseru.
  */
 
-/** Kolik míst má autobus a kam až sahá rozsah příkladů (#202 AC4). */
+/** Kolik míst má malý autobus a kam až sahá výchozí rozsah příkladů (#202 AC4). */
 export const BUS_SEATS = 10;
+
+/** Kolik míst má velký (patrový) autobus při rozsahu do 20 (#206 AC3). */
+export const BIG_BUS_SEATS = 20;
 
 /** Nejvýš tolik lidí na jedné zastávce vystoupí a nejvýš tolik nastoupí. */
 export const MAX_CHANGE = 5;
 
-/** S kolika cestujícími přijede autobus na první zastávku (nejméně, nejvíc). */
+/** S kolika cestujícími přijede malý autobus na první zastávku (nejméně, nejvíc). */
 export const FIRST_PASSENGERS_MIN = 2;
 export const FIRST_PASSENGERS_MAX = 6;
+
+/**
+ * S kolika cestujícími přijede velký autobus (do 20) na první zastávku:
+ * kolem 10, aby příklady hned přecházely přes desítku.
+ */
+export const BIG_FIRST_PASSENGERS_MIN = 7;
+export const BIG_FIRST_PASSENGERS_MAX = 14;
 
 /** Co se na zastávce děje: jen vystupují, jen nastupují, nebo obojí. */
 export type StopKind = 'off' | 'on' | 'both';
@@ -53,27 +64,31 @@ function isWhole(value: number, min: number, max: number): boolean {
 }
 
 /**
- * Smí taková zastávka ve hře přijít? Někdo vystoupí nebo nastoupí, nikdo
- * víc než 5, počet ani mezistav nikdy pod 0 ani nad 10.
+ * Smí taková zastávka ve hře přijít do autobusu s `seats` místy? Někdo
+ * vystoupí nebo nastoupí, nikdo víc než 5, počet ani mezistav nikdy pod 0
+ * ani nad počet míst.
  */
-export function isValidStop(stop: BusStop): boolean {
+export function isValidStop(stop: BusStop, seats: number = BUS_SEATS): boolean {
   return (
-    isWhole(stop.before, 0, BUS_SEATS) &&
+    isWhole(stop.before, 0, seats) &&
     isWhole(stop.off, 0, MAX_CHANGE) &&
     isWhole(stop.on, 0, MAX_CHANGE) &&
     stop.off + stop.on > 0 &&
     afterGettingOff(stop) >= 0 &&
-    passengersAfter(stop) <= BUS_SEATS
+    passengersAfter(stop) <= seats
   );
 }
 
-/** Všechny zastávky, které můžou přijít, když v autobuse přijede `before` lidí. */
-export function allStops(before: number): BusStop[] {
+/**
+ * Všechny zastávky, které můžou přijít, když v autobuse s `seats` místy
+ * přijede `before` lidí.
+ */
+export function allStops(before: number, seats: number = BUS_SEATS): BusStop[] {
   const stops: BusStop[] = [];
   for (let off = 0; off <= MAX_CHANGE; off += 1) {
     for (let on = 0; on <= MAX_CHANGE; on += 1) {
       const stop = { before, off, on };
-      if (isValidStop(stop)) {
+      if (isValidStop(stop, seats)) {
         stops.push(stop);
       }
     }
@@ -96,13 +111,18 @@ function pick<T>(items: readonly T[], random: () => number): T {
 }
 
 /**
- * Další zastávka, když v autobuse jede `before` lidí. Nejdřív se náhodně
- * vybere druh (jen vystupují, jen nastupují, obojí) z těch, které jdou,
- * a pak čísla, aby se druhy střídaly rovnoměrně. Stejný příklad jako
- * `previous` nepřijde.
+ * Další zastávka, když v autobuse s `seats` místy jede `before` lidí.
+ * Nejdřív se náhodně vybere druh (jen vystupují, jen nastupují, obojí)
+ * z těch, které jdou, a pak čísla, aby se druhy střídaly rovnoměrně.
+ * Stejný příklad jako `previous` nepřijde.
  */
-export function nextStop(before: number, previous: BusStop | null, random: () => number): BusStop {
-  const possible = allStops(before).filter(
+export function nextStop(
+  before: number,
+  previous: BusStop | null,
+  random: () => number,
+  seats: number = BUS_SEATS,
+): BusStop {
+  const possible = allStops(before, seats).filter(
     (stop) => previous === null || !isSameStop(stop, previous),
   );
   const kinds = STOP_KINDS.filter((kind) => possible.some((stop) => stopKind(stop) === kind));
@@ -113,8 +133,14 @@ export function nextStop(before: number, previous: BusStop | null, random: () =>
   );
 }
 
-/** S kolika lidmi přijede autobus na první zastávku po otevření hry. */
-export function firstPassengers(random: () => number): number {
-  const choices = FIRST_PASSENGERS_MAX - FIRST_PASSENGERS_MIN + 1;
-  return FIRST_PASSENGERS_MIN + Math.min(choices - 1, Math.floor(random() * choices));
+/**
+ * S kolika lidmi přijede autobus s `seats` místy na první zastávku po
+ * otevření hry nebo po změně rozsahu.
+ */
+export function firstPassengers(random: () => number, seats: number = BUS_SEATS): number {
+  const big = seats > BUS_SEATS;
+  const min = big ? BIG_FIRST_PASSENGERS_MIN : FIRST_PASSENGERS_MIN;
+  const max = big ? BIG_FIRST_PASSENGERS_MAX : FIRST_PASSENGERS_MAX;
+  const choices = max - min + 1;
+  return min + Math.min(choices - 1, Math.floor(random() * choices));
 }

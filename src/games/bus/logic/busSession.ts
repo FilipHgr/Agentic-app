@@ -14,8 +14,15 @@
  * nastupujícím „+N“ (`shownCounts`); obě čísla zůstanou vidět až do
  * odjezdu autobusu.
  * Příklad se nikde neukazuje, dítě jen spočítá, kolik lidí jede dál.
- * Teprve pak `keypadReady` – číselník 0 až 10 ožije. Do té doby se
- * ťuknutí do číselníku nepočítají.
+ * Teprve pak `keypadReady` – číselník 0 až 10 (do 20: 0 až 20), nebo
+ * okénka na psaní ožijí. Do té doby se odpovědi nepočítají.
+ *
+ * Nastavení pro rodiče (#206): podržení kolečka stránky otevře nastavení
+ * (`settingsOpened`), rozehraná zastávka, oslava i karta s mapou se
+ * zastaví a odpovědi se nepočítají. ✓ (`confirmSettings`) nastavení uloží
+ * podle profilu a začne novou zastávku (při plné řadě nejdřív oslavu);
+ * beze změny při čekání na odpověď zůstane rozehraná zastávka. Rozsah do 20
+ * znamená autobus s 20 místy (`seatCount`).
  *
  * Správná odpověď (#202 AC3, #205 AC5): hvězdička, chvíli zůstane zelené
  * číslo nad autobusem, pak autobus odjede doprava (`departing`) a přijede na další zastávku
@@ -31,7 +38,7 @@
  */
 
 import type { AnswerOutcome, StarProgress } from '../../../shared/logic/stars';
-import { createStarProgress, starsAfterTap } from '../../../shared/logic/stars';
+import { STARS_PER_SET, createStarProgress, starsAfterTap } from '../../../shared/logic/stars';
 import type { KeyReward, KeyRewards } from '../../../shared/logic/keyRewards';
 import { CELEBRATION_TO_MAP_MS, createMapCardFlow } from '../../../shared/logic/mapCardFlow';
 import type { MapTapOutcome } from '../../../shared/logic/mapCardFlow';
@@ -42,6 +49,9 @@ import type { KeyValueStorage } from '../../../shared/storage/keyValueStorage';
 import { openMapProgress } from '../../../shared/storage/mapProgressStorage';
 import { BUS_OVERVIEW } from '../meta';
 import { loadProgress, saveProgress } from '../storage/progressStorage';
+import { loadBusSettings, saveBusSettings } from '../storage/settingsStorage';
+import { isSameSettings } from './busSettings';
+import type { BusSettings } from './busSettings';
 import type { BusSoundName } from './busSounds';
 import { firstPassengers, nextStop, passengersAfter, stopKind } from './busStops';
 import type { BusStop } from './busStops';
@@ -79,7 +89,9 @@ export type BusChange =
   | { readonly kind: 'celebrationEnded' }
   | { readonly kind: 'mapShown' }
   | { readonly kind: 'mapHidden' }
-  | { readonly kind: 'mapStopped' };
+  | { readonly kind: 'mapStopped' }
+  | { readonly kind: 'settingsOpened' }
+  | { readonly kind: 'settingsClosed' };
 
 export interface BusSounds {
   play(name: BusSoundName): void;
@@ -117,6 +129,11 @@ export interface BusSessionOptions {
   /** Mapa postupu aktivního profilu, společná všem hrám (#193); bez ní jen v paměti. */
   readonly mapProgress?: MapProgressStore | undefined;
   readonly onChange?: ((change: BusChange) => void) | undefined;
+  /**
+   * Napojí podržení kolečka stránky na otevření nastavení (#206 AC1);
+   * vrátí odpojení. Bez stránky kolečko není.
+   */
+  readonly attachSettingsGear?: ((open: () => void) => () => void) | undefined;
   /** Dnešní datum pro přehled pro rodiče (#192); bez něj hodiny zařízení. */
   readonly today?: (() => Date) | undefined;
 }
@@ -155,8 +172,20 @@ export interface BusSession {
   /** Ťuknutí kamkoli, když je vidět karta s mapou (#145 AC4). */
   tapMap(): MapTapOutcome;
   homeAvailable(): boolean;
-  /** Dítě ťuklo na číslo v číselníku. */
+  /** Dítě ťuklo na číslo v číselníku, nebo potvrdilo napsané číslo ✓. */
   answer(value: number): AnswerOutcome;
+  /** Platné nastavení (rozsah a způsob odpovědi, #206). */
+  settings(): BusSettings;
+  /** Kolik míst má autobus podle nastavení (10, nebo 20). */
+  seatCount(): number;
+  /** Je otevřené nastavení? */
+  settingsOpen(): boolean;
+  /** Volby v otevřeném nastavení; zavřené `null`. */
+  settingsChoice(): BusSettings | null;
+  /** Rodič ťukl na volbu v otevřeném nastavení. */
+  chooseSetting(change: Partial<BusSettings>): void;
+  /** ✓ v nastavení: uloží volby a hra pokračuje. */
+  confirmSettings(): void;
   /** Odchod z hry: zruší naplánované akce a ztiší zvuky. */
   leave(): void;
 }
@@ -184,7 +213,11 @@ export function overviewKeyOf(stop: BusStop): string {
 export function createBusSession(options: BusSessionOptions): BusSession {
   const { storage, random, sounds, timers } = options;
   let progress: StarProgress = loadProgress(storage);
-  let stop: BusStop = nextStop(firstPassengers(random), null, random);
+  let settings: BusSettings = loadBusSettings(storage);
+  /** Volby otevřeného nastavení; zavřené `null`. */
+  let choice: BusSettings | null = null;
+  const seats = (): number => settings.maxNumber;
+  let stop: BusStop = nextStop(firstPassengers(random, seats()), null, random, seats());
   let phase: BusPhase = 'arriving';
   let mistakes = 0;
   let solvedAnswer: number | null = null;
@@ -263,7 +296,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     phase = 'departing';
     shownCounts = NO_COUNTS;
     notify({ kind: 'departing' });
-    schedule(DEPART_MS, () => startStop(nextStop(passengersAfter(stop), stop, random)));
+    schedule(DEPART_MS, () => startStop(nextStop(passengersAfter(stop), stop, random, seats())));
   };
 
   const landStars = (): void => {
@@ -357,8 +390,71 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     schedule(SOLVED_PAUSE_MS, result.setCompleted ? celebrateWithRudy : depart);
   };
 
+  const stopRudy = (): void => {
+    if (rudyMoment === null) {
+      return;
+    }
+    rudyMoment = null;
+    rudyIsOpen = false;
+    options.rudy?.stop();
+  };
+
+  /** Podržení kolečka: nastavení s uloženými volbami; zastávka, oslava ani karta se nedohrají. */
+  const openSettings = (): void => {
+    if (phase === 'left' || choice !== null) {
+      return;
+    }
+    cancelAll();
+    stopRudy();
+    // Karta s mapou se zavře; krok na mapě je už započtený (#193).
+    const mapWasShown = mapCard.stop();
+    choice = settings;
+    sounds.stopAll();
+    if (mapWasShown) {
+      notify({ kind: 'mapStopped' });
+    }
+    notify({ kind: 'settingsOpened' });
+  };
+
+  /**
+   * Kolik lidí přijede na novou zastávku po nastavení: tolik, kolik jich
+   * v autobuse je, jen když se změnil rozsah, přijede nový autobus.
+   */
+  const passengersAfterSettings = (rangeChanged: boolean): number => {
+    if (rangeChanged) {
+      return firstPassengers(random, seats());
+    }
+    const solved = phase === 'solved' || phase === 'departing' || phase === 'celebrating';
+    return solved ? passengersAfter(stop) : stop.before;
+  };
+
+  /**
+   * ✓: volby se uloží podle profilu (#206 AC2). Při plné řadě (10.
+   * hvězdička nebo přerušená oslava) přijde oslava znovu od začátku. Jinak
+   * začne nová zastávka, jen když se nastavení změnilo nebo se zastávka
+   * nedohrála; beze změny při čekání na odpověď zůstane rozehraná zastávka.
+   */
+  const confirmSettings = (): void => {
+    if (phase === 'left' || choice === null) {
+      return;
+    }
+    const changed = !isSameSettings(choice, settings);
+    const rangeChanged = choice.maxNumber !== settings.maxNumber;
+    settings = choice;
+    choice = null;
+    saveBusSettings(storage, settings);
+    notify({ kind: 'settingsClosed' });
+    if (progress.earned >= STARS_PER_SET) {
+      phase = 'solved';
+      celebrateWithRudy();
+    } else if (changed || phase !== 'waiting') {
+      mapCard.resumeAnswers();
+      startStop(nextStop(passengersAfterSettings(rangeChanged), null, random, seats()));
+    }
+  };
+
   const answer = (value: number): AnswerOutcome => {
-    if (phase !== 'waiting' || rudyIsOpen || mapCard.blocksAnswers()) {
+    if (phase !== 'waiting' || choice !== null || rudyIsOpen || mapCard.blocksAnswers()) {
       return 'ignored';
     }
     if (value !== passengersAfter(stop)) {
@@ -377,6 +473,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     return 'correct';
   };
 
+  const detachGear = options.attachSettingsGear?.(openSettings) ?? (() => undefined);
   prepareCelebrationIfDue();
   let started = false;
 
@@ -398,21 +495,30 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     shownMap: () => mapCard.shownMove(),
     goalKeyReward: () => mapCard.goalKeyReward(),
     keypadHidden: () => mapCard.shownMove() !== null,
-    tapMap: () => mapCard.tap(),
-    homeAvailable: () => phase !== 'left',
+    tapMap: () => (choice === null ? mapCard.tap() : 'ignored'),
+    homeAvailable: () => phase !== 'left' && choice === null,
     answer,
+    settings: () => settings,
+    seatCount: seats,
+    settingsOpen: () => choice !== null,
+    settingsChoice: () => choice,
+    chooseSetting: (change) => {
+      if (choice !== null) {
+        choice = { ...choice, ...change };
+      }
+    },
+    confirmSettings,
     leave: () => {
       if (phase === 'left') {
         return;
       }
       phase = 'left';
+      // Volby bez ✓ se zahodí, nic se neuloží.
+      choice = null;
       cancelAll();
       mapCard.leave();
-      if (rudyMoment !== null) {
-        rudyMoment = null;
-        rudyIsOpen = false;
-        options.rudy?.stop();
-      }
+      stopRudy();
+      detachGear();
       sounds.stopAll();
     },
   };

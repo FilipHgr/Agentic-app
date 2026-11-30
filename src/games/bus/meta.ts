@@ -7,7 +7,8 @@
  *
  * Přehled pro rodiče (#192) je jen popis záznamů jako data, menu podle
  * něj čte záznamy Autobusu bez kódu hry: příklady „5 − 2“, „3 + 2“
- * a „5 − 2 + 1“ do 10 a nápověda (očíslování cestujících po 2. chybě).
+ * a „5 − 2 + 1“ do 10, podle nastavení do 20 (#206), a nápověda
+ * (očíslování cestujících po 2. chybě).
  *
  * Obrázek dlaždice `tile.webp` se importuje jako adresa, menu ho načte
  * samo; bez dotazu (`?raw` a podobně), to hlídá test hranic.
@@ -21,8 +22,8 @@ import tile from './tile.webp';
 
 /** Přehled pro rodiče v menu (#192): co hra zapisuje; hra ho používá i sama při zápisu. */
 export const BUS_OVERVIEW: GameOverviewSpec = {
-  // Autobus má 10 míst (#202 AC4).
-  maxNumber: 10,
+  // Autobus má 10 míst, podle nastavení 20 (#202 AC4, #206 AC5).
+  maxNumber: 20,
   problemForms: ['equation', 'twoSteps'],
   operations: [],
   hints: true,

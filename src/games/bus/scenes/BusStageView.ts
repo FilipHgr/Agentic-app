@@ -3,7 +3,13 @@ import Phaser from 'phaser';
 import { PAGE_BACKGROUND, colorNumber, FONT_FAMILY } from '../../../shared/logic/theme';
 import type { Passenger, Seats, StopPlan } from '../logic/busPassengers';
 import { takenSeats } from '../logic/busPassengers';
-import { BUS_IMAGE, PASSENGER_IMAGES, standingHeightOf } from '../logic/busStage';
+import {
+  BUS_IMAGE,
+  DOUBLE_DECK,
+  PASSENGER_IMAGES,
+  busImageHeight,
+  standingHeightOf,
+} from '../logic/busStage';
 import type { Point, Rect, StageLayout } from '../logic/busStage';
 import {
   ARRIVE_MS,
@@ -39,6 +45,8 @@ const IDLE_BOB_SHARE = 0.012;
 const WALK_BOB_SHARE = 0.03;
 /** Vystupující v okně poskočí o tento díl výšky okna. */
 const HOP_SHARE = 0.22;
+/** Kolik oken má jedno patro patrového autobusu (nejdřív horní, pak dolní patro). */
+const WINDOWS_PER_DECK = 5;
 /** Po kolika ms se v nápovědě rozsvítí další cestující. */
 export const HINT_STEP_MS = 450;
 /** Číslo v odznaku jako díl jeho průměru. */
@@ -61,6 +69,12 @@ export interface BusStageHooks {
  * plynule 60 snímků/s. Autobus je kontejner: interiér, sedící cestující,
  * obrázek autobusu, ztmavené okno řidiče, otvor dveří a křídla dveří,
  * odznaky nápovědy. Lidé venku jsou před autobusem.
+ *
+ * Patrový autobus (do 20, #206) má nad dolním patrem (obrázek autobusu
+ * bez střechy) horní patro z horní části téhož obrázku; v něm jsou dveře
+ * zakryté žlutou a okno nad řidičem tmavou plochou. Cestujícím v horním
+ * patře se obrázek ořízne kousek pod oknem, aby jejich nohy nebyly vidět
+ * v oknech dolního patra.
  *
  * Místo masky (stencil každý snímek) je nad scénou jednou nakreslený rám
  * v barvě stránky: zaoblené rohy a pruhy vlevo a vpravo od scény, za
@@ -89,7 +103,7 @@ export class BusStageView {
     private readonly unit: number,
     private readonly hooks: BusStageHooks,
   ) {
-    this.busScale = layout.bus.height / BUS_IMAGE.height;
+    this.busScale = layout.bus.height / busImageHeight(layout.decks);
     this.root = scene.add.container(0, 0);
 
     const background = scene.add
@@ -112,9 +126,10 @@ export class BusStageView {
       interior.fillRect(window.left, window.top, window.width, window.height);
     }
     const busImage = scene.add
-      .image(0, 0, BUS_TEXTURE, BUS_WHOLE_FRAME)
+      .image(0, layout.deckShift, BUS_TEXTURE, BUS_WHOLE_FRAME)
       .setOrigin(0, 0)
       .setScale(this.busScale);
+    const upperDeck = this.createUpperDeck(busImage);
     const driver = layout.driverWindow;
     const driverShade = scene.add
       .graphics()
@@ -145,6 +160,7 @@ export class BusStageView {
       interior,
       this.seatLayer,
       busImage,
+      ...upperDeck,
       driverShade,
       this.doorway,
       this.doorLeft,
@@ -255,6 +271,39 @@ export class BusStageView {
   // -------------------------------------------------------------------------
 
   /**
+   * Horní patro patrového autobusu (#206): horní část obrázku autobusu
+   * nad dolním patrem, dveře a okno nad řidičem zakryté. Dolní patro se
+   * ořízne o střechu. U malého autobusu nic.
+   */
+  private createUpperDeck(lowerDeck: Phaser.GameObjects.Image): Phaser.GameObjects.GameObject[] {
+    const covers = this.layout.upperDeckCovers;
+    if (covers === null) {
+      return [];
+    }
+    const { upperCropBottom, lowerCropTop } = DOUBLE_DECK;
+    lowerDeck.setCrop(0, lowerCropTop, BUS_IMAGE.width, BUS_IMAGE.height - lowerCropTop);
+    const upper = this.scene.add
+      .image(0, 0, BUS_TEXTURE, BUS_WHOLE_FRAME)
+      .setOrigin(0, 0)
+      .setScale(this.busScale)
+      .setCrop(0, 0, BUS_IMAGE.width, upperCropBottom);
+    const { door, driver } = covers;
+    const corner = driver.width * DRIVER_CORNER_SHARE;
+    const cover = this.scene.add
+      .graphics()
+      .fillStyle(colorNumber(STAGE_STYLE.bodyYellow), 1)
+      .fillRect(door.left, door.top, door.width, door.height)
+      .fillStyle(colorNumber(STAGE_STYLE.driverShade), 1)
+      .fillRoundedRect(driver.left, driver.top, driver.width, driver.height, {
+        tl: corner,
+        tr: corner,
+        bl: 0,
+        br: 0,
+      });
+    return [upper, cover];
+  }
+
+  /**
    * Rám v barvě stránky kolem scény: zaoblené rohy a pruhy vlevo a vpravo,
    * široké jako autobus, aby přijíždějící a odjíždějící autobus nebyl vidět
    * mimo scénu. Kreslí se jednou.
@@ -348,9 +397,17 @@ export class BusStageView {
   /** Cestující na místě `seat`: hlava u horního okraje okna, nohy schová karoserie. */
   private seatPassenger(seat: number, passenger: Passenger): Phaser.GameObjects.Image {
     const point = this.layout.seats[seat] ?? { x: 0, y: 0 };
+    const scale = this.layout.seatedHeight / PASSENGER_IMAGES[passenger.kind].height;
     const image = this.passengerImage(passenger, point.x, point.y)
       .setOrigin(0.5, 0)
-      .setScale(this.layout.seatedHeight / PASSENGER_IMAGES[passenger.kind].height);
+      .setScale(scale);
+    const window = this.layout.windows[Math.floor(seat / 2)];
+    if (this.layout.decks === 2 && seat < 2 * WINDOWS_PER_DECK && window) {
+      // Horní patro: nohy by byly vidět v oknech dolního patra. Ořízne se
+      // pod oknem i s poskočením, zbytek schová karoserie mezi patry.
+      const visible = window.top + window.height * (1 + HOP_SHARE) - point.y;
+      image.setCrop(0, 0, image.frame.width, visible / scale);
+    }
     this.seatLayer.add(image);
     this.idleBob(image, this.layout.seatedHeight, seat);
     return image;
