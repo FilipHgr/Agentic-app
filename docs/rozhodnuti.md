@@ -374,3 +374,4 @@ změní starší, napiš nové a u starého doplň „(nahrazeno)“.
 - 2026-11-29 Autobus bez příkladu: dítě jen určí, kolik lidí jede dál. Nástup ukazuje zelené „+1“ a stoupající tón, výstup „−1“ a klesající tón, aby dítě vidělo, že nastoupení je plus a vystoupení mínus (#205).
 - 2026-11-29 Autobus: místo „−1“/„+1“ po jednom jedno trvalé číslo za zastávku („−3“, „+2“, u smíšené obě), vidět až do odjezdu; nástup a výstup asi dvakrát pomaleji (#209, nahrazuje #205 AC2–AC4).
 - 2026-11-29 Autobus: zastávka podle #209 je moc pomalá, časy asi 1,4× první verze (5 + 5 asi 14 s). Nad autobusem je vidět počet lidí při příjezdu, během zastávky se nemění, po správné odpovědi se přepíše na nový (#210, nahrazuje 2× z #209).
+- 2026-11-30 Autobus do 20 s číselníkem na nejmenších telefonech (744×296, 800×300, 844×340, 360×620): výjimka z 64 px, tlačítka číselníku asi 50–57 px, aby okna autobusu měla aspoň 34 px (#206, podobně jako 48 px u teček z #54).
