@@ -28,14 +28,14 @@ import {
 import type { Box, TestWindow } from '../../shared/viewportFixtures';
 
 /**
- * Testy k #202 AC7, #205 a #209: rozložení Autobusu na iPadu, telefonu na šířku
+ * Testy k #202 AC7, #205, #209 a #210: rozložení Autobusu na iPadu, telefonu na šířku
  * i na výšku jako pravidla v cyklu přes zkušební okna a oba jazyky
  * (obrazovka hry texty nemá, „−3“, „+2“ a číslice jsou symboly, rozložení
  * musí v každém jazyce vyjít stejně). Společná pravidla: vejde se do okna
  * i mimo výřez, nic se nepřekrývá (ani s domečkem a rohem kolečka),
  * tlačítka číselníku aspoň 64 px (kromě výjimky z 2026-11-30 níž), mezi
  * nimi aspoň 8 px a aspoň 4 px od okraje. Příklad nikde není (#205 AC1); čísla zastávky „−N“ a „+N“
- * (u smíšené zastávky vedle sebe, #209) a zelené číslo odpovědi jsou ve
+ * (u smíšené zastávky vedle sebe, #209) a štítek s počtem lidí (#210) jsou ve
  * scéně nad okny s cestujícími, mimo značku zastávky, navzájem se
  * nepřekrývají (jsou vidět zároveň) a jsou dost velké.
  *
@@ -73,21 +73,23 @@ function hasSmallKeys(window: TestWindow, settings: BusSettings): boolean {
 const PHONE_PORTRAIT_SCREENS = [...PHONE_PORTRAIT_WINDOWS, ...PHONE_PORTRAIT_EDGE_WINDOWS];
 
 /**
- * Nízké telefony na výšku do 20 s číselníkem 5 × 5 (#206), ČEKÁ NA
- * ROZHODNUTÍ VLASTNÍKA: zelená odpověď je ve stejném řádku jako čísla
- * zastávky a menší než číslice číselníku (32–37 px), jinak by se zmenšil
- * autobus. Na 390 × 664 a 375 × 667 mají tlačítka 64 px a víc (bez
- * výjimky), na 360 × 620 ani s tlačítky 48 px se odpověď do vlastního
- * řádku nevejde bez oken pod 34 px. Skutečně naměřené písmo odpovědi v CSS px, pod které se nesmí
- * zhoršit.
+ * Nízké telefony na výšku do 20 s číselníkem 5 × 5 (#206), výjimka
+ * přijata (#210): štítek s počtem lidí (#210, dřív zelená odpověď)
+ * je ve stejném řádku jako čísla zastávky a jeho písmo je menší než
+ * číslice číselníku (32–37 px), jinak by se zmenšil autobus. Nad okny je
+ * tam jen 42 px. Na 390 × 664 a 375 × 667 mají tlačítka 64 px a víc (bez
+ * výjimky), na 360 × 620 ani s tlačítky 48 px se štítek do vlastního
+ * řádku nevejde bez oken pod 34 px. Štítek bez obrysu dal proti zelené
+ * odpovědi 31,6 px místo 28,7 px. Skutečně naměřené písmo v CSS px, pod
+ * které se nesmí zhoršit.
  */
-const ANSWER_AWAITING_OWNER: Readonly<Record<string, number>> = {
-  'cs, 390×664 iPhone v Safari s lištou, do 20, keypad': 28.7,
-  'en, 390×664 iPhone v Safari s lištou, do 20, keypad': 28.7,
-  'cs, 375×667 iPhone SE, do 20, keypad': 28.7,
-  'en, 375×667 iPhone SE, do 20, keypad': 28.7,
-  'cs, 360×620 nejmenší telefon na výšku, do 20, keypad': 28.7,
-  'en, 360×620 nejmenší telefon na výšku, do 20, keypad': 28.7,
+const COUNT_SMALL_PHONE_EXCEPTION: Readonly<Record<string, number>> = {
+  'cs, 390×664 iPhone v Safari s lištou, do 20, keypad': 31.6,
+  'en, 390×664 iPhone v Safari s lištou, do 20, keypad': 31.6,
+  'cs, 375×667 iPhone SE, do 20, keypad': 31.6,
+  'en, 375×667 iPhone SE, do 20, keypad': 31.6,
+  'cs, 360×620 nejmenší telefon na výšku, do 20, keypad': 31.6,
+  'en, 360×620 nejmenší telefon na výšku, do 20, keypad': 31.6,
 };
 
 /** Kolik tlačítek je v každé řadě číselníku shora dolů. */
@@ -312,12 +314,12 @@ function changeAreasOf(layout: BusScreenLayout): Array<{ name: string; area: Tex
   ];
 }
 
-/** Plochy nad autobusem: čísla zastávky i zelené číslo odpovědi. */
+/** Plochy nad autobusem: čísla zastávky i štítek s počtem lidí. */
 function calloutsOf(layout: BusScreenLayout): Array<{ name: string; area: TextArea }> {
-  return [...changeAreasOf(layout), { name: 'zelené číslo odpovědi', area: layout.answer }];
+  return [...changeAreasOf(layout), { name: 'štítek s počtem lidí', area: layout.count }];
 }
 
-describe('#205, #209: čísla zastávky a zelené číslo nad autobusem', () => {
+describe('#205, #209, #210: čísla zastávky a počet lidí nad autobusem', () => {
   it('jsou celé ve scéně s autobusem', () => {
     for (const screen of screensOf([...DEVICE_WINDOWS, SCALED_WINDOW])) {
       const scene = cssOf(screen.layout.stage.scene, screen.area);
@@ -327,7 +329,7 @@ describe('#205, #209: čísla zastávky a zelené číslo nad autobusem', () => 
     }
   });
 
-  it('nezakryjí žádné okno s počítanými cestujícími (#209 AC5)', () => {
+  it('nezakryjí žádné okno s počítanými cestujícími (#209 AC5, #210 AC4)', () => {
     for (const screen of screensOf([...DEVICE_WINDOWS, SCALED_WINDOW])) {
       for (const { name, area } of calloutsOf(screen.layout)) {
         const box = cssOf(area.box, screen.area);
@@ -341,7 +343,7 @@ describe('#205, #209: čísla zastávky a zelené číslo nad autobusem', () => 
     }
   });
 
-  it('neleží přes značku zastávky v ulici (modré kolečko s autobusem, #209 AC5)', () => {
+  it('neleží přes značku zastávky v ulici (modré kolečko s autobusem, #209 AC5, #210 AC4)', () => {
     for (const screen of screensOf([...DEVICE_WINDOWS, SCALED_WINDOW])) {
       const sign = cssOf(stopSignBox(screen.layout.stage.background), screen.area);
       for (const { name, area } of calloutsOf(screen.layout)) {
@@ -394,35 +396,35 @@ describe('#205, #209: čísla zastávky a zelené číslo nad autobusem', () => 
     }
   });
 
-  it('zelené číslo odpovědi nepřekryje čísla zastávky, protože jsou vidět zároveň (#209 AC1)', () => {
+  it('štítek s počtem lidí nepřekryje čísla zastávky, protože jsou vidět zároveň (#210 AC4)', () => {
     for (const screen of screensOf([...DEVICE_WINDOWS, SCALED_WINDOW])) {
-      const answer = cssOf(screen.layout.answer.box, screen.area);
+      const badge = cssOf(screen.layout.count.box, screen.area);
       for (const { name, area } of changeAreasOf(screen.layout)) {
         expect(
-          overlapsBox(answer, cssOf(area.box, screen.area)),
-          `${screen.label}: odpověď a ${name}`,
+          overlapsBox(badge, cssOf(area.box, screen.area)),
+          `${screen.label}: štítek a ${name}`,
         ).toBe(false);
       }
     }
   });
 
-  it('zelená odpověď netvoří s „−N +N“ jeden příklad: je v jiném řádku, nebo dál než šířka dvou svých znaků', () => {
+  it('počet lidí po správné odpovědi netvoří s „−N +N“ špatný příklad: je v jiném řádku, nebo dál než šířka dvou svých znaků (#210 AC2)', () => {
     for (const screen of screensOf([...DEVICE_WINDOWS, SCALED_WINDOW])) {
-      const answer = cssOf(screen.layout.answer.box, screen.area);
-      const twoCharacters = 2 * DIGIT_WIDTH * screen.layout.answer.fontSize * screen.area.scale;
+      const badge = cssOf(screen.layout.count.box, screen.area);
+      const twoCharacters = 2 * DIGIT_WIDTH * screen.layout.count.fontSize * screen.area.scale;
       for (const { name, area } of changeAreasOf(screen.layout)) {
-        const count = cssOf(area.box, screen.area);
-        const otherRow = answer.bottom <= count.top + 0.01 || count.bottom <= answer.top + 0.01;
-        const horizontalGap = Math.max(count.left - answer.right, answer.left - count.right);
+        const change = cssOf(area.box, screen.area);
+        const otherRow = badge.bottom <= change.top + 0.01 || change.bottom <= badge.top + 0.01;
+        const horizontalGap = Math.max(change.left - badge.right, badge.left - change.right);
         expect(
           otherRow || horizontalGap >= twoCharacters - 0.01,
-          `${screen.label}: odpověď a ${name} (mezera ${horizontalGap.toFixed(1)} px)`,
+          `${screen.label}: štítek a ${name} (mezera ${horizontalGap.toFixed(1)} px)`,
         ).toBe(true);
       }
     }
   });
 
-  it('na iPadu a telefonu na výšku je zelená odpověď v řádku nad čísly zastávky (do 20 na iPadu)', () => {
+  it('na iPadu a telefonu na výšku je štítek s počtem lidí v řádku nad čísly zastávky (do 20 na iPadu)', () => {
     const roomy = [
       ...IPAD_WINDOWS,
       ...PHONE_PORTRAIT_WINDOWS,
@@ -430,7 +432,7 @@ describe('#205, #209: čísla zastávky a zelené číslo nad autobusem', () => 
       ...HOME_SCREEN_WINDOWS.filter((window) => window.height > 500),
     ];
     // Patrový autobus do 20 (#206) dává na telefonu přednost větším
-    // cestujícím: v nízké scéně je odpověď ve stejném řádku, ale daleko.
+    // cestujícím: v nízké scéně je štítek ve stejném řádku, ale daleko.
     const bigBusOnIpad = screensOf([...IPAD_WINDOWS, ...HOME_SCREEN_WINDOWS]).filter(
       (screen) => screen.area.mode === 'tablet' && screen.settings.maxNumber === 20,
     );
@@ -439,8 +441,8 @@ describe('#205, #209: čísla zastávky a zelené číslo nad autobusem', () => 
       if (screen.area.mode === 'phoneLandscape') {
         continue;
       }
-      const answer = screen.layout.answer.box;
-      expect(answer.top + answer.height, screen.label).toBeLessThanOrEqual(
+      const badge = screen.layout.count.box;
+      expect(badge.top + badge.height, screen.label).toBeLessThanOrEqual(
         screen.layout.change.single.top + 0.01,
       );
     }
@@ -464,17 +466,21 @@ describe('#205, #209: čísla zastávky a zelené číslo nad autobusem', () => 
     }
   });
 
-  it('zelené číslo odpovědi je velké: aspoň jako čísla zastávky a na iPadu větší než čísla v číselníku, i „10“ se vejde', () => {
+  it('počet lidí je velký: aspoň jako čísla zastávky, na iPadu aspoň 48 px a větší než čísla v číselníku, i „20“ se do štítku vejde (#210 AC4)', () => {
     for (const screen of screensOf(DEVICE_WINDOWS)) {
-      const { answer, change, keyFontSize } = screen.layout;
-      expect(answer.fontSize, screen.label).toBeGreaterThanOrEqual(change.fontSize - 0.01);
+      const { count, change, keyFontSize } = screen.layout;
+      expect(count.fontSize, screen.label).toBeGreaterThanOrEqual(change.fontSize - 0.01);
       if (screen.area.mode === 'tablet') {
-        expect(answer.fontSize, screen.label).toBeGreaterThan(keyFontSize);
+        expect(count.fontSize * screen.area.scale, screen.label).toBeGreaterThanOrEqual(
+          MIN_CHANGE_FONT_TABLET_CSS,
+        );
+        expect(count.fontSize, screen.label).toBeGreaterThan(keyFontSize);
       }
-      expect(answer.box.width, screen.label).toBeGreaterThanOrEqual(
-        2 * DIGIT_WIDTH * answer.fontSize - 0.01,
+      // Štítek je širší než dvě číslice, aby kolem nich zbyl bílý okraj.
+      expect(count.box.width, screen.label).toBeGreaterThan(
+        2 * DIGIT_WIDTH * count.fontSize + 0.01,
       );
-      expect(answer.box.height, screen.label).toBeGreaterThanOrEqual(answer.fontSize);
+      expect(count.box.height, screen.label).toBeGreaterThan(count.fontSize);
     }
   });
 });
@@ -582,14 +588,13 @@ describe('#202 AC7: hierarchie obrazovky', () => {
     }
   });
 
-  it('do 20 je na telefonu na výšku zelená odpověď aspoň tak velká jako číslice číselníku', () => {
+  it('do 20 je na telefonu na výšku počet lidí aspoň tak velký jako číslice číselníku (kromě přijaté výjimky z #210)', () => {
     for (const screen of screensOf(PHONE_PORTRAIT_SCREENS, [BIG_KEYPAD])) {
       const floorCss =
-        ANSWER_AWAITING_OWNER[screen.label] ?? screen.layout.keyFontSize * screen.area.scale;
-      expect(
-        screen.layout.answer.fontSize * screen.area.scale,
-        screen.label,
-      ).toBeGreaterThanOrEqual(floorCss - 0.01);
+        COUNT_SMALL_PHONE_EXCEPTION[screen.label] ?? screen.layout.keyFontSize * screen.area.scale;
+      expect(screen.layout.count.fontSize * screen.area.scale, screen.label).toBeGreaterThanOrEqual(
+        floorCss - 0.01,
+      );
     }
   });
 });

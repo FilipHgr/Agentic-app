@@ -16,14 +16,15 @@
  *   do 20 jako v Počítání 5 × 5), nebo okénka vedle sebe a pod nimi
  *   smazání vlevo a ✓ vpravo.
  *
- * Do 20 je autobus patrový (`busStage.ts`), čísla zastávky a odpověď jsou
- * nad horním patrem.
+ * Do 20 je autobus patrový (`busStage.ts`), čísla zastávky a počet lidí
+ * jsou nad horním patrem.
  *
  * Nad autobusem je ve scéně místo pro čísla zastávky nad dveřmi („−3“,
- * „+2“, u smíšené zastávky obě vedle sebe, #209) a pro velké zelené číslo
- * správné odpovědi (#205 AC5) v řádku nad nimi a vlevo; čísla zastávky
- * i odpověď jsou vidět zároveň, nepřekrývají se a netvoří jeden příklad. Všechno je nad okny s cestujícími, aby
- * nezakrylo nikoho, koho dítě počítá.
+ * „+2“, u smíšené zastávky obě vedle sebe, #209) a pro bílý štítek
+ * s počtem lidí v autobuse (#210, nahrazuje zelenou odpověď z #205 AC5)
+ * v řádku nad nimi a vlevo; čísla zastávky i počet jsou vidět zároveň,
+ * nepřekrývají se a netvoří jeden příklad. Všechno je nad okny
+ * s cestujícími, aby nezakrylo nikoho, koho dítě počítá.
  *
  * Míry se počítají z CSS px okna, aby tlačítka měla aspoň 64 px na každém
  * zařízení (výjimka z 2026-11-30: číselník 0–20 na nejmenších telefonech,
@@ -86,8 +87,12 @@ export interface BusScreenLayout {
   readonly stage: StageLayout;
   /** Kde jsou nad dveřmi čísla zastávky „−N“ a „+N“ (#209). */
   readonly change: ChangeSlots;
-  /** Velké zelené číslo správné odpovědi nad autobusem (odtud letí hvězdička). */
-  readonly answer: TextArea;
+  /**
+   * Bílý štítek s počtem lidí v autobuse (#210): při zastavení počet, se
+   * kterým autobus přijel, po správné odpovědi nový počet (odtud letí
+   * hvězdička). `box` je celý štítek.
+   */
+  readonly count: TextArea;
   /** Tlačítka 0 až 10 (do 20: 0 až 20); při psaní prázdné. */
   readonly keys: readonly KeyLayout[];
   /** Okénka na psaní se smazáním a ✓; s číselníkem `null`. */
@@ -124,8 +129,16 @@ export interface ChangeSlots {
 
 /** Šířka znaku jako díl písma (odhad z #65). */
 const CHARACTER_EM = 0.6;
-/** Nejdelší číslo nad autobusem má 2 znaky („−5“, „+5“, „10“). */
+/** Nejdelší číslo nad autobusem má 2 znaky („−5“, „+5“, „10“, „20“). */
 const CALLOUT_CHARACTERS = 2;
+/**
+ * Štítek s počtem lidí (#210): tmavé číslice v bílém štítku nepotřebují
+ * obrys, štítek je vysoký 1,2 písma a široký jako dva znaky a okraj
+ * 0,15 písma z každé strany.
+ */
+const COUNT_LINE = 1.2;
+const COUNT_PADDING_EM = 0.3;
+const COUNT_WIDTH_EM = CHARACTER_EM * CALLOUT_CHARACTERS + COUNT_PADDING_EM;
 /**
  * Výška řádku jako násobek písma: řádek 1,2 a bílý obrys (díl písma
  * `CALLOUT_STYLE.outlineShare` z obou stran), aby symbol i s obrysem
@@ -136,7 +149,7 @@ const CALLOUT_LINE = 1.2 + CALLOUT_STYLE.outlineShare;
 const PAIR_GAP_CHARACTERS = 1;
 /** Nejmenší odstup čísel od okraje scény v CSS px. */
 const CALLOUT_INSET_CSS = 4;
-/** Nejmenší mezera mezi čísly zastávky a zeleným číslem odpovědi v CSS px. */
+/** Nejmenší mezera mezi čísly zastávky a štítkem s počtem lidí v CSS px. */
 const CALLOUT_GAP_CSS = 8;
 /** Číslo v tlačítku jako díl výšky tlačítka. */
 const KEY_LABEL_SHARE = 0.56;
@@ -152,10 +165,10 @@ interface Sizes {
   readonly gap: number;
   /** Nejvýš takové písmo mají „−N“ a „+N“ (CSS px). */
   readonly maxChangeFont: number;
-  /** Aspoň takové písmo mají „−N“ a „+N“, když je odpověď v řádku nad nimi (CSS px). */
+  /** Aspoň takové písmo mají „−N“ a „+N“, když je počet lidí v řádku nad nimi (CSS px). */
   readonly minChangeFont: number;
-  /** Nejvýš takové písmo má zelené číslo odpovědi (CSS px). */
-  readonly maxAnswerFont: number;
+  /** Nejvýš takové písmo má počet lidí ve štítku (CSS px). */
+  readonly maxCountFont: number;
 }
 
 const TABLET: Sizes = {
@@ -165,7 +178,8 @@ const TABLET: Sizes = {
   gap: 16,
   maxChangeFont: 80,
   minChangeFont: 48,
-  maxAnswerFont: 120,
+  // Štítek s počtem nejvýš jako „−N +N“, aby nepřebíjel scénu (#210).
+  maxCountFont: 80,
 };
 const PHONE_LANDSCAPE: Sizes = {
   margin: 8,
@@ -174,7 +188,7 @@ const PHONE_LANDSCAPE: Sizes = {
   gap: 8,
   maxChangeFont: 56,
   minChangeFont: 28,
-  maxAnswerFont: 88,
+  maxCountFont: 88,
 };
 const PHONE_PORTRAIT: Sizes = {
   margin: 8,
@@ -183,7 +197,7 @@ const PHONE_PORTRAIT: Sizes = {
   gap: 12,
   maxChangeFont: 64,
   minChangeFont: 28,
-  maxAnswerFont: 96,
+  maxCountFont: 96,
 };
 
 /** Scéna na výšku nejvýš takhle vysoká proti šířce; zbytek místa se rozdělí kolem. */
@@ -528,7 +542,7 @@ function phonePortraitLayout(common: Common): Controls {
 /**
  * Scéna nad ovládáním od `controlsTop` dolů: na středu volného místa,
  * nejvýš 3 : 4. Patrový autobus do 20 (#206) dostane celé volné místo, aby
- * nad ním byla zelená odpověď velká aspoň jako číslice v číselníku.
+ * nad ním byl počet lidí velký aspoň jako číslice v číselníku.
  */
 function portraitScene(
   { width, unit, corner, sizes, keyCount }: Common,
@@ -728,14 +742,14 @@ function finishLayout(
   const portrait = area.mode === 'phonePortrait';
   const beside = screen.controlsPlace === 'beside';
   const keyFontCss = (screen.key / unit) * KEY_LABEL_SHARE;
-  // Zelená odpověď je aspoň tak velká jako číslice v číselníku (na iPadu
+  // Počet lidí je aspoň tak velký jako číslice v číselníku (na iPadu
   // větší, do 20 i na telefonu na výšku).
-  const answerOverKeys =
+  const countOverKeys =
     area.mode === 'tablet' ||
     area.mode === 'scaled' ||
     (portrait && decks === 2 && screen.keys.length > 0);
-  const minAnswerFont =
-    (answerOverKeys ? Math.max(sizes.minChangeFont, keyFontCss + 1) : sizes.minChangeFont) * unit;
+  const minCountFont =
+    (countOverKeys ? Math.max(sizes.minChangeFont, keyFontCss + 1) : sizes.minChangeFont) * unit;
   const plainStage = stageWithHeadroom(
     screen.scene,
     beside ? 'inFront' : isPhoneMode(area.mode) ? 'inFront' : 'beside',
@@ -743,13 +757,13 @@ function finishLayout(
     sizes,
     unit,
     decks,
-    minAnswerFont,
+    minCountFont,
   );
-  const callouts = calloutsAbove(plainStage, sizes, unit, minAnswerFont);
-  // Značka zastávky v ulici nesmí být pod čísly zastávky ani zeleným číslem.
+  const callouts = calloutsAbove(plainStage, sizes, unit, minCountFont);
+  // Značka zastávky v ulici nesmí být pod čísly zastávky ani pod počtem lidí.
   const stage = keepStopSignClear(
     plainStage,
-    [callouts.change.single, ...callouts.change.pair, callouts.answer.box],
+    [callouts.change.single, ...callouts.change.pair, callouts.count.box],
     unit,
   );
   return {
@@ -758,7 +772,7 @@ function finishLayout(
     stars: starRow(area.width, unit, corner, portrait),
     stage,
     change: callouts.change,
-    answer: answerClearOfSign(stage, callouts.answer, unit),
+    count: countClearOfSign(stage, callouts.count, unit),
     keys: screen.keys,
     writing: screen.writing,
     keyFontSize: screen.key * KEY_LABEL_SHARE,
@@ -772,7 +786,7 @@ const HEADROOM_SLACK_CSS = 1;
 /**
  * Na iPadu a telefonu na výšku má patrový autobus místo na dva řádky čísel
  * nad sebou, jen když se tím nezmenší víc než na tento díl; jinak (nízké
- * okno, číselník 5 × 5) je odpověď ve stejném řádku jako čísla zastávky,
+ * okno, číselník 5 × 5) je počet lidí ve stejném řádku jako čísla zastávky,
  * aby cestující zůstali co největší.
  */
 const MIN_TWO_ROW_BUS_SHARE = 0.75;
@@ -780,7 +794,7 @@ const MIN_TWO_ROW_BUS_SHARE = 0.75;
 /**
  * Scéna s autobusem. Patrový autobus (#206) je vysoký, proto se nad ním
  * nechá místo na čísla: s ovládáním pod scénou dva řádky (čísla zastávky
- * a nad nimi zelená odpověď), s ovládáním vedle scény jeden řádek.
+ * a nad nimi počet lidí), s ovládáním vedle scény jeden řádek.
  */
 function stageWithHeadroom(
   scene: Rect,
@@ -789,7 +803,7 @@ function stageWithHeadroom(
   sizes: Sizes,
   unit: number,
   decks: 1 | 2,
-  minAnswerFont: number,
+  minCountFont: number,
 ): StageLayout {
   if (decks === 1) {
     return layoutStage(scene, unit, waitingPlace);
@@ -805,7 +819,7 @@ function stageWithHeadroom(
     unit,
     waitingPlace,
     decks,
-    base + changeRow + CALLOUT_GAP_CSS * unit + minAnswerFont * CALLOUT_LINE,
+    base + changeRow + CALLOUT_GAP_CSS * unit + minCountFont * COUNT_LINE,
   );
   const keepsSize = twoRows.bus.height >= oneRow.bus.height * MIN_TWO_ROW_BUS_SHARE;
   return keepsSize ? twoRows : oneRow;
@@ -819,88 +833,88 @@ function centeredIn(scene: Rect, centerX: number, width: number, inset: number):
 }
 
 /**
- * Místo nad autobusem pro čísla zastávky (nad dveřmi) a pro zelené číslo
- * odpovědi: od horního okraje scény po horní okraj oken s cestujícími,
- * takže nikoho z počítaných nezakryjí. Čísla zastávky a odpověď jsou vidět
- * zároveň (#209), a aby se nečetly jako jeden příklad („6 −2 +3“), stojí
- * odpověď vlevo od nich v řádku nad nimi. Kde se dva řádky nevejdou (nízké
- * telefony na šířku), je odpověď ve stejném řádku, ale od čísel zastávky
- * dál než šířka dvou svých znaků.
+ * Místo nad autobusem pro čísla zastávky (nad dveřmi) a pro štítek
+ * s počtem lidí (#210): od horního okraje scény po horní okraj oken
+ * s cestujícími, takže nikoho z počítaných nezakryjí. Čísla zastávky a počet
+ * jsou vidět zároveň, a aby se po správné odpovědi nečetly jako jeden
+ * (špatný) příklad („6 −2 +3“), stojí štítek vlevo od nich v řádku nad
+ * nimi. Kde se dva řádky nevejdou (nízké telefony), je štítek ve stejném
+ * řádku, ale od čísel zastávky dál než šířka dvou znaků.
  */
-function calloutsAbove(stage: StageLayout, sizes: Sizes, unit: number, minAnswerFont: number) {
+function calloutsAbove(stage: StageLayout, sizes: Sizes, unit: number, minCountFont: number) {
   const inset = CALLOUT_INSET_CSS * unit;
   const gap = CALLOUT_GAP_CSS * unit;
   const room = windowsTopOf(stage) - stage.scene.top - inset;
   const fullChange = Math.min(sizes.maxChangeFont * unit, room / CALLOUT_LINE);
-  const answerAbove = (room - fullChange * CALLOUT_LINE - gap) / CALLOUT_LINE;
-  if (answerAbove >= fullChange) {
-    return answerInOwnRow(stage, sizes, unit, fullChange);
+  const countAbove = (room - fullChange * CALLOUT_LINE - gap) / COUNT_LINE;
+  if (countAbove >= fullChange) {
+    return countInOwnRow(stage, sizes, unit, fullChange);
   }
   const minChange = sizes.minChangeFont * unit;
   const sharedFont = Math.min(sizes.maxChangeFont * unit, (room - gap) / (2 * CALLOUT_LINE));
   if (sharedFont >= minChange) {
-    // Odpověď dostane aspoň svoje nejmenší písmo, čísla zastávky zbytek.
-    const besideAnswer = (room - gap) / CALLOUT_LINE - minAnswerFont;
-    return answerInOwnRow(
+    // Štítek s počtem dostane aspoň svoje nejmenší písmo, čísla zastávky zbytek.
+    const besideCount = (room - gap - minCountFont * COUNT_LINE) / CALLOUT_LINE;
+    return countInOwnRow(
       stage,
       sizes,
       unit,
-      Math.max(minChange, Math.min(sharedFont, besideAnswer)),
+      Math.max(minChange, Math.min(sharedFont, besideCount)),
     );
   }
-  return answerFarInSameRow(stage, sizes, unit, fullChange);
+  return countFarInSameRow(stage, sizes, unit, fullChange);
 }
 
-/** Čísla zastávky v řádku nad okny, odpověď v řádku nad nimi a vlevo od nich. */
-function answerInOwnRow(stage: StageLayout, sizes: Sizes, unit: number, changeFont: number) {
+/** Čísla zastávky v řádku nad okny, počet lidí v řádku nad nimi a vlevo od nich. */
+function countInOwnRow(stage: StageLayout, sizes: Sizes, unit: number, changeFont: number) {
   const inset = CALLOUT_INSET_CSS * unit;
   const gap = CALLOUT_GAP_CSS * unit;
   const change = changeSlots(stage, changeFont, inset);
   const rowTop = change.single.top;
   const room = rowTop - gap - stage.scene.top - inset;
-  const leftOf = answerLeftOf(stage, change, sizes.maxAnswerFont * unit, room, gap, unit);
-  // V úzké scéně (patrový autobus na telefonu, #206) se vlevo nevejde: odpověď
+  const leftOf = countLeftOf(stage, change, sizes.maxCountFont * unit, room, gap, unit);
+  // V úzké scéně (patrový autobus na telefonu, #206) se vlevo nevejde: štítek
   // je v řádku nad čísly na středu autobusu, jiný řádek stačí.
-  const answer =
+  const count =
     leftOf.fontSize >= changeFont
       ? leftOf
-      : answerCentered(stage, Math.min(sizes.maxAnswerFont * unit, room / CALLOUT_LINE), unit);
+      : countCentered(stage, Math.min(sizes.maxCountFont * unit, room / COUNT_LINE), unit);
   return {
     change,
-    answer: { ...answer, box: { ...answer.box, top: rowTop - gap - answer.box.height } },
+    count: { ...count, box: { ...count.box, top: rowTop - gap - count.box.height } },
   };
 }
 
 /**
- * Nízké okno: odpověď ve stejném řádku jako čísla zastávky, ale vlevo od
- * nich s mezerou aspoň dvou svých znaků, aby netvořila s „−N +N“ příklad.
+ * Nízké okno: počet lidí ve stejném řádku jako čísla zastávky, ale vlevo od
+ * nich s mezerou aspoň dvou znaků, aby netvořil s „−N +N“ příklad.
  */
-function answerFarInSameRow(stage: StageLayout, sizes: Sizes, unit: number, fullFont: number) {
+function countFarInSameRow(stage: StageLayout, sizes: Sizes, unit: number, fullFont: number) {
   const inset = CALLOUT_INSET_CSS * unit;
-  // Vlevo od „−N +N“ nad dveřmi musí zbýt místo na odpověď stejně velkou
+  // Vlevo od „−N +N“ nad dveřmi musí zbýt místo na štítek s písmem stejně velkým
   // jako čísla zastávky i s mezerou dvou znaků; jinak se čísla zmenší.
   const doorCenterX = stage.bus.left + stage.door.left + stage.door.width / 2;
   const leftRoom = doorCenterX - stage.scene.left - inset;
-  // Odpověď a mezera (2 + 2 znaky) a levá půlka dvojice „−N +N“ (2 + ½ + 2 znaky / 2).
-  const answerAndGapEm = CHARACTER_EM * 2 * CALLOUT_CHARACTERS;
+  // Štítek s mezerou dvou znaků a levá půlka dvojice „−N +N“ (2 + ½ + 2 znaky / 2).
+  const countAndGapEm = COUNT_WIDTH_EM + CHARACTER_EM * CALLOUT_CHARACTERS;
   const halfPairEm = (CHARACTER_EM * (2 * CALLOUT_CHARACTERS + PAIR_GAP_CHARACTERS)) / 2;
-  const fitsBeside = leftRoom / (answerAndGapEm + halfPairEm);
+  const fitsBeside = leftRoom / (countAndGapEm + halfPairEm);
   const changeFont = Math.min(fullFont, Math.max(sizes.minChangeFont * unit, fitsBeside));
   const change = changeSlots(stage, changeFont, inset);
   const room = windowsTopOf(stage) - stage.scene.top - inset;
-  const answer = answerLeftOf(stage, change, sizes.maxAnswerFont * unit, room, 0, unit, true);
+  const count = countLeftOf(stage, change, sizes.maxCountFont * unit, room, 0, unit, true);
   return {
     change,
-    answer: { ...answer, box: { ...answer.box, top: windowsTopOf(stage) - answer.box.height } },
+    count: { ...count, box: { ...count.box, top: windowsTopOf(stage) - count.box.height } },
   };
 }
 
 /**
- * Zelené číslo vlevo od čísel zastávky: písmo podle výšky `room` a místa
- * vlevo, na středu autobusu, kde to jde. S `farApart` je mezera od čísel
- * zastávky aspoň šířka dvou znaků odpovědi, jinak `gap`.
+ * Štítek s počtem lidí vlevo od čísel zastávky: písmo podle výšky `room`
+ * a místa vlevo, na středu autobusu, kde to jde. S `farApart` je mezera od
+ * čísel zastávky aspoň šířka dvou znaků jeho písma, jinak `gap`.
  */
-function answerLeftOf(
+function countLeftOf(
   stage: StageLayout,
   change: ChangeSlots,
   maxFont: number,
@@ -916,27 +930,27 @@ function answerLeftOf(
   const charactersOfGap = farApart ? CALLOUT_CHARACTERS : 0;
   const font = Math.min(
     maxFont,
-    room / CALLOUT_LINE,
-    (changeLeft - gap - roomLeft) / (CHARACTER_EM * (CALLOUT_CHARACTERS + charactersOfGap)),
+    room / COUNT_LINE,
+    (changeLeft - gap - roomLeft) / (COUNT_WIDTH_EM + CHARACTER_EM * charactersOfGap),
   );
-  const width = font * CHARACTER_EM * CALLOUT_CHARACTERS;
+  const width = font * COUNT_WIDTH_EM;
   const rightLimit = changeLeft - gap - font * CHARACTER_EM * charactersOfGap;
   const left = Math.min(
     rightLimit - width,
     centeredIn(scene, bus.left + bus.width / 2, width, inset),
   );
-  return { box: { left, top: 0, width, height: font * CALLOUT_LINE }, fontSize: font };
+  return { box: { left, top: 0, width, height: font * COUNT_LINE }, fontSize: font };
 }
 
 /**
- * Když ulici nejde posunout tak, aby značka zastávky nebyla pod zelenou
- * odpovědí (nízké okno s okénky na psaní, #206), odpověď se posune vlevo
+ * Když ulici nejde posunout tak, aby značka zastávky nebyla pod štítkem
+ * s počtem lidí (nízké okno s okénky na psaní, #206), štítek se posune vlevo
  * od značky, od čísel zastávky ještě dál.
  */
-function answerClearOfSign(stage: StageLayout, answer: TextArea, unit: number): TextArea {
+function countClearOfSign(stage: StageLayout, count: TextArea, unit: number): TextArea {
   const sign = stopSignBox(stage.background);
   const gap = CALLOUT_GAP_CSS * unit;
-  const box = answer.box;
+  const box = count.box;
   const overlaps =
     box.left < sign.left + sign.width + gap &&
     sign.left - gap < box.left + box.width &&
@@ -944,23 +958,23 @@ function answerClearOfSign(stage: StageLayout, answer: TextArea, unit: number): 
     sign.top - gap < box.top + box.height;
   const left = sign.left - gap - box.width;
   if (!overlaps || left < stage.scene.left + CALLOUT_INSET_CSS * unit) {
-    return answer;
+    return count;
   }
-  return { ...answer, box: { ...box, left } };
+  return { ...count, box: { ...box, left } };
 }
 
-/** Zelené číslo písmem nejvýš `maxFont` na středu autobusu, celé ve scéně. */
-function answerCentered(stage: StageLayout, maxFont: number, unit: number): TextArea {
+/** Štítek s počtem lidí písmem nejvýš `maxFont` na středu autobusu, celý ve scéně. */
+function countCentered(stage: StageLayout, maxFont: number, unit: number): TextArea {
   const { scene, bus } = stage;
   const inset = CALLOUT_INSET_CSS * unit;
-  const font = Math.min(maxFont, (scene.width - 2 * inset) / (CHARACTER_EM * CALLOUT_CHARACTERS));
-  const width = font * CHARACTER_EM * CALLOUT_CHARACTERS;
+  const font = Math.min(maxFont, (scene.width - 2 * inset) / COUNT_WIDTH_EM);
+  const width = font * COUNT_WIDTH_EM;
   return {
     box: {
       left: centeredIn(scene, bus.left + bus.width / 2, width, inset),
       top: 0,
       width,
-      height: font * CALLOUT_LINE,
+      height: font * COUNT_LINE,
     },
     fontSize: font,
   };

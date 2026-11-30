@@ -5,14 +5,17 @@
  * rodiče (#192) a odchod. Scéna jen kreslí a animuje, co sezení ohlásí
  * (`onChange`), a předává ťuknutí.
  *
- * Kolo (#202 AC2, #205, #209): `stopStarted` – autobus přijede
- * s cestujícími, na zastávce už čekají ti, kdo nastoupí, otevřou se dveře,
+ * Kolo (#202 AC2, #205, #209, #210): `stopStarted` – autobus přijede
+ * s cestujícími, na zastávce už čekají ti, kdo nastoupí. Když zastaví
+ * (`busStopped`), ukáže se nad ním počet lidí, se kterými přijel
+ * (`busCount`), a během zastávky se nemění. Otevřou se dveře,
  * nejdřív lidé jeden po druhém vystoupí (každý `passengerLeft` s klesajícím
  * tónem), pak jeden po druhém nastoupí (každý `passengerBoarded` se
  * stoupajícím tónem) a dveře se zavřou (časy v `busTimeline.ts`). S prvním
  * vystupujícím naskočí nad dveřmi „−N“ za celou zastávku, s prvním
- * nastupujícím „+N“ (`shownCounts`); obě čísla zůstanou vidět až do
- * odjezdu autobusu.
+ * nastupujícím „+N“ (`shownCounts`); obě čísla zůstanou vidět i při
+ * odpovídání a zmizí se správnou odpovědí (#210), aby se nový počet s nimi
+ * nečetl jako špatný příklad („6 −2 +3“).
  * Příklad se nikde neukazuje, dítě jen spočítá, kolik lidí jede dál.
  * Teprve pak `keypadReady` – číselník 0 až 10 (do 20: 0 až 20), nebo
  * okénka na psaní ožijí. Do té doby se odpovědi nepočítají.
@@ -24,8 +27,9 @@
  * beze změny při čekání na odpověď zůstane rozehraná zastávka. Rozsah do 20
  * znamená autobus s 20 místy (`seatCount`).
  *
- * Správná odpověď (#202 AC3, #205 AC5): hvězdička, chvíli zůstane zelené
- * číslo nad autobusem, pak autobus odjede doprava (`departing`) a přijede na další zastávku
+ * Správná odpověď (#202 AC3, #205 AC5, #210 AC2): hvězdička, počet lidí nad
+ * autobusem se přepíše na nový (ten jede dál a na další zastávce je
+ * výchozí), pak autobus odjede doprava (`departing`) a přijede na další zastávku
  * s novým počtem cestujících. Po 10. hvězdičce nejdřív Rudy, melodie
  * s konfetami a karta s mapou, stejně jako ve Znaménkách (sdílené
  * `mapCardFlow.ts`), a autobus odjede až po zavření karty.
@@ -78,6 +82,7 @@ export const PREPARE_CELEBRATION_FROM_STARS = 8;
  */
 export type BusChange =
   | { readonly kind: 'stopStarted'; readonly stop: BusStop }
+  | { readonly kind: 'busStopped'; readonly count: number }
   | { readonly kind: 'passengerLeft'; readonly index: number }
   | { readonly kind: 'passengerBoarded'; readonly index: number }
   | { readonly kind: 'keypadReady' }
@@ -140,7 +145,7 @@ export interface BusSessionOptions {
 
 /**
  * Co hra právě dělá: autobus přijíždí a lidé vystupují a nastupují,
- * čeká se na odpověď, ukazuje se zelené číslo odpovědi, autobus odjíždí,
+ * čeká se na odpověď, ukazuje se nový počet lidí po správné odpovědi, autobus odjíždí,
  * slaví se, nebo hra skončila.
  */
 export type BusPhase = 'arriving' | 'waiting' | 'solved' | 'departing' | 'celebrating' | 'left';
@@ -156,18 +161,24 @@ export interface BusSession {
   /**
    * Čísla nad dveřmi za celou zastávku (#209): kolik lidí vystoupilo
    * („−N“) a kolik nastoupilo („+N“); `null`, dokud dveřmi nikdo z nich
-   * neprošel, a obě `null` od odjezdu autobusu.
+   * neprošel, a obě `null` od správné odpovědi (#210 AC2) a při odjezdu.
    */
   shownCounts(): ShownCounts;
+  /**
+   * Počet lidí ve štítku nad autobusem (#210): od zastavení počet, se
+   * kterým autobus přijel, po správné odpovědi nový počet; `null`, dokud
+   * autobus přijíždí, a od odjezdu.
+   */
+  busCount(): number | null;
   /** Je vidět nápověda (cestující s čísly)? */
   hintVisible(): boolean;
-  /** Správná odpověď (zelené číslo nad autobusem) po správném ťuknutí, jinak `null`. */
+  /** Správná odpověď po správném ťuknutí (označené tlačítko), jinak `null`. */
   solvedAnswer(): number | null;
   starCount(): number;
   mapProgress(): MapProgress;
   shownMap(): MapMove | null;
   goalKeyReward(): KeyReward | null;
-  /** Je číselník i zelené číslo schované kvůli kartě s mapou? */
+  /** Je číselník i štítek s počtem lidí schovaný kvůli kartě s mapou? */
   keypadHidden(): boolean;
   /** Ťuknutí kamkoli, když je vidět karta s mapou (#145 AC4). */
   tapMap(): MapTapOutcome;
@@ -222,6 +233,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
   let mistakes = 0;
   let solvedAnswer: number | null = null;
   let shownCounts: ShownCounts = NO_COUNTS;
+  let busCount: number | null = null;
   const activityLog = createActivityLog({
     storage,
     spec: BUS_OVERVIEW,
@@ -282,8 +294,13 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     mistakes = 0;
     solvedAnswer = null;
     shownCounts = NO_COUNTS;
+    busCount = null;
     notify({ kind: 'stopStarted', stop });
     const timeline = stopTimeline(stop);
+    schedule(timeline.doorOpensMs, () => {
+      busCount = stop.before;
+      notify({ kind: 'busStopped', count: stop.before });
+    });
     scheduleCounting(timeline);
     schedule(timeline.keypadMs, showKeypad);
   };
@@ -295,6 +312,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     }
     phase = 'departing';
     shownCounts = NO_COUNTS;
+    busCount = null;
     notify({ kind: 'departing' });
     schedule(DEPART_MS, () => startStop(nextStop(passengersAfter(stop), stop, random, seats())));
   };
@@ -385,6 +403,9 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     }
     phase = 'solved';
     solvedAnswer = value;
+    busCount = value;
+    // Po odpovědi je vidět jen nový počet, čísla zastávky zmizí (#210 AC2).
+    shownCounts = NO_COUNTS;
     sounds.play('correct');
     notify({ kind: 'solved', answer: value });
     schedule(SOLVED_PAUSE_MS, result.setCompleted ? celebrateWithRudy : depart);
@@ -490,6 +511,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     hintVisible: () => mistakes >= HINT_AFTER_MISTAKES && phase !== 'departing',
     solvedAnswer: () => solvedAnswer,
     shownCounts: () => shownCounts,
+    busCount: () => busCount,
     starCount: () => progress.earned,
     mapProgress: () => mapCard.mapProgress(),
     shownMap: () => mapCard.shownMove(),

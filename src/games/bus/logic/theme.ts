@@ -1,6 +1,6 @@
 /**
- * Barvy Autobusu (#202, #205, #209) ve stylu ostatních her: teplé „−N“
- * a zelené „+N“ nad dveřmi, zelené číslo odpovědi po správném ťuknutí a číselník
+ * Barvy Autobusu (#202, #205, #209, #210) ve stylu ostatních her: teplé „−N“
+ * a zelené „+N“ nad dveřmi, bílý štítek s počtem lidí v autobuse a číselník
  * jako v Počítání (světle modrá tlačítka s modrými číslicemi).
  * K tomu barvy scény: tlumený interiér autobusu za okny, tmavý otvor
  * otevřených dveří, chodník vpředu a modré odznaky s čísly v nápovědě.
@@ -20,8 +20,7 @@ export { PAGE_BACKGROUND };
 
 /**
  * Čísla zastávky nad dveřmi (#209: „−3“ za vystupující, „+2“ za
- * nastupující) a zelené číslo odpovědi nad autobusem (#205 AC5). Znaménka
- * jsou symboly v kódu, ne v textech jazyka. Bílý
+ * nastupující). Znaménka jsou symboly v kódu, ne v textech jazyka. Bílý
  * obrys je drží čitelné i nad pestrou ulicí; barvy mají i bez obrysu
  * kontrast aspoň 3 : 1 proti světlému pozadí.
  */
@@ -32,10 +31,26 @@ export const CALLOUT_STYLE = {
   leftColor: '#C2410C',
   /** Zelená: přibylo. */
   boardedColor: SUCCESS_GREEN,
-  answerColor: SUCCESS_GREEN,
   outline: WHITE,
   /** Tloušťka obrysu jako díl písma. */
   outlineShare: 0.12,
+  fontWeight: 'bold',
+} as const;
+
+/**
+ * Štítek s počtem lidí v autobuse (#210): tmavé číslo v bílé kulaté
+ * bublině (pilulce) s tmavým okrajem, aby se nepletl s barevnými „−N“
+ * a „+N“ bez štítku ani se světle modrými zaoblenými tlačítky číselníku
+ * a byl vidět i nad pestrou ulicí. Nahrazuje zelené číslo odpovědi z #205.
+ */
+export const COUNT_STYLE = {
+  fill: WHITE,
+  border: TEXT,
+  /** Tloušťka okraje v CSS px. */
+  borderWidth: 2,
+  digit: TEXT,
+  /** Zaoblení rohů jako díl výšky štítku: polovina dává kulaté konce (pilulka). */
+  cornerShare: 0.5,
   fontWeight: 'bold',
 } as const;
 

@@ -45,8 +45,9 @@ const STAR_FLIGHT_MS = 600;
  * (`BusWritingPad`, #206). Podržení kolečka stránky otevře nastavení pro
  * rodiče (`SettingsPanel`). Příklad
  * se neukazuje (#205): nad dveřmi naskočí „−N“ za všechny vystupující
- * a „+N“ za všechny nastupující, vidět až do odjezdu (#209), a po správné
- * odpovědi je nad autobusem velké zelené číslo (`BusCallouts`). Rozložení se bere podle herní plochy (iPad,
+ * a „+N“ za všechny nastupující, vidět až do odjezdu (#209), a když autobus
+ * zastaví, je nad ním bílý štítek s počtem lidí, se kterými přijel; po
+ * správné odpovědi se přepíše na nový počet (#210, `BusCallouts`). Rozložení se bere podle herní plochy (iPad,
  * telefon na šířku i na výšku) a po otočení se překreslí bez nové
  * zastávky. Po 10. hvězdičce Rudy, konfety a karta se společnou mapou
  * postupu jako ve Znaménkách. Rudy je zatím bez hlasu: nahrávky všech
@@ -183,6 +184,9 @@ export class BusScene extends Phaser.Scene {
       case 'stopStarted':
         this.startStop();
         break;
+      case 'busStopped':
+        this.callouts?.showBusCount(change.count, true);
+        break;
       case 'passengerLeft':
       case 'passengerBoarded':
         this.showCounts(true);
@@ -194,7 +198,8 @@ export class BusScene extends Phaser.Scene {
       case 'solved':
         this.keypad?.markCorrect(change.answer);
         this.writingPad?.lock();
-        this.callouts?.showAnswer(change.answer, true);
+        this.callouts?.fadeOutStopCounts();
+        this.callouts?.showBusCount(change.answer, true);
         this.stage?.hideHint();
         this.flyStar();
         break;
@@ -205,7 +210,6 @@ export class BusScene extends Phaser.Scene {
         this.stage?.showHint(true);
         break;
       case 'departing':
-        this.callouts?.hideAnswer();
         this.callouts?.fadeOutCounts();
         this.keypad?.setEnabled(false);
         this.writingPad?.setEnabled(false);
@@ -310,9 +314,9 @@ export class BusScene extends Phaser.Scene {
     this.callouts?.showCounts(this.session.shownCounts(), mixed, animate);
   }
 
-  /** Hvězdička vyletí ze zeleného čísla nad autobusem do řady (#205 AC5). */
+  /** Hvězdička vyletí ze štítku s novým počtem lidí nad autobusem do řady (#205 AC5, #210). */
   private flyStar(): void {
-    const origin = this.callouts?.answerPoint();
+    const origin = this.callouts?.countPoint();
     if (origin) {
       this.starRow.flyToRow(origin, () => undefined);
     }
@@ -321,7 +325,7 @@ export class BusScene extends Phaser.Scene {
   /**
    * Nakreslí scénu s autobusem, čísla nad ním a číselník nebo okénka na
    * psaní podle rozložení (bez animace zastávky; tu pustí `startStop`).
-   * Zelené číslo jen po správné odpovědi. `previousWriting` je rozepsaný
+   * Štítek s počtem lidí od zastavení autobusu. `previousWriting` je rozepsaný
    * zápis, který má přežít otočení zařízení.
    */
   private drawScreen(previousWriting?: BusWriting): void {
@@ -334,10 +338,13 @@ export class BusScene extends Phaser.Scene {
     this.callouts?.destroy();
     this.callouts = new BusCallouts(this, this.layout);
     this.showCounts(false);
+    const busCount = this.session.busCount();
+    if (busCount !== null) {
+      this.callouts.showBusCount(busCount, false);
+    }
     this.drawControls(previousWriting);
     const answer = this.session.solvedAnswer();
     if (answer !== null && this.session.phase() !== 'departing') {
-      this.callouts.showAnswer(answer, false);
       this.keypad?.markCorrect(answer);
       this.writingPad?.lock();
     }
@@ -370,7 +377,7 @@ export class BusScene extends Phaser.Scene {
   }
 
   /**
-   * Během karty s mapou je číselník i zelené číslo schované, jinak by
+   * Během karty s mapou je číselník i štítek s počtem schovaný, jinak by
    * vyčnívaly po stranách karty.
    */
   private syncKeypadVisibility(): void {

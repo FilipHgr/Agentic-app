@@ -71,8 +71,8 @@ describe('#202 AC2, #205 AC5: číselník ožije, až se zavřou dveře', () => 
     }
   });
 
-  it('ani nejdelší zastávka (5 vystoupí a 5 nastoupí) netrvá do číselníku déle než 20 s (#209 AC4, dřív 9 s)', () => {
-    expect(stopTimeline({ before: 10, off: 5, on: 5 }).keypadMs).toBeLessThanOrEqual(20_000);
+  it('ani nejdelší zastávka (5 vystoupí a 5 nastoupí) netrvá do číselníku déle než 15 s (#210 AC3, v #209 20 s)', () => {
+    expect(stopTimeline({ before: 10, off: 5, on: 5 }).keypadMs).toBeLessThanOrEqual(15_000);
   });
 });
 
@@ -86,7 +86,7 @@ describe('#202 AC3: správná odpověď dá hvězdičku a autobus jede dál', ()
     expect(test.session.solvedAnswer()).toBe(rightAnswer(test));
   });
 
-  it('chvíli zůstane zelené číslo odpovědi, pak autobus odjede doprava a přijede na další zastávku', () => {
+  it('chvíli zůstane nový počet lidí nad autobusem, pak autobus odjede doprava a přijede na další zastávku', () => {
     const test = openBus();
     waitForKeypad(test);
     const stop = test.session.stop();
