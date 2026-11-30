@@ -31,6 +31,7 @@ import { BusKeypad } from './BusKeypad';
 import { BusStageView } from './BusStageView';
 import { BusWritingPad } from './BusWritingPad';
 import { SettingsPanel } from './SettingsPanel';
+import { SetupGuidePanel } from './SetupGuidePanel';
 import { addDoorFrames, loadBusTextures } from './busTextures';
 
 /** Jak dlouho letí hvězdička od odpovědi do řady. */
@@ -43,7 +44,8 @@ const STAR_FLIGHT_MS = 600;
  * ní scéna s autobusem (`BusStageView`, do 20 patrový) a číselník 0 až 10,
  * do 20 0 až 20 (`BusKeypad`), nebo podle nastavení okénka na psaní
  * (`BusWritingPad`, #206). Podržení kolečka stránky otevře nastavení pro
- * rodiče (`SettingsPanel`). Příklad
+ * rodiče (`SettingsPanel`); při prvním spuštění v profilu se místo první
+ * zastávky otevře průvodce nastavením (`SetupGuidePanel`, #207). Příklad
  * se neukazuje (#205): nad dveřmi naskočí „−N“ za všechny vystupující
  * a „+N“ za všechny nastupující, vidět až do odjezdu (#209), a když autobus
  * zastaví, je nad ním bílý štítek s počtem lidí, se kterými přijel; po
@@ -65,6 +67,7 @@ export class BusScene extends Phaser.Scene {
   private keypad: BusKeypad | null = null;
   private writingPad: BusWritingPad | null = null;
   private settingsPanel: SettingsPanel | null = null;
+  private setupGuide: SetupGuidePanel | null = null;
   /** Rozpoznávání psaných číslic se stáhne, až když je zvolené psaní (#206). */
   private readonly recognizerLoading = createRecognizerLoading(loadDigitRecognizer);
   private host: GameHost | undefined;
@@ -139,6 +142,7 @@ export class BusScene extends Phaser.Scene {
       // Podržení kolečka stránky otevře nastavení (#206 AC1); bez stránky kolečko není.
       attachSettingsGear: host ? (open) => host.attachSettingsGear(open) : undefined,
       onChange: (change) => this.onSessionChange(change),
+      showGuideOnFirstLaunch: true,
     });
     // Když se stahování rozpoznávání nepovede, okénka se vymění za číselník.
     this.recognizerLoading.onChange(() => {
@@ -244,6 +248,12 @@ export class BusScene extends Phaser.Scene {
       case 'settingsClosed':
         this.closeSettingsPanel();
         break;
+      case 'guideOpened':
+        this.openSetupGuide();
+        break;
+      case 'guideClosed':
+        this.closeSetupGuide();
+        break;
     }
   }
 
@@ -256,6 +266,24 @@ export class BusScene extends Phaser.Scene {
       confirm: () => this.session.confirmSettings(),
     });
     dimSettingsGear(true);
+    this.host?.setHomeAvailable(this.session.homeAvailable());
+  }
+
+  /** Průvodce nastavením při prvním spuštění přes celou plochu, jako otevřené nastavení. */
+  private openSetupGuide(): void {
+    this.setupGuide?.close();
+    this.setupGuide = new SetupGuidePanel(this, this.gameArea, (settings) =>
+      this.session.finishGuide(settings),
+    );
+    dimSettingsGear(true);
+    this.host?.setHomeAvailable(this.session.homeAvailable());
+  }
+
+  /** Po „Začít hrát“: kolečko a domeček jsou zpátky, autobus přijíždí na první zastávku. */
+  private closeSetupGuide(): void {
+    this.setupGuide?.close();
+    this.setupGuide = null;
+    dimSettingsGear(false);
     this.host?.setHomeAvailable(this.session.homeAvailable());
   }
 
@@ -395,6 +423,7 @@ export class BusScene extends Phaser.Scene {
     this.progressMap.relayout();
     this.rudy.relayout();
     this.settingsPanel?.fitTo(this.gameArea);
+    this.setupGuide?.fitTo(this.gameArea);
   }
 
   /**

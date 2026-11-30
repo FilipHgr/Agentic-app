@@ -5,7 +5,11 @@
  * chybu.
  */
 
-import { parseBusSettings, serializeBusSettings } from '../logic/busSettings';
+import {
+  isValidSavedBusSettings,
+  parseBusSettings,
+  serializeBusSettings,
+} from '../logic/busSettings';
 import type { BusSettings } from '../logic/busSettings';
 import type { KeyValueStorage } from '../../../shared/storage/keyValueStorage';
 
@@ -22,13 +26,13 @@ export function loadBusSettings(storage: KeyValueStorage | undefined): BusSettin
 }
 
 /**
- * Má profil uložené nastavení? Bez něj jde o první spuštění (průvodce
- * nastavením #207 se podle toho může otevřít sám).
+ * Má profil uložené platné nastavení? Bez něj (i s poškozeným nebo
+ * neúplným záznamem) jde o první spuštění a otevře se průvodce
+ * nastavením (#207).
  */
 export function hasSavedBusSettings(storage: KeyValueStorage | undefined): boolean {
   try {
-    const saved = storage?.getItem(BUS_SETTINGS_KEY);
-    return typeof saved === 'string' && saved !== '';
+    return isValidSavedBusSettings(storage?.getItem(BUS_SETTINGS_KEY));
   } catch {
     // Nečitelné úložiště je stejný případ jako prázdné.
     return false;

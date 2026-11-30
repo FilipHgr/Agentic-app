@@ -52,7 +52,8 @@ const CZECH_VOICE_DIR = 'public/voice/cs/counting/guide';
  * kromě replik pandy Rudyho (jen `public/voice/<jazyk>/{counting,compare}/rudy-<id>.mp3`,
  * #171): ty nejsou nahrávky průvodce a hlídá je `rudyVoiceFiles.test.ts`.
  * Zbloudilý `rudy-*.mp3` jinde kontrola dál najde. Otázky Porovnávání
- * (#182) zrušil #187, jiné nahrávky mimo průvodce Počítání nejsou.
+ * (#182) zrušil #187. Nahrávky průvodce Autobusu (`public/voice/<jazyk>/bus/guide/`,
+ * #207) se počítají do limitů jazyka; jejich seznam vět hlídá test Autobusu.
  */
 const RECORDINGS: Record<string, Uint8Array> = Object.fromEntries(
   Object.entries(
@@ -78,6 +79,11 @@ const SHA256_BEFORE_MOVE: Record<GuideLineId, string> = {
 const MAX_BITRATE_KBPS = 64;
 const MAX_RECORDING_BYTES = 150 * 1024;
 const MAX_TOTAL_BYTES = 1024 * 1024;
+
+/** Nahrávka průvodce Autobusu (#207); seznam jejích vět hlídá `tests/games/bus/busGuideRecordings.test.ts`. */
+function isBusGuideRecording(path: string): boolean {
+  return /^public\/voice\/[a-z]+\/bus\/guide\/[a-zA-Z]+\.mp3$/.test(path);
+}
 
 function bytesOfDataUrl(dataUrl: string): Uint8Array {
   const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
@@ -241,7 +247,11 @@ describe('#65 AC6: nahrávky jsou po jazycích ve vlastní složce hry', () => {
     const expected = LANGUAGES.flatMap((language) =>
       ALL_IDS.map((id) => recordingPath(language, id)),
     ).sort();
-    expect(Object.keys(RECORDINGS).sort()).toEqual(expected);
+    expect(
+      Object.keys(RECORDINGS)
+        .filter((path) => !isBusGuideRecording(path))
+        .sort(),
+    ).toEqual(expected);
   });
 
   for (const id of ALL_IDS) {

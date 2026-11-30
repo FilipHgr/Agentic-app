@@ -243,25 +243,11 @@ function cornerSize(area: GameArea): number {
   return inset + sizes.hitSize + CORNER_GAP_CSS;
 }
 
-/**
- * iPad a zmenšené zobrazení: obsah na středu plochy. Když se nevejde
- * (malé okno), celý se zmenší, aby zůstal na obrazovce.
- */
-function tabletLayout(css: CssArea, labels: SettingsRowLabels): Layout {
+/** Řady na iPadu bez zmenšení: popisky a volby od 0 shora, na středu kolem x = 0. */
+function tabletRows(labels: SettingsRowLabels): SettingsRow[] {
   const sizes = TABLET;
   const rowBlock = sizes.labelHeight + sizes.labelToRow + sizes.optionHeight;
-  const rowCount = ROW_ORDER.length;
-  const contentHeight =
-    rowCount * rowBlock + (rowCount - 1) * sizes.rowToLabel + sizes.confirmGap + sizes.confirmSize;
-  const contentWidth = Math.max(...ROW_ORDER.map((kind) => rowWidth(sizes, kind)));
-  const fit = Math.min(
-    1,
-    (css.height - 2 * FIT_MARGIN_CSS) / contentHeight,
-    (css.width - 2 * FIT_MARGIN_CSS) / contentWidth,
-  );
-  const top = (css.height - contentHeight * fit) / 2;
-  const centerX = css.width / 2;
-  const rows = ROW_ORDER.map((kind, index) => {
+  return ROW_ORDER.map((kind, index) => {
     const blockTop = index * (rowBlock + sizes.rowToLabel);
     const width = rowWidth(sizes, kind);
     return buildRow(kind, sizes, -width / 2, blockTop + rowBlock - sizes.optionHeight / 2, {
@@ -272,13 +258,103 @@ function tabletLayout(css: CssArea, labels: SettingsRowLabels): Layout {
       align: 'center',
     });
   });
+}
+
+/** Výška řad na iPadu bez zmenšení (od horní hrany prvního popisku po spodek poslední řady). */
+const TABLET_ROWS_HEIGHT =
+  ROW_ORDER.length * (TABLET.labelHeight + TABLET.labelToRow + TABLET.optionHeight) +
+  (ROW_ORDER.length - 1) * TABLET.rowToLabel;
+
+/** Co je na iPadu pod řadami: mezera a výška v CSS px bez zmenšení, nejmenší šířka obsahu. */
+interface TabletBelowRows {
+  readonly gap: number;
+  readonly height: number;
+  readonly width: number;
+}
+
+/** Zmenšení a horní hrana obsahu na iPadu, aby se řady a obsah pod nimi vešly na střed. */
+function tabletFit(
+  css: CssArea,
+  below: TabletBelowRows,
+): { readonly fit: number; readonly top: number; readonly contentHeight: number } {
+  const contentHeight = TABLET_ROWS_HEIGHT + below.gap + below.height;
+  const contentWidth = Math.max(below.width, ...ROW_ORDER.map((kind) => rowWidth(TABLET, kind)));
+  const fit = Math.min(
+    1,
+    (css.height - 2 * FIT_MARGIN_CSS) / contentHeight,
+    (css.width - 2 * FIT_MARGIN_CSS) / contentWidth,
+  );
+  return { fit, top: (css.height - contentHeight * fit) / 2, contentHeight };
+}
+
+/**
+ * iPad a zmenšené zobrazení: obsah na středu plochy. Když se nevejde
+ * (malé okno), celý se zmenší, aby zůstal na obrazovce.
+ */
+function tabletLayout(css: CssArea, labels: SettingsRowLabels): Layout {
+  const sizes = TABLET;
+  const { fit, top, contentHeight } = tabletFit(css, {
+    gap: sizes.confirmGap,
+    height: sizes.confirmSize,
+    width: 0,
+  });
   const confirmY = contentHeight - sizes.confirmSize / 2;
   return scaled(
-    { rows, confirm: { x: 0, y: confirmY, size: sizes.confirmSize }, cornerRadius: corner(sizes) },
+    {
+      rows: tabletRows(labels),
+      confirm: { x: 0, y: confirmY, size: sizes.confirmSize },
+      cornerRadius: corner(sizes),
+    },
     fit,
-    centerX,
+    css.width / 2,
     top,
   );
+}
+
+/** Řady na iPadu s jiným obsahem pod nimi (průvodce nastavením #207). */
+export interface TabletRowsLayout {
+  /** Řady v herních jednotkách. */
+  readonly rows: readonly SettingsRow[];
+  readonly optionLook: BusSettingsLayout['optionLook'];
+  /** Zmenšení obsahu proti iPadu (1 = beze změny). */
+  readonly fit: number;
+  /** Horní hrana obsahu pod řadami v CSS px plochy (už i s mezerou). */
+  readonly belowTopCss: number;
+}
+
+/**
+ * Řady na iPadu (a ve zmenšeném zobrazení) stejné jako v nastavení, jen
+ * místo ✓ je pod nimi obsah s mezerou `gap`, výškou `height` a šířkou
+ * aspoň `width` (CSS px bez zmenšení). Celek je na středu plochy
+ * a zmenší se, když se nevejde.
+ */
+export function layoutBusTabletRows(
+  area: GameArea,
+  below: TabletBelowRows,
+  labels: SettingsRowLabels = busTexts().rowLabels,
+): TabletRowsLayout {
+  const css: CssArea = { width: area.width * area.scale, height: area.height * area.scale };
+  const { fit, top } = tabletFit(css, below);
+  const layout = scaled(
+    {
+      rows: tabletRows(labels),
+      confirm: { x: 0, y: 0, size: 0 },
+      cornerRadius: corner(TABLET),
+    },
+    fit,
+    css.width / 2,
+    top,
+  );
+  const inUnits = scaled(layout, 1 / area.scale, 0, 0);
+  return {
+    rows: inUnits.rows,
+    optionLook: {
+      cornerRadius: inUnits.cornerRadius,
+      borderWidth: OPTION_BORDER_CSS / area.scale,
+    },
+    fit,
+    belowTopCss: top + (TABLET_ROWS_HEIGHT + below.gap) * fit,
+  };
 }
 
 /** Telefon na šířku: řady svisle na středu pod rohy, ✓ vpravo na středu. */

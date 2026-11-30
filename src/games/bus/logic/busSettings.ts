@@ -76,25 +76,43 @@ export function serializeBusSettings(settings: BusSettings): string {
   return JSON.stringify({ maxNumber: settings.maxNumber, answerInput: settings.answerInput });
 }
 
-/**
- * Přečte uložené nastavení. Chybějící, poškozený nebo neznámý údaj se
- * nahradí výchozí hodnotou, takže hráč nikdy neuvidí chybu.
- */
-export function parseBusSettings(saved: string | null | undefined): BusSettings {
+/** Uložený záznam jako objekt; chybějící, poškozený nebo jiný údaj dá `null`. */
+function savedRecord(saved: string | null | undefined): Record<string, unknown> | null {
   if (typeof saved !== 'string' || saved === '') {
-    return DEFAULT_BUS_SETTINGS;
+    return null;
   }
   let data: unknown;
   try {
     data = JSON.parse(saved);
   } catch {
     // Poškozený záznam je stejný případ jako chybějící.
-    return DEFAULT_BUS_SETTINGS;
+    return null;
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    return null;
+  }
+  return data as Record<string, unknown>;
+}
+
+/**
+ * Je uložené nastavení platné (obě řady se známou hodnotou)? Jen platné
+ * nastavení znamená, že průvodce nastavením už proběhl (#207, jako
+ * `isFirstLaunch` v Počítání); poškozený záznam je první spuštění.
+ */
+export function isValidSavedBusSettings(saved: string | null | undefined): boolean {
+  const record = savedRecord(saved);
+  return record !== null && isMaxNumber(record.maxNumber) && isAnswerInput(record.answerInput);
+}
+
+/**
+ * Přečte uložené nastavení. Chybějící, poškozený nebo neznámý údaj se
+ * nahradí výchozí hodnotou, takže hráč nikdy neuvidí chybu.
+ */
+export function parseBusSettings(saved: string | null | undefined): BusSettings {
+  const record = savedRecord(saved);
+  if (record === null) {
     return DEFAULT_BUS_SETTINGS;
   }
-  const record = data as Record<string, unknown>;
   return {
     maxNumber: isMaxNumber(record.maxNumber) ? record.maxNumber : DEFAULT_BUS_SETTINGS.maxNumber,
     answerInput: isAnswerInput(record.answerInput)

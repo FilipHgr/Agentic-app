@@ -74,7 +74,8 @@ const ENGLISH = 'en' as string as Language;
  * kromě replik pandy Rudyho (jen `public/voice/<jazyk>/{counting,compare}/rudy-<id>.mp3`,
  * #171): ty nejsou nahrávky průvodce a hlídá je `rudyVoiceFiles.test.ts`.
  * Zbloudilý `rudy-*.mp3` jinde kontrola dál najde. Otázky Porovnávání
- * (#182) zrušil #187, jiné nahrávky mimo průvodce Počítání nejsou.
+ * (#182) zrušil #187. Nahrávky průvodce Autobusu (`public/voice/<jazyk>/bus/guide/`,
+ * #207) se počítají do limitů jazyka; jejich seznam vět hlídá test Autobusu.
  */
 const RECORDINGS: Record<string, Uint8Array> = Object.fromEntries(
   Object.entries(
@@ -95,6 +96,11 @@ const COUNTING_FILES = dictionariesByLanguage(
 
 const VOICES = JSON.parse(voiceConfigJson) as Record<string, unknown>;
 const FINGERPRINTS = JSON.parse(fingerprintsJson) as Record<string, unknown>;
+
+/** Nahrávka průvodce Autobusu (#207); seznam jejích vět hlídá `tests/games/bus/busGuideRecordings.test.ts`. */
+function isBusGuideRecording(path: string): boolean {
+  return /^public\/voice\/[a-z]+\/bus\/guide\/[a-zA-Z]+\.mp3$/.test(path);
+}
 
 function bytesOfDataUrl(dataUrl: string): Uint8Array {
   const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
@@ -301,9 +307,11 @@ describe('#138 AC4: každá anglická věta má nahrávku a žádná není naví
 
   it('ve složce public/voice/en/counting/guide/ je nahrávka každé věty a nic navíc', () => {
     expect(voiceDir('en')).toBe('public/voice/en/counting/guide');
-    expect(Object.keys(recordingsOf('en')).sort()).toEqual(
-      ALL_IDS.map((id) => recordingPath('en', id)).sort(),
-    );
+    expect(
+      Object.keys(recordingsOf('en'))
+        .filter((path) => !isBusGuideRecording(path))
+        .sort(),
+    ).toEqual(ALL_IDS.map((id) => recordingPath('en', id)).sort());
   });
 
   it('anglická nahrávka žádné věty není kopie české', () => {

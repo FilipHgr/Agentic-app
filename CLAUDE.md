@@ -94,6 +94,8 @@ Webová hra v prohlížeči na výuku matematiky pro děti.
      64 kb/s a otisky zapíše stejně jako skript `npm run voice -- <jazyk>`
      (kód jazyka malými písmeny přesně podle souboru textů, např.
      `npm run voice -- cs`). Hlas se doplní do `public/licence.txt`.
+     Nahrávky průvodce Autobusu (`public/voice/<jazyk>/bus/guide/`) vzniknou
+     stejným hlasem a otisky zapíše `npm run voice:bus-guide -- <jazyk> <složka>`.
      Hlas postavičky (panda Rudy) je samostatný oddíl `character:rudy`
      téhož configu, jeden pro všechny jazyky, a nemění se. Její nahrávky
      nejsou nahrávky průvodce: repliky jsou v textech pod `rudyLines`,

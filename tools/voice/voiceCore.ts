@@ -13,6 +13,11 @@
  * napojení ElevenLabs a uloží je `importCharacterVoice` (`npm run
  * voice:character`), viz konec souboru.
  *
+ * Průvodce nastavením dalších her (#207, Autobus) má otisky v oddílu
+ * `guide:<hra>` podle jazyka; nahrávky vytvoří Claude přes napojení
+ * ElevenLabs hlasem jazyka a uloží `importGameGuideVoice`
+ * (`npm run voice:bus-guide`), viz úplný konec souboru.
+ *
  * Postup: stáhne nahrávky změněných vět, zkontroluje je a celkovou velikost,
  * a teprve když je vše v pořádku, zapíše nové nahrávky, smaže staré a uloží
  * otisky. Přerušení nebo chyba klíče tak nikdy nenechá rozpracovaný stav.
@@ -667,4 +672,148 @@ function sortedSectionByLanguage(section: Record<string, Manifest>): Record<stri
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, value]) => [key, sortedManifest(value)]),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Průvodce nastavením dalších her (#207, Autobus)
+// ---------------------------------------------------------------------------
+
+/**
+ * Hry s vlastním průvodcem nastavením mimo Počítání. Jejich nahrávky
+ * vytvoří Claude přes napojení ElevenLabs hlasem průvodce jazyka
+ * (oddíl jazyka ve `voice.config.json`, stejný hlas jako Počítání)
+ * a uloží je `importGameGuideVoice`; `npm run voice` zůstává jen pro Počítání.
+ */
+export const GAME_GUIDES = ['bus'] as const;
+
+export type GameGuide = (typeof GAME_GUIDES)[number];
+
+/** Složka textů hry; věty průvodce jsou v nich pod klíčem `guideLines`. */
+export const GAME_GUIDE_TEXTS_DIRS: Readonly<Record<GameGuide, string>> = {
+  bus: 'src/games/bus/texts',
+};
+
+const GAME_GUIDE_RUN_COMMAND = 'npm run voice:bus-guide -- <jazyk> <složka s nahrávkami>';
+
+/**
+ * Oddíl otisků průvodce hry ve `fingerprints.json`, rozdělený podle jazyka.
+ * Dvojtečka zaručí, že se nesplete s kódem jazyka (oddíl Počítání).
+ */
+export function gameGuideSection(game: GameGuide): string {
+  return `guide:${game}`;
+}
+
+/** Nahrávka věty průvodce hry: `public/voice/<jazyk>/<hra>/guide/<id>.mp3`. */
+export function gameGuideRecordingPath(game: GameGuide, language: string, id: string): string {
+  if (!/^[a-z]+$/.test(language) || !/^[a-zA-Z]+$/.test(id)) {
+    throw new Error(`Neplatný jazyk nebo id věty: ${language}, ${id}`);
+  }
+  return `public/voice/${language}/${game}/guide/${id}.mp3`;
+}
+
+export interface ImportGameGuideVoiceOptions {
+  readonly game: GameGuide;
+  readonly language: string;
+  /** Věty průvodce v jazyce (id a mluvený text). */
+  readonly sentences: readonly VoiceSentence[];
+  /** Obsah `voice.config.json`, ještě nezkontrolovaný. */
+  readonly voices: unknown;
+  /** Převedená nahrávka věty (mono, 64 kb/s), nebo `null`, když chybí. */
+  readonly source: (sentence: VoiceSentence) => Promise<Uint8Array | null>;
+  readonly files: VoiceFiles;
+  readonly log: (line: string) => void;
+}
+
+/**
+ * Uloží nahrávky vět průvodce hry v jednom jazyce a zapíše jejich otisky
+ * do oddílu `guide:<hra>` (otisk jako u Počítání: text, hlas jazyka, model,
+ * nastavení a formát). Nejdřív zkontroluje všechny (mono, nejvýš 64 kb/s
+ * a 150 KB); s jedinou chybou nic nezmění. Oddíl jazyka obsahuje právě
+ * zadané věty, ostatní jazyky a oddíly zůstanou. Nikdy nevyhodí výjimku.
+ */
+export async function importGameGuideVoice(
+  options: ImportGameGuideVoiceOptions,
+): Promise<MakeVoiceResult> {
+  const { game, language, sentences, files } = options;
+  if (!/^[a-z]+$/.test(language) || sentences.length === 0) {
+    return stopped(
+      options,
+      `Jazyk „${language}“ nemá věty průvodce v textech hry ${game}. Nic jsem nezměnil. ` +
+        `Spusť: ${GAME_GUIDE_RUN_COMMAND}`,
+    );
+  }
+  const config = voiceOf(options.voices, language);
+  if (config === null) {
+    return stopped(options, `Jazyk ${language} nemá nastavený hlas v ${CONFIG_PATH}.`);
+  }
+  try {
+    const checked: Download[] = [];
+    for (const sentence of sentences) {
+      const bytes = await options.source(sentence);
+      if (bytes === null) {
+        return stopped(
+          options,
+          `Věta ${sentence.id} (${language}): nahrávka chybí. Nic jsem nezměnil.`,
+        );
+      }
+      const outcome = checkRecording(bytes);
+      if (outcome.kind !== 'ok') {
+        const reason = outcome.kind === 'failed' ? outcome.reason : 'nahrávku nejde použít';
+        return stopped(options, `Věta ${sentence.id} (${language}): ${reason}. Nic jsem nezměnil.`);
+      }
+      checked.push({
+        id: sentence.id,
+        bytes: outcome.bytes,
+        fingerprint: await fingerprintOf(sentence.text, config),
+      });
+    }
+    const manifestFile = await readManifestFile(files);
+    const manifest: Manifest = {};
+    for (const recording of checked) {
+      await files.writeFile(gameGuideRecordingPath(game, language, recording.id), recording.bytes);
+      manifest[recording.id] = recording.fingerprint;
+    }
+    const deleted = await deleteObsoleteGameGuideRecordings(options);
+    const key = gameGuideSection(game);
+    const section = { ...sectionByLanguage(manifestFile, key), [language]: manifest };
+    await files.writeFile(
+      MANIFEST_PATH,
+      encodeManifestFile({ ...manifestFile, [key]: sortedSectionByLanguage(section) }),
+    );
+    const created = checked.map((recording) => recording.id);
+    options.log(`Hotovo: uloženo ${created.length} vět průvodce hry ${game} (${language}).`);
+    options.log(
+      `Nezapomeň do public/licence.txt doplnit nahrávky public/voice/${language}/${game}/guide/: ` +
+        `ElevenLabs, ID hlasu ${config.voiceId} a model ${config.modelId}.`,
+    );
+    return { ok: true, created, skipped: [], deleted, failed: [] };
+  } catch (error) {
+    return stopped(options, `Nahrávky průvodce skončily chybou: ${String(error)}.`);
+  }
+}
+
+/**
+ * Smaže nahrávky ve složce průvodce hry v jazyce, které už nejsou mezi
+ * větami (jako `makeVoice` u Počítání); vrátí id smazaných vět.
+ */
+async function deleteObsoleteGameGuideRecordings(
+  options: ImportGameGuideVoiceOptions,
+): Promise<string[]> {
+  const { game, language, sentences, files } = options;
+  const dir = dirOf(gameGuideRecordingPath(game, language, 'x'));
+  const wanted = new Set(sentences.map((sentence) => sentence.id));
+  const obsolete = (await files.listFiles(dir))
+    .filter((name) => name.endsWith('.mp3'))
+    .map((name) => name.slice(0, -'.mp3'.length))
+    .filter((id) => !wanted.has(id));
+  for (const id of obsolete) {
+    await files.deleteFile(`${dir}/${id}.mp3`);
+    options.log(`Smazána nahrávka věty ${id}, která už v průvodci není.`);
+  }
+  return obsolete;
+}
+
+/** Složka souboru (cesta bez posledního dílu). */
+function dirOf(path: string): string {
+  return path.slice(0, path.lastIndexOf('/'));
 }

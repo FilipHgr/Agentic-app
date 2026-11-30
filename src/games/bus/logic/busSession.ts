@@ -27,6 +27,13 @@
  * beze změny při čekání na odpověď zůstane rozehraná zastávka. Rozsah do 20
  * znamená autobus s 20 místy (`seatCount`).
  *
+ * Průvodce nastavením (#207): s `showGuideOnFirstLaunch` a bez uloženého
+ * nastavení v profilu (první spuštění) `start` místo první zastávky otevře
+ * průvodce (`guideOpened`). Dokud je otevřený, kolečko nic neotevře,
+ * domeček nejde použít a odpovědi se nepočítají. „Začít hrát“
+ * (`finishGuide`) nastavení uloží, průvodce zavře (`guideClosed`) a autobus
+ * přijede na první zastávku podle zvoleného rozsahu.
+ *
  * Správná odpověď (#202 AC3, #205 AC5, #210 AC2): hvězdička, počet lidí nad
  * autobusem se přepíše na nový (ten jede dál a na další zastávce je
  * výchozí), pak autobus odjede doprava (`departing`) a přijede na další zastávku
@@ -53,7 +60,7 @@ import type { KeyValueStorage } from '../../../shared/storage/keyValueStorage';
 import { openMapProgress } from '../../../shared/storage/mapProgressStorage';
 import { BUS_OVERVIEW } from '../meta';
 import { loadProgress, saveProgress } from '../storage/progressStorage';
-import { loadBusSettings, saveBusSettings } from '../storage/settingsStorage';
+import { hasSavedBusSettings, loadBusSettings, saveBusSettings } from '../storage/settingsStorage';
 import { isSameSettings } from './busSettings';
 import type { BusSettings } from './busSettings';
 import type { BusSoundName } from './busSounds';
@@ -96,7 +103,9 @@ export type BusChange =
   | { readonly kind: 'mapHidden' }
   | { readonly kind: 'mapStopped' }
   | { readonly kind: 'settingsOpened' }
-  | { readonly kind: 'settingsClosed' };
+  | { readonly kind: 'settingsClosed' }
+  | { readonly kind: 'guideOpened' }
+  | { readonly kind: 'guideClosed' };
 
 export interface BusSounds {
   play(name: BusSoundName): void;
@@ -141,6 +150,11 @@ export interface BusSessionOptions {
   readonly attachSettingsGear?: ((open: () => void) => () => void) | undefined;
   /** Dnešní datum pro přehled pro rodiče (#192); bez něj hodiny zařízení. */
   readonly today?: (() => Date) | undefined;
+  /**
+   * Při prvním spuštění v profilu (bez uloženého nastavení) začít
+   * průvodcem nastavení (#207); bez zadání hra jede rovnou.
+   */
+  readonly showGuideOnFirstLaunch?: boolean | undefined;
 }
 
 /**
@@ -197,6 +211,10 @@ export interface BusSession {
   chooseSetting(change: Partial<BusSettings>): void;
   /** ✓ v nastavení: uloží volby a hra pokračuje. */
   confirmSettings(): void;
+  /** Je otevřený průvodce nastavením (#207)? */
+  guideOpen(): boolean;
+  /** „Začít hrát“ v průvodci: uloží nastavení a autobus přijede na první zastávku. */
+  finishGuide(chosen: BusSettings): void;
   /** Odchod z hry: zruší naplánované akce a ztiší zvuky. */
   leave(): void;
 }
@@ -244,6 +262,8 @@ export function createBusSession(options: BusSessionOptions): BusSession {
   let rudyMoment: { readonly id: number } | null = null;
   let rudyMomentCount = 0;
   let rudyIsOpen = false;
+  /** Průvodce čeká na otevření při startu, nebo je otevřený (#207). */
+  let guideOpen = options.showGuideOnFirstLaunch === true && !hasSavedBusSettings(storage);
 
   const notify = (change: BusChange): void => options.onChange?.(change);
 
@@ -422,7 +442,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
 
   /** Podržení kolečka: nastavení s uloženými volbami; zastávka, oslava ani karta se nedohrají. */
   const openSettings = (): void => {
-    if (phase === 'left' || choice !== null) {
+    if (phase === 'left' || choice !== null || guideOpen) {
       return;
     }
     cancelAll();
@@ -474,8 +494,26 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     }
   };
 
+  /** „Začít hrát“: nastavení se uloží a autobus přijede s novými cestujícími. */
+  const finishGuide = (chosen: BusSettings): void => {
+    if (phase === 'left' || !guideOpen || !started) {
+      return;
+    }
+    guideOpen = false;
+    settings = chosen;
+    saveBusSettings(storage, settings);
+    notify({ kind: 'guideClosed' });
+    startStop(nextStop(firstPassengers(random, seats()), null, random, seats()));
+  };
+
   const answer = (value: number): AnswerOutcome => {
-    if (phase !== 'waiting' || choice !== null || rudyIsOpen || mapCard.blocksAnswers()) {
+    if (
+      phase !== 'waiting' ||
+      choice !== null ||
+      guideOpen ||
+      rudyIsOpen ||
+      mapCard.blocksAnswers()
+    ) {
       return 'ignored';
     }
     if (value !== passengersAfter(stop)) {
@@ -500,10 +538,15 @@ export function createBusSession(options: BusSessionOptions): BusSession {
 
   return {
     start: () => {
-      if (!started && phase !== 'left') {
-        started = true;
-        startStop(stop);
+      if (started || phase === 'left') {
+        return;
       }
+      started = true;
+      if (guideOpen) {
+        notify({ kind: 'guideOpened' });
+        return;
+      }
+      startStop(stop);
     },
     stop: () => stop,
     phase: () => phase,
@@ -518,7 +561,7 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     goalKeyReward: () => mapCard.goalKeyReward(),
     keypadHidden: () => mapCard.shownMove() !== null,
     tapMap: () => (choice === null ? mapCard.tap() : 'ignored'),
-    homeAvailable: () => phase !== 'left' && choice === null,
+    homeAvailable: () => phase !== 'left' && choice === null && !guideOpen,
     answer,
     settings: () => settings,
     seatCount: seats,
@@ -530,13 +573,16 @@ export function createBusSession(options: BusSessionOptions): BusSession {
       }
     },
     confirmSettings,
+    guideOpen: () => guideOpen,
+    finishGuide,
     leave: () => {
       if (phase === 'left') {
         return;
       }
       phase = 'left';
-      // Volby bez ✓ se zahodí, nic se neuloží.
+      // Volby bez ✓ ani průvodce bez „Začít hrát“ se neuloží.
       choice = null;
+      guideOpen = false;
       cancelAll();
       mapCard.leave();
       stopRudy();

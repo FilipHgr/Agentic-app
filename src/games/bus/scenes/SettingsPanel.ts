@@ -1,30 +1,16 @@
 import Phaser from 'phaser';
 
-import { FONT_FAMILY, colorNumber } from '../../../shared/logic/theme';
+import { colorNumber } from '../../../shared/logic/theme';
 import type { GameArea } from '../../../shared/logic/viewportLayout';
-import { drawPencilIcon } from '../../../shared/ui/pencilIcon';
-import { settingsChange } from '../logic/busSettings';
 import type { BusSettings } from '../logic/busSettings';
 import { layoutBusSettings } from '../logic/busSettingsLayout';
-import type {
-  BusSettingsLayout,
-  SettingsOptionSlot,
-  SettingsRowKind,
-  SettingsRowLabel,
-} from '../logic/busSettingsLayout';
-import {
-  CONFIRM_BUTTON_STYLE,
-  SETTINGS_LABEL_COLOR,
-  SETTINGS_OPTION_STYLE,
-  SETTINGS_PANEL_BACKGROUND,
-} from '../logic/theme';
+import type { BusSettingsLayout } from '../logic/busSettingsLayout';
+import { CONFIRM_BUTTON_STYLE, SETTINGS_PANEL_BACKGROUND } from '../logic/theme';
+import { OPTION_BOUNCE_MS, OPTION_BOUNCE_SCALE, SettingsRowsView } from './SettingsRowsView';
 
 /** Panel je nad vším ostatním, aby ťuknutí nepropadla do hry pod ním. */
-const PANEL_DEPTH = 100;
-const PANEL_FADE_MS = 150;
-/** Zhoupnutí volby po ťuknutí. */
-const OPTION_BOUNCE_SCALE = 1.08;
-const OPTION_BOUNCE_MS = 90;
+export const PANEL_DEPTH = 100;
+export const PANEL_FADE_MS = 150;
 
 /** Co panel potřebuje od sezení hry. */
 export interface SettingsPanelHost {
@@ -34,25 +20,14 @@ export interface SettingsPanelHost {
   readonly confirm: () => void;
 }
 
-interface OptionView {
-  readonly change: Partial<BusSettings>;
-  readonly slot: SettingsOptionSlot;
-  readonly background: Phaser.GameObjects.Graphics;
-  /** Obsah volby, který se přebarví podle výběru (symboly nebo tužka). */
-  readonly paint: (selected: boolean) => void;
-}
-
 /**
  * Nastavení hry Autobus pro rodiče (#206) ve stejném vzhledu jako ve
- * Znaménkách: řada „Do kolika“ (10, 20), řada „Odpověď“ (číselník „123“,
- * psaní tužka) a zelené ✓. Vybrané volby jsou plně modré jako v Počítání.
+ * Znaménkách: řady „Do kolika“ a „Odpověď“ (`SettingsRowsView`) a zelené ✓.
  * Rozměry jsou v `busSettingsLayout.ts`, co je vybrané a co ✓ udělá, řídí
  * sezení hry.
  */
 export class SettingsPanel {
   private readonly container: Phaser.GameObjects.Container;
-  private options: OptionView[] = [];
-  private optionLook: BusSettingsLayout['optionLook'] = { cornerRadius: 0, borderWidth: 0 };
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -76,100 +51,21 @@ export class SettingsPanel {
       .setInteractive();
     this.container.add(backdrop);
     const layout = layoutBusSettings(area);
-    this.optionLook = layout.optionLook;
-    this.options = [];
-    for (const row of layout.rows) {
-      this.container.add(this.createLabel(row.label));
-      for (const slot of row.options) {
-        const option = this.createOption(row.kind, slot);
-        if (option) {
-          this.options.push(option);
-        }
-      }
-    }
+    // Řady se kreslí do kontejneru panelu a zmizí s ním (i po otočení).
+    new SettingsRowsView(
+      this.scene,
+      this.container,
+      layout.rows,
+      layout.optionLook,
+      this.host.choice,
+      this.host.choose,
+    );
     this.container.add(this.createConfirm(layout.confirm));
-    this.repaint();
   }
 
   destroy(): void {
     this.scene.tweens.killTweensOf(this.container);
     this.container.destroy();
-  }
-
-  private createLabel(label: SettingsRowLabel): Phaser.GameObjects.Text {
-    const alignRight = label.align === 'right';
-    return this.scene.add
-      .text(alignRight ? label.x + label.width / 2 : label.x, label.y, label.text, {
-        fontFamily: FONT_FAMILY,
-        fontSize: `${label.fontSize}px`,
-        color: SETTINGS_LABEL_COLOR,
-      })
-      .setOrigin(alignRight ? 1 : 0.5, 0.5);
-  }
-
-  /** Volba řady; hodnota, která do řady nepatří, se nenakreslí. */
-  private createOption(kind: SettingsRowKind, slot: SettingsOptionSlot): OptionView | null {
-    const change = settingsChange(kind, slot.value);
-    if (change === null) {
-      return null;
-    }
-    const background = this.scene.add.graphics();
-    const button = this.scene.add.container(slot.x, slot.y, [background]);
-    const paint = this.addContent(button, slot);
-    button.setSize(slot.width, slot.height).setInteractive();
-    const option: OptionView = { change, slot, background, paint };
-    button.on('pointerdown', () => {
-      this.host.choose(change);
-      this.repaint();
-      this.scene.tweens.add({
-        targets: button,
-        scale: { from: 1, to: OPTION_BOUNCE_SCALE },
-        duration: OPTION_BOUNCE_MS,
-        yoyo: true,
-      });
-    });
-    this.container.add(button);
-    return option;
-  }
-
-  /** Symboly (číslo, „123“, „+ −“…), nebo tužka uprostřed volby; vrátí přebarvení podle výběru. */
-  private addContent(
-    button: Phaser.GameObjects.Container,
-    slot: SettingsOptionSlot,
-  ): (selected: boolean) => void {
-    if (slot.symbols.length === 0) {
-      // Tužka ve dvou barvách jako v Počítání: ukáže se ta podle výběru.
-      const unselected = drawPencilIcon(
-        this.scene,
-        SETTINGS_OPTION_STYLE.unselected.content,
-        slot.pencilSize,
-      );
-      const selected = drawPencilIcon(
-        this.scene,
-        SETTINGS_OPTION_STYLE.selected.content,
-        slot.pencilSize,
-      );
-      button.add([unselected, selected]);
-      return (isSelected) => {
-        selected.setVisible(isSelected);
-        unselected.setVisible(!isSelected);
-      };
-    }
-    const label = this.scene.add
-      .text(0, 0, [...slot.symbols], {
-        fontFamily: FONT_FAMILY,
-        fontSize: `${Math.round(slot.fontSize)}px`,
-        fontStyle: 'bold',
-        align: 'center',
-      })
-      .setOrigin(0.5);
-    button.add(label);
-    return (isSelected) =>
-      label.setColor(
-        isSelected
-          ? SETTINGS_OPTION_STYLE.selected.content
-          : SETTINGS_OPTION_STYLE.unselected.content,
-      );
   }
 
   private createConfirm(slot: BusSettingsLayout['confirm']): Phaser.GameObjects.Container {
@@ -207,35 +103,5 @@ export class SettingsPanel {
       });
     });
     return button;
-  }
-
-  /** Vybrané volby plně modře s bílým obsahem, ostatní světle modře. */
-  private repaint(): void {
-    const choice = this.host.choice();
-    const { cornerRadius, borderWidth } = this.optionLook;
-    for (const option of this.options) {
-      const selected =
-        choice !== null &&
-        (option.change.maxNumber === undefined || option.change.maxNumber === choice.maxNumber) &&
-        (option.change.answerInput === undefined ||
-          option.change.answerInput === choice.answerInput);
-      const look = selected ? SETTINGS_OPTION_STYLE.selected : SETTINGS_OPTION_STYLE.unselected;
-      const { width, height } = option.slot;
-      // Okraj se kreslí dovnitř, aby se velikost volby nezměnila.
-      const inset = borderWidth / 2;
-      option.background
-        .clear()
-        .fillStyle(colorNumber(look.fill), 1)
-        .fillRoundedRect(-width / 2, -height / 2, width, height, cornerRadius)
-        .lineStyle(borderWidth, colorNumber(look.border), 1)
-        .strokeRoundedRect(
-          -width / 2 + inset,
-          -height / 2 + inset,
-          width - borderWidth,
-          height - borderWidth,
-          cornerRadius - inset,
-        );
-      option.paint(selected);
-    }
   }
 }

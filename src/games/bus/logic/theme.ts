@@ -165,3 +165,21 @@ export const CONFIRM_BUTTON_STYLE = {
 
 /** Kolečko stránky je při otevřeném nastavení ztlumené. */
 export const GEAR_OPACITY = { open: 0.3, closed: 1, transitionMs: 150 } as const;
+
+/**
+ * Průvodce nastavením (#207) jako v Počítání: tmavý text, tlačítka jako
+ * číselník s modrým textem, zelené „Začít hrát“ a modrý rámeček kolem
+ * zvýrazněné řady.
+ */
+export const GUIDE_STYLE = {
+  textColor: TEXT,
+  buttonBackground: KEY_STYLE.fill,
+  buttonBorderColor: KEY_STYLE.border,
+  buttonBorderWidth: KEY_STYLE.borderWidth,
+  buttonTextColor: BLUE,
+  speakerIconColor: BLUE,
+  startPlayingBackground: SUCCESS_GREEN,
+  startPlayingTextColor: WHITE,
+  frameColor: BLUE,
+  frameLineWidth: 4,
+} as const;
