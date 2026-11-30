@@ -15,6 +15,12 @@ export interface KeyValueStorage {
    * (`setItemChecked` pak použije `setItem`).
    */
   trySetItem?(key: string, value: string): boolean;
+  /**
+   * `true` u úložiště, které zápisy drží jen v paměti stránky a do zařízení
+   * nic neukládá (dočasný profil bez použitelného localStorage, #211).
+   * `trySetItem` tu vždy vrátí `false`, `setItem` zápis v paměti podrží.
+   */
+  readonly memoryOnly?: boolean;
 }
 
 /**

@@ -13,6 +13,7 @@ import type Phaser from 'phaser';
 import { CANVAS_PIXELS_PER_CSS_PX } from '../../../shared/logic/canvasResolution';
 import { toolIconAsset } from '../logic/toolIcons';
 import type { ToolId } from '../logic/toolPanel';
+import { releaseCanvas } from './canvasMemory';
 
 /** Adresy SVG ikon v sestavené hře podle jména souboru. */
 const ICON_URLS: Readonly<Record<string, string>> = Object.fromEntries(
@@ -207,6 +208,7 @@ function drawWithOutline(
     }
   }
   context.drawImage(source, width, width);
+  releaseCanvas(silhouette);
 }
 
 /** Jak se ikona překreslí: jen obrys tvaru (#140 ukazatel s 0 klíči, #159 obrys celého klíče). */
@@ -289,4 +291,5 @@ function drawOutline(
   context.globalCompositeOperation = 'destination-out';
   context.drawImage(silhouette, 0, 0);
   context.globalCompositeOperation = 'source-over';
+  releaseCanvas(silhouette);
 }

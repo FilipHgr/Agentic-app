@@ -55,7 +55,6 @@ import {
   sendKeyTo,
   snapshotOf,
   tapPicture,
-  previewIndexOf,
   unlockByTap,
 } from './pictureLocksHelpers';
 import type { LockPage } from './pictureLocksHelpers';
@@ -414,27 +413,20 @@ describe('#152 AC3: nové omalovánky jsou zamčené a odemkne je klíč (#140)'
 });
 
 describe('#152 AC4: nenačtený obrys nové omalovánky (#128 AC4, #140 AC2)', () => {
-  it('když se obrys nové omalovánky nestáhne, klíč ji neodemkne a klíč zůstane; po stažení ji odemkne', async () => {
+  // Upraveno k #211 AC1: dřív klíč omalovánku bez staženého obrysu neodemkl
+  // vůbec. Nerozmalovanou omalovánku bez obrysu teď odemkne hned, rozmalovaná
+  // bez obrysu na obrys dál čeká (`pictureLockTaps.test.ts`).
+  it('když se obrys nové nerozmalované omalovánky nestáhne, klíč ji odemkne i tak', async () => {
     const device = lockDevice();
     const page = loadPage(device);
     completeMaps(page.keys, 2);
     const locks = await enterColoring(page, { missingOutlines: [...THIRD_SET_IDS] });
 
-    const choice = choiceWith(locks);
-    const tap = tapPicture(choice, 'dinosaur');
+    unlockByTap(choiceWith(locks), 'dinosaur');
 
-    // Od #159: bez staženého obrysu klíč do zámku ani nevyletí, zámek se jen zhoupne.
-    expect(tap, 'dinosaurus se klíčem neodemkne').toMatchObject({
-      kind: 'locked',
-      index: previewIndexOf('dinosaur'),
-    });
-    expect(choice.keyInLock(), 'dinosaurus: klíč nevyletěl').toBeNull();
-    expect(page.keys.balance().wholeKeys, 'klíč zůstane').toBe(1);
-    expect(page.keys.spentItems(), 'nic se neutratilo').toEqual([]);
-
+    expect(page.keys.balance().wholeKeys, 'klíč se utratil').toBe(0);
     const reopened = await enterColoring(loadPage(device));
-    unlockByTap(choiceWith(reopened), 'dinosaur');
-    expect(reopened.isLocked(pictureOf('dinosaur')), 'po stažení obrysu odemčený').toBe(false);
+    expect(reopened.isLocked(pictureOf('dinosaur')), 'po načtení stránky odemčený').toBe(false);
   });
 });
 

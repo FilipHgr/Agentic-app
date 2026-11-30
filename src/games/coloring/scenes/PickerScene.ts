@@ -309,14 +309,19 @@ export class PickerScene extends Phaser.Scene {
 
   /**
    * Odemčení zdarma po prvním přečtení alba (#140 AC2). Do té doby klíč
-   * odemkne jen omalovánky zkontrolované dřív (#195). Dostane jen omalovánky s připraveným obrysem;
-   * ostatní se zkontrolují při dalším otevření a klíč je do té doby neodemkne.
+   * odemkne jen omalovánky zkontrolované dřív (#195). Stránky omalovánek bez
+   * připraveného obrysu se zkontrolují jen bez uložené stránky (#211 AC1),
+   * rozmalované při dalším otevření a klíč je do té doby neodemkne.
    */
   private unlockPaintedOnce(reading: Promise<AlbumContents>): void {
     // Kontrola proběhne i po chybě čtení a klíč na ni nečeká déle než limit (#203).
     checkPaintedPicturesOnce({
       reading,
       pictures: () => this.albumPictures,
+      withoutOutline: () =>
+        COLORING_PICTURES.filter(
+          (picture) => !this.albumPictures.some((each) => each.identity.id === picture.id),
+        ),
       storage: this.readHost()?.storage,
       isRunning: () => this.running,
       after: afterRealTime,
@@ -504,7 +509,7 @@ export class PickerScene extends Phaser.Scene {
       return;
     }
     const paperMark = isBlankPaper(picture);
-    tile.show(image, null, paperMark);
+    tile.show(picture.id, image, null, paperMark);
     const prepared = await assets.prepared;
     const size = tile.pixelSize();
     if (!this.isTileShown(tile) || size === null) {
@@ -518,7 +523,7 @@ export class PickerScene extends Phaser.Scene {
       width: size.width,
       height: size.height,
     });
-    tile.show(image, preview, paperMark);
+    tile.show(picture.id, image, preview, paperMark);
   }
 
   /** Je dlaždice pořád na výběru (scéna neskončila a dlaždice se nezahodila)? */
@@ -694,7 +699,10 @@ export class PickerScene extends Phaser.Scene {
         cornerRadius: this.albumLayout.cornerRadius,
         cssScale: this.gameArea.scale,
       });
-      tile.show(images[index] ?? null, null);
+      const entry = entries[index];
+      if (entry !== undefined) {
+        tile.show(entry.picture.id, images[index] ?? null, null);
+      }
     });
     for (const [index, tile] of tiles.entries()) {
       await nextFrame();
@@ -716,7 +724,7 @@ export class PickerScene extends Phaser.Scene {
         width: size.width,
         height: size.height,
       });
-      tile.show(images[index] ?? null, preview);
+      tile.show(entry.picture.id, images[index] ?? null, preview);
     }
   }
 
@@ -911,7 +919,7 @@ export class PickerScene extends Phaser.Scene {
     if (this.bigTile !== tile) {
       return;
     }
-    tile.show(image, null);
+    tile.show(entry.picture.id, image, null);
     const prepared = await assets.prepared;
     if (this.bigTile !== tile) {
       return;
@@ -922,7 +930,7 @@ export class PickerScene extends Phaser.Scene {
       width: prepared.regions.width,
       height: prepared.regions.height,
     });
-    tile.show(image, colors);
+    tile.show(entry.picture.id, image, colors);
   }
 
   /** Zahodí velký obrázek, koš a kroužek. */
@@ -1657,6 +1665,7 @@ export class PickerScene extends Phaser.Scene {
     const size = flight.pixelSize();
     if (size !== null) {
       flight.show(
+        move.picture.id,
         image,
         previewOfColors({ colors: move.colors, regions: prepared.regions, ...size }),
       );

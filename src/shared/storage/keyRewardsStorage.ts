@@ -10,17 +10,22 @@
  * klíčem `KEY_SPENDING_KEY` ve stejné oblasti: poškození jednoho záznamu
  * neovlivní druhý (poškozený záznam utracení vrátí klíče). Utracení se uloží
  * jedním zápisem spolu s tím, za co bylo, takže klíč nezmizí bez věci ani
- * naopak.
+ * naopak. Utracení, které se nepodaří uložit do zařízení (plné úložiště),
+ * se neprovede vůbec (`'notSaved'`, #211 AC4): dřív platilo jen v paměti
+ * a po načtení stránky znovu (Safari zahazuje karty) byla věc zase zamčená.
+ * Výjimka je úložiště jen v paměti (dočasný profil bez použitelného
+ * localStorage) a klíče bez úložiště: tam se utracení drží v paměti jako
+ * získané mapy a klíč jde utratit.
  *
  * Záznam se čte znovu při každém volání, takže dva panely se stejným
  * profilem vidí stejný stav a za stejnou mapu je půlka jen jednou (AC3).
  * Chybějící, poškozený nebo nečitelný záznam je 0 map (AC6); půlka, která
- * se nepodaří uložit, platí do zavření stránky. Totéž platí pro utracení.
- * Nikdy nevyhodí výjimku.
+ * se nepodaří uložit, platí do zavření stránky. Nikdy nevyhodí výjimku.
  */
 
 import { balanceOf, isCompletedMapCount, isSpendItemId, rewardFor } from '../logic/keyRewards';
 import type { KeyRewards } from '../logic/keyRewards';
+import { setItemChecked } from './keyValueStorage';
 import type { KeyValueStorage } from './keyValueStorage';
 
 /** Oblast úložiště profilu pro klíče, společná všem hrám (jako označení hry). */
@@ -106,10 +111,7 @@ function withoutDuplicates(items: readonly string[]): string[] {
 }
 
 /** Uložené utracené věci; nečitelné úložiště je nic. */
-function readSpentItems(storage: KeyValueStorage | undefined): string[] {
-  if (storage === undefined) {
-    return [];
-  }
+function readSpentItems(storage: KeyValueStorage): string[] {
   try {
     return parseSpentItems(storage.getItem(KEY_SPENDING_KEY));
   } catch {
@@ -118,18 +120,38 @@ function readSpentItems(storage: KeyValueStorage | undefined): string[] {
   }
 }
 
-/** Zapíše utracené věci; vrátí, jestli se zápis povedl. Výjimku nevyhodí. */
-function writeSpentItems(storage: KeyValueStorage | undefined, spent: readonly string[]): boolean {
-  if (storage === undefined) {
-    return false;
+/**
+ * Zapíše utracené věci; vrátí, jestli se uložily (#211 AC4). U skutečného
+ * úložiště jen zápis do zařízení, nepovedený zápis nic nezmění, ani
+ * v paměti. Úložiště jen v paměti (dočasný profil) utracení podrží v paměti
+ * stránky stejně jako získané mapy, jinak by dítě vidělo klíč, který nejde
+ * utratit. Výjimku nevyhodí.
+ */
+function writeSpentItems(storage: KeyValueStorage, spent: readonly string[]): boolean {
+  const value = JSON.stringify({ spent });
+  if (storage.memoryOnly !== true) {
+    return setItemChecked(storage, KEY_SPENDING_KEY, value);
   }
   try {
-    storage.setItem(KEY_SPENDING_KEY, JSON.stringify({ spent }));
+    storage.setItem(KEY_SPENDING_KEY, value);
     return true;
-  } catch {
-    // Plné úložiště: volající si utracení podrží v paměti.
+  } catch (error) {
+    // Úložiště v paměti výjimku nečeká; kdyby přišla, klíč se neutratí.
+    console.warn('Klíče: utracení nejde podržet v paměti', error);
     return false;
   }
+}
+
+/** Úložiště jen v paměti této instance klíčů (klíče bez úložiště profilu). */
+function instanceMemoryStorage(): KeyValueStorage {
+  const memory = new Map<string, string>();
+  return {
+    getItem: (key) => memory.get(key) ?? null,
+    setItem: (key, value) => {
+      memory.set(key, value);
+    },
+    memoryOnly: true,
+  };
 }
 
 /** Klíče nad úložištěm profilu `storage`; bez úložiště jen v paměti. */
@@ -143,15 +165,11 @@ export function openKeyRewards(storage: KeyValueStorage | undefined): KeyRewards
    */
   let unsavedMaps = 0;
 
-  /**
-   * Utracené věci, které se nepodařilo uložit; platí jako `unsavedMaps` jen
-   * pro tuto instanci, aby se neuložený klíč neutratil znovu (#140 AC7).
-   */
-  let unsavedSpent: string[] = [];
+  /** Kam se ukládá utracení; bez úložiště profilu jen do paměti této instance. */
+  const spendingStorage = storage ?? instanceMemoryStorage();
 
   const completedMaps = (): number => Math.max(readCompletedMaps(storage), unsavedMaps);
-  const spentItems = (): string[] =>
-    withoutDuplicates([...readSpentItems(storage), ...unsavedSpent]);
+  const spentItems = (): string[] => readSpentItems(spendingStorage);
   const balance = () => balanceOf(completedMaps(), spentItems().length);
 
   return {
@@ -174,11 +192,8 @@ export function openKeyRewards(storage: KeyValueStorage | undefined): KeyRewards
       if (balance().wholeKeys < 1) {
         return 'noKey';
       }
-      const updated = [...spent, itemId];
-      if (!writeSpentItems(storage, updated)) {
-        unsavedSpent = updated;
-      }
-      return 'spent';
+      // Klíč je utracený, jen když se utracení uložilo (#211 AC4).
+      return writeSpentItems(spendingStorage, [...spent, itemId]) ? 'spent' : 'notSaved';
     },
     spentItems,
   };

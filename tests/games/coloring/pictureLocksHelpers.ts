@@ -165,8 +165,9 @@ export interface EnterOptions {
   /** Album; bez volby album stránky. */
   readonly records?: GameRecords;
   /**
-   * Omalovánky, jejichž obrys se nestáhl (scéna je odemčení zdarma ani
-   * albu nedá). Jejich stránku ani obrázky v albu nejde zkontrolovat.
+   * Omalovánky, jejichž obrys se nestáhl (scéna je albu nedá). Odemčení
+   * zdarma je od #211 dostane zvlášť (`withoutOutline`): bez uložené
+   * stránky se zkontrolují, s uloženou stránkou až s obrysem.
    */
   readonly missingOutlines?: readonly string[];
 }
@@ -183,7 +184,8 @@ export async function enterColoring(
   const missing = options.missingOutlines ?? [];
   const pictures = setPictures().filter((picture) => !missing.includes(picture.identity.id));
   const album: AlbumContents = await readAlbum(options.records ?? page.records, pictures);
-  unlockPaintedPictures({ storage: page.storage, pictures, album });
+  const withoutOutline = COLORING_PICTURES.filter((picture) => missing.includes(picture.id));
+  unlockPaintedPictures({ storage: page.storage, pictures, withoutOutline, album });
   return openPictureLocks({ pictures: COLORING_PICTURES, storage: page.storage, keyRewards });
 }
 

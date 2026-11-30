@@ -15,8 +15,9 @@ import { blankPaperRegions, isBlankPaper } from '../logic/blankPaper';
 import { waitForOutlineImage } from '../logic/outlineImageLoad';
 import { afterRealTime } from '../logic/realTime';
 import { buildRegionMap, outlineFromImage } from '../logic/regionMap';
-import type { RegionMap } from '../logic/regionMap';
+import type { OutlineImage, RegionMap } from '../logic/regionMap';
 import type { PictureIdentity } from '../logic/savedPicture';
+import { releaseCanvas } from './canvasMemory';
 import butterflyUrl from '../pictures/butterfly.png';
 import carUrl from '../pictures/car.png';
 import castleUrl from '../pictures/castle.png';
@@ -64,12 +65,17 @@ export interface PictureOutline {
   readonly drawn: boolean;
 }
 
-/** Omalovánka připravená k malování i k náhledu: obrázek obrysu, plátno a mapa oblastí. */
+/**
+ * Omalovánka připravená k malování i k náhledu: obrázek obrysu, mapa
+ * oblastí a jestli se obrys při přípravě opravdu vykreslil. Plné plátno
+ * obrysu si nedrží (#211): po spočítání mapy oblastí se uvolní a znovu
+ * vznikne jen pro otevřené malování (`paintingOutline`).
+ */
 export interface PreparedPicture {
   readonly picture: PictureIdentity;
   /** Načtený obrys pro ostré zmenšení v náhledu; `null`, když se nenačetl. */
   readonly image: HTMLImageElement | null;
-  readonly outline: PictureOutline;
+  readonly outline: { readonly drawn: boolean };
   readonly regions: RegionMap;
 }
 
@@ -122,8 +128,13 @@ async function loadImageFrom(url: string): Promise<HTMLImageElement | null> {
   }
 }
 
-/** Plátno s obrysem v rozměrech vrstvy barev. */
+/**
+ * Plátno s obrysem v rozměrech vrstvy barev. Když plátno nejde vytvořit
+ * (Safari nad limitem paměti pláten vrátí `null` kontext), zapíše varování
+ * s označením omalovánky a vrátí uvolněné plátno bez obrysu (#211 AC3).
+ */
 export function drawPictureOutline(
+  picture: PictureIdentity,
   image: HTMLImageElement | null,
   width: number,
   height: number,
@@ -132,23 +143,41 @@ export function drawPictureOutline(
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d');
-  if (context === null || image === null) {
+  if (context === null) {
+    console.warn('Omalovánky: plátno obrysu nejde vytvořit', picture.id);
+    releaseCanvas(canvas);
+    return { canvas, drawn: false };
+  }
+  if (image === null) {
     return { canvas, drawn: false };
   }
   context.drawImage(image, 0, 0, width, height);
   return { canvas, drawn: true };
 }
 
-/** RGBA snímek celého plátna pro mapu oblastí. */
-export function snapshotOf(canvas: HTMLCanvasElement): ImageData {
+/**
+ * RGBA snímek celého plátna pro mapu oblastí; bez kontextu průhledná
+ * plocha (celá plocha je pak jedna oblast).
+ */
+function snapshotOf(canvas: HTMLCanvasElement): OutlineImage {
   const context = canvas.getContext('2d');
   if (context === null) {
-    return new ImageData(canvas.width, canvas.height);
+    return emptyOutlineImage(canvas.width, canvas.height);
   }
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-/** Vykreslí načtený obrys omalovánky do plátna a spočítá z něj mapu oblastí. */
+/** Průhledná plocha bez obrysu v rozměrech vrstvy barev. */
+function emptyOutlineImage(width: number, height: number): OutlineImage {
+  return { width, height, data: new Uint8ClampedArray(width * height * 4) };
+}
+
+/**
+ * Vykreslí načtený obrys omalovánky do plátna, spočítá z něj mapu oblastí
+ * a plátno hned uvolní (#211 AC2): dřív zůstalo v paměti plátno každé
+ * omalovánky sady (asi 53 MB při každém otevření) a Safari po několika
+ * otevřeních přestal plátna vytvářet.
+ */
 export function preparePicture(
   picture: PictureIdentity,
   image: HTMLImageElement | null,
@@ -156,24 +185,34 @@ export function preparePicture(
   height: number,
 ): PreparedPicture {
   if (isBlankPaper(picture)) {
-    return prepareBlankPaper(picture, width, height);
+    // Papír (#151) nemá obrys, ale je „vykreslený“: ukládá se a patří do alba.
+    return { picture, image: null, outline: { drawn: true }, regions: blankPaperRegions() };
   }
-  const outline = drawPictureOutline(image, width, height);
-  const regions = buildRegionMap(outlineFromImage(snapshotOf(outline.canvas)));
-  return { picture, image, outline, regions };
+  const outline = drawPictureOutline(picture, image, width, height);
+  try {
+    const snapshot = outline.drawn ? snapshotOf(outline.canvas) : emptyOutlineImage(width, height);
+    const regions = buildRegionMap(outlineFromImage(snapshot));
+    return { picture, image, outline: { drawn: outline.drawn }, regions };
+  } finally {
+    releaseCanvas(outline.canvas);
+  }
 }
 
 /**
- * Papír (#151): průhledné plátno bez obrysu, které je přesto „vykreslené“
- * (papír se ukládá a patří do alba), a mapa oblastí papíru.
+ * Plátno obrysu pro otevřené malování (#211 AC2): vznikne až při otevření
+ * a malování ho při konci uvolní (`releaseCanvas`). Papír má průhledné
+ * plátno bez obrysu.
  */
-function prepareBlankPaper(
-  picture: PictureIdentity,
+export function paintingOutline(
+  prepared: PreparedPicture,
   width: number,
   height: number,
-): PreparedPicture {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  return { picture, image: null, outline: { canvas, drawn: true }, regions: blankPaperRegions() };
+): PictureOutline {
+  if (isBlankPaper(prepared.picture)) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    return { canvas, drawn: true };
+  }
+  return drawPictureOutline(prepared.picture, prepared.image, width, height);
 }

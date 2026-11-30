@@ -13,8 +13,10 @@
  * zůstala zamčená.
  *
  * - Čtení, které skončí výjimkou, je „album nejde přečíst“: kontrola
- *   proběhne nad omalovánkami, které už mají obrys (album se zkontroluje
- *   při dalším otevření).
+ *   proběhne nad stránkami omalovánek (album se zkontroluje při dalším
+ *   otevření).
+ * - Omalovánka bez připraveného obrysu a bez uložené stránky se
+ *   zkontroluje i tak (#211 AC1), klíč ji pak odemkne.
  * - Když čtení nedoběhne do `FREE_CHECK_LIMIT_MS`, kontrola se počítá za
  *   hotovou (`onReady`), aby klíč nečekal donekonečna. Nezkontrolované
  *   omalovánky klíč neodemkne (#140 AC2). Až čtení doběhne, kontrola
@@ -26,6 +28,7 @@
 import type { KeyValueStorage } from '../../../shared/storage/keyValueStorage';
 import type { AlbumContents, AlbumPicture } from './album';
 import { unlockPaintedPictures } from './pictureLocks';
+import type { PictureIdentity } from './savedPicture';
 
 /**
  * Nejdelší čekání na přípravu obrysů a přečtení alba. Na iPadu trvají
@@ -38,6 +41,11 @@ export interface FreeCheckOptions {
   readonly reading: Promise<AlbumContents>;
   /** Omalovánky s připraveným obrysem v době kontroly. */
   readonly pictures: () => readonly AlbumPicture[];
+  /**
+   * Omalovánky, jejichž obrys se nepřipravil (#211 AC1): bez uložené
+   * stránky se zkontrolují i tak. Bez volby žádné.
+   */
+  readonly withoutOutline?: () => readonly PictureIdentity[];
   readonly storage: KeyValueStorage | undefined;
   /** Běží scéna? */
   readonly isRunning: () => boolean;
@@ -89,7 +97,12 @@ export function checkPaintedPicturesOnce(options: FreeCheckOptions): void {
 
 function runCheck(options: FreeCheckOptions, album: AlbumContents | null): void {
   try {
-    unlockPaintedPictures({ storage: options.storage, pictures: options.pictures(), album });
+    unlockPaintedPictures({
+      storage: options.storage,
+      pictures: options.pictures(),
+      withoutOutline: options.withoutOutline?.() ?? [],
+      album,
+    });
   } catch (error) {
     // Nezkontrolované omalovánky zůstanou zamčené, zkontrolují se při dalším otevření.
     console.warn('Omalovánky: odemčení zdarma selhalo', error);

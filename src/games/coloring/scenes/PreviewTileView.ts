@@ -31,6 +31,8 @@ import {
   rgbOf,
 } from '../logic/theme';
 import { LOCK_ICON_FILE, UNLOCKED_ICON_FILE } from '../logic/toolIcons';
+import { releaseCanvas } from './canvasMemory';
+import { addCanvasTexture, removeCanvasTexture } from './canvasTextures';
 import { iconFileTexture } from './toolIconTextures';
 
 /** Zámek bez načteného SVG: systémové emoji (symbol, ne text jazyka). */
@@ -110,12 +112,14 @@ function drawPaperMark(context: CanvasRenderingContext2D, width: number, height:
 }
 
 /** Plátno s barvami náhledu (pozadí, obrys a barvy dítěte bez míchání). */
-function colorsCanvasOf(preview: PicturePreview): HTMLCanvasElement | null {
+function colorsCanvasOf(preview: PicturePreview, pictureId: string): HTMLCanvasElement | null {
   const canvas = document.createElement('canvas');
   canvas.width = preview.width;
   canvas.height = preview.height;
   const context = canvas.getContext('2d');
   if (context === null) {
+    console.warn('Omalovánky: plátno barev náhledu nejde vytvořit', pictureId);
+    releaseCanvas(canvas);
     return null;
   }
   const pixels = context.createImageData(preview.width, preview.height);
@@ -351,8 +355,10 @@ export class PreviewTileView {
    * Nakreslí obrázek dlaždice: bílá plocha, barvy náhledu (když jsou)
    * a nad nimi ostře zmenšený obrys. Bez obrysu zůstane bílá dlaždice.
    * S `paperMark` je navrch šedá tužka prázdného papíru (#151).
+   * `pictureId` je označení omalovánky do varování (#211 AC3).
    */
   show(
+    pictureId: string,
     outline: HTMLImageElement | null,
     colors: PicturePreview | null,
     paperMark: boolean = false,
@@ -366,6 +372,9 @@ export class PreviewTileView {
     canvas.height = size.height;
     const context = canvas.getContext('2d');
     if (context === null) {
+      // Safari nad limitem paměti pláten (#211): dlaždice zůstane, jak byla.
+      console.warn('Omalovánky: plátno náhledu nejde vytvořit', pictureId);
+      releaseCanvas(canvas);
       return;
     }
     const radiusPx = this.place.cornerRadius * this.place.cssScale * CANVAS_PIXELS_PER_CSS_PX;
@@ -373,11 +382,12 @@ export class PreviewTileView {
     context.clip();
     context.fillStyle = PICKER_TILE_STYLE.background;
     context.fillRect(0, 0, size.width, size.height);
-    const colorsCanvas = colors === null ? null : colorsCanvasOf(colors);
+    const colorsCanvas = colors === null ? null : colorsCanvasOf(colors, pictureId);
     if (colorsCanvas !== null) {
       // Barvy dítěte bez míchání: každý pixel náhledu má barvu pixelu obrázku (AC3).
       context.imageSmoothingEnabled = false;
       context.drawImage(colorsCanvas, 0, 0, size.width, size.height);
+      releaseCanvas(colorsCanvas);
     }
     if (outline !== null) {
       context.imageSmoothingEnabled = true;
@@ -608,11 +618,12 @@ export class PreviewTileView {
   /** Vymění obrázek dlaždice za nové plátno. */
   private setCanvas(canvas: HTMLCanvasElement): void {
     if (this.place === null) {
+      releaseCanvas(canvas);
       return;
     }
     this.textureCount += 1;
     const key = `${this.name}:${this.textureCount}`;
-    if (this.scene.textures.addCanvas(key, canvas) === null) {
+    if (!addCanvasTexture(this.scene, key, canvas)) {
       return;
     }
     const { rect } = this.place;
@@ -632,8 +643,9 @@ export class PreviewTileView {
   }
 
   private removeTexture(): void {
-    if (this.textureKey !== null && this.scene.textures.exists(this.textureKey)) {
-      this.scene.textures.remove(this.textureKey);
+    if (this.textureKey !== null) {
+      // Plátno náhledu se uvolní hned, Safari má na plátna limit paměti (#211).
+      removeCanvasTexture(this.scene, this.textureKey);
     }
     this.textureKey = null;
   }

@@ -11,6 +11,7 @@ import Phaser from 'phaser';
 
 import type { LayoutRect } from '../logic/coloringLayout';
 import { BROOM_SWEEP_STYLE } from '../logic/theme';
+import { addCanvasTexture, removeCanvasTexture } from './canvasTextures';
 
 /** Co smetení potřebuje vědět o obrazovce malování. */
 export interface BroomSweepStart {
@@ -42,7 +43,7 @@ export class BroomSweepView {
     this.stop();
     this.sweepCount += 1;
     const key = `${this.name}:${this.sweepCount}`;
-    if (this.scene.textures.addCanvas(key, start.snapshot) === null) {
+    if (!addCanvasTexture(this.scene, key, start.snapshot)) {
       return;
     }
     this.textureKey = key;
@@ -82,7 +83,8 @@ export class BroomSweepView {
     this.maskShape?.destroy();
     this.maskShape = null;
     if (this.textureKey !== null) {
-      this.scene.textures.remove(this.textureKey);
+      // Snímek barev je plné plátno 1024 × 768, uvolní se hned (#211).
+      removeCanvasTexture(this.scene, this.textureKey);
     }
     this.textureKey = null;
   }

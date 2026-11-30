@@ -10,7 +10,7 @@ import {
   KEY_SPENDING_KEY,
   openKeyRewards,
 } from '../../src/shared/storage/keyRewardsStorage';
-import { openProfiles } from '../../src/shared/storage/profileStorage';
+import { PROFILE_LIST_KEY, openProfiles } from '../../src/shared/storage/profileStorage';
 import type { ProfileStore } from '../../src/shared/storage/profileStorage';
 import { DeviceStorage, forbiddenStorage, profileDataKeys } from './profileFixtures';
 
@@ -32,7 +32,8 @@ import { DeviceStorage, forbiddenStorage, profileDataKeys } from './profileFixtu
  * a věc zůstala zamčená, ani naopak (#140 AC7).
  *
  * Navržené rozhraní (viz výstup testů):
- * - `src/shared/logic/keyRewards.ts`: `KeySpend = 'spent' | 'alreadySpent' | 'noKey'`,
+ * - `src/shared/logic/keyRewards.ts`: `KeySpend = 'spent' | 'alreadySpent' | 'noKey'`
+ *   (od #211 navíc `'notSaved'`, když utracení nejde uložit),
  *   `KeyRewards.spendKey(itemId: string): KeySpend`,
  *   `KeyRewards.spentItems(): readonly string[]`; `balance().wholeKeys`
  *   jsou od #140 celé klíče, které zbývají,
@@ -258,24 +259,28 @@ describe('#140 AC7: utracení, které se nepodaří uložit, a nečitelný zázn
     expect(KEY_SPENDING_KEY.length).toBeGreaterThan(0);
   });
 
-  it('utracení, které se nepodaří uložit, platí do zavření stránky, po obnovení je klíč zpátky', () => {
+  // Upraveno k #211 AC4: dřív utracení, které se nepodařilo uložit, platilo
+  // v paměti do zavření stránky. Safari ale karty zahazuje a po načtení
+  // stránky znovu byla věc zase zamčená, i když dítě vidělo odemčení.
+  it('utracení, které se nepodaří uložit, klíč neutratí a nic nezmění (#211 AC4)', () => {
     const storage = new DeviceStorage();
     keysWithMaps(openProfiles(storage).gameStorage(KEY_REWARDS_AREA), 2);
     const page = openProfiles(storage);
     const before = storage.snapshot();
     storage.failWrite = (key) => !(key in before);
 
-    expect(keysOf(page).spendKey(CAR), 'dítě nevidí chybu').toBe('spent');
+    expect(keysOf(page).spendKey(CAR), 'dítě nevidí chybu, klíč se neutratil').toBe('notSaved');
+    expect(keysOf(page).spentItems(), 'další spuštění hry').toEqual([]);
+    expect(keysOf(page).balance(), 'klíč zůstává').toEqual(balance(2, 0));
 
-    expect(keysOf(page).spentItems(), 'další spuštění hry').toEqual([CAR]);
-    expect(keysOf(page).balance(), 'další spuštění hry').toEqual(balance(2, 1));
     storage.failWrite = () => false;
+    expect(keysOf(page).spendKey(CAR), 'až se úložiště uvolní, klíč jde utratit').toBe('spent');
     const reloaded = keysOf(openProfiles(storage));
-    expect(reloaded.spentItems(), 'po obnovení').toEqual([]);
-    expect(reloaded.balance(), 'po obnovení je klíč zpátky').toEqual(balance(2, 0));
+    expect(reloaded.spentItems(), 'uložené utracení vydrží načtení stránky').toEqual([CAR]);
+    expect(reloaded.balance()).toEqual(balance(2, 1));
   });
 
-  it('úložiště, které zápis odmítne, nechá utracení platit v téže hře a druhý klíč nepřidá', () => {
+  it('úložiště, které zápis odmítne, klíč neutratí ani v téže hře (#211 AC4)', () => {
     const earned = JSON.stringify({ completedMaps: 2 });
     const full: KeyValueStorage = {
       getItem: (key) => (key === KEY_REWARDS_KEY ? earned : null),
@@ -285,10 +290,46 @@ describe('#140 AC7: utracení, které se nepodaří uložit, a nečitelný zázn
     };
     const keys = openKeyRewards(full);
 
+    expect(keys.spendKey(CAR)).toBe('notSaved');
+    expect(keys.balance()).toEqual(balance(2, 0));
+    expect(keys.spendKey(BUTTERFLY), 'ani druhá věc').toBe('notSaved');
+    expect(keys.spentItems()).toEqual([]);
+  });
+
+  it('bez použitelného úložiště (dočasný profil) jde vidět klíč i utratit do zavření stránky (#211)', () => {
+    const page = openProfiles(undefined);
+    keysWithMaps(page.gameStorage(KEY_REWARDS_AREA), 2);
+    expect(keysOf(page).balance(), 'klíč je vidět').toEqual(balance(2, 0));
+
+    expect(keysOf(page).spendKey(CAR), 'klíč jde utratit').toBe('spent');
+
+    expect(keysOf(page).spentItems(), 'další spuštění hry').toEqual([CAR]);
+    expect(keysOf(page).balance(), 'další spuštění hry').toEqual(balance(2, 1));
+    expect(keysOf(page).spendKey(BUTTERFLY), 'druhý klíč nepřibyl').toBe('noKey');
+    expect(keysOf(openProfiles(undefined)).spentItems(), 'po obnovení stránky').toEqual([]);
+  });
+
+  it('s poškozeným seznamem profilů (dočasný profil) jde klíč utratit a zařízení zůstane beze změny (#211)', () => {
+    const storage = new DeviceStorage();
+    storage.data.set(PROFILE_LIST_KEY, '{');
+    const page = openProfiles(storage);
+    keysWithMaps(page.gameStorage(KEY_REWARDS_AREA), 2);
+    const before = storage.snapshot();
+
+    expect(keysOf(page).spendKey(CAR)).toBe('spent');
+
+    expect(keysOf(page).spentItems()).toEqual([CAR]);
+    expect(storage.snapshot(), 'nic se nezapsalo do zařízení').toEqual(before);
+  });
+
+  it('klíče bez úložiště profilu utracení podrží v téže hře', () => {
+    const keys = openKeyRewards(undefined);
+    keys.reportCompletedMaps(1);
+    keys.reportCompletedMaps(2);
+
     expect(keys.spendKey(CAR)).toBe('spent');
-    expect(keys.balance()).toEqual(balance(2, 1));
-    expect(keys.spendKey(BUTTERFLY), 'neuložený klíč se neutratí znovu').toBe('noKey');
     expect(keys.spentItems()).toEqual([CAR]);
+    expect(keys.balance()).toEqual(balance(2, 1));
   });
 
   it('poškozený záznam utracení vrátí klíče a získané půlky nezmění', () => {

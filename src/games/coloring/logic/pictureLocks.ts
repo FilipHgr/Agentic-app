@@ -13,7 +13,10 @@
  * zmizel a omalovánka zůstala zamčená, ani naopak (AC7). Poškozený záznam
  * utracení vrátí klíče i zámky, poškozený záznam odemčení zdarma se
  * přepočítá ze stránek a alba. Omalovánku, jejíž stránka ještě není
- * zkontrolovaná (obrys se nestáhl), klíč neodemkne.
+ * zkontrolovaná, klíč neodemkne. Bez připraveného obrysu se zkontroluje
+ * jen omalovánka bez uložené stránky (#211 AC1); rozmalovaná čeká na obrys.
+ * Utracení klíče, které se nepodaří uložit (plné úložiště), klíč neutratí
+ * a omalovánku neodemkne (#211 AC4).
  *
  * Omalovánka se odemyká podle označení (`id`), ne verze obrysu, aby změna
  * obrysu odemčenou omalovánku nezamkla. Stav se čte znovu při každém
@@ -25,12 +28,13 @@
  */
 
 import type { KeyRewards } from '../../../shared/logic/keyRewards';
+import { setItemChecked } from '../../../shared/storage/keyValueStorage';
 import type { KeyValueStorage } from '../../../shared/storage/keyValueStorage';
 import { NO_COLOR } from './coloring';
 import type { AlbumContents, AlbumPicture } from './album';
 import { isBlankPaper } from './blankPaper';
 import { COLORING_PICTURES } from './pictureSet';
-import { readStoredPage } from './savedPicture';
+import { pageKeyOf, readStoredPage } from './savedPicture';
 import type { PictureIdentity } from './savedPicture';
 
 /** Omalovánky odemčené od začátku (#140 AC1). */
@@ -165,12 +169,24 @@ function knownIdsIn(values: readonly unknown[]): string[] {
   return [...new Set(ids)];
 }
 
-/** Uloží záznam odemčení zdarma. Co se nepodaří, drží úložiště profilu v paměti. */
+/**
+ * Uloží záznam odemčení zdarma (#211 AC4). Když se do zařízení uložit
+ * nepodaří (plné úložiště), zapíše varování a záznam podrží úložiště
+ * profilu v paměti do zavření stránky. Po načtení stránky znovu se
+ * omalovánky zkontrolují znovu, rozmalovaná stránka ani album nezmizí.
+ */
 function writeUnlocks(storage: KeyValueStorage, record: UnlocksRecord): void {
+  const value = JSON.stringify(record);
+  if (setItemChecked(storage, PICTURE_UNLOCKS_KEY, value)) {
+    return;
+  }
+  console.warn('Omalovánky: odemčené omalovánky nejde uložit, platí do zavření stránky');
+  // Druhý zápis už do zařízení nejde: `setItem` úložiště profilu záznam
+  // podrží v paměti (obal profilu), aby odemčení platilo do zavření stránky.
   try {
-    storage.setItem(PICTURE_UNLOCKS_KEY, JSON.stringify(record));
+    storage.setItem(PICTURE_UNLOCKS_KEY, value);
   } catch (error) {
-    console.warn('Omalovánky: odemčené omalovánky nejde uložit', error);
+    console.warn('Omalovánky: odemčené omalovánky nejde podržet', error);
   }
 }
 
@@ -181,30 +197,75 @@ function hasPaintedPage(storage: KeyValueStorage, picture: AlbumPicture): boolea
 }
 
 /**
+ * Nemá omalovánka žádnou uloženou stránku (#211 AC1)? Pozná se bez obrysu.
+ * Nečitelné úložiště je „možná má“: stránka se zkontroluje až s obrysem.
+ */
+function hasNoStoredPage(storage: KeyValueStorage, picture: PictureIdentity): boolean {
+  try {
+    const record = storage.getItem(pageKeyOf(picture));
+    return record === null || record === '';
+  } catch (error) {
+    console.warn('Omalovánky: uložený obrázek nejde přečíst', picture.id, error);
+    return false;
+  }
+}
+
+/**
+ * Má omalovánka `id` obrázek v přečteném albu? S obrysem podle ověřených
+ * obrázků alba (`entries`), bez obrysu podle označení záznamu (#211 AC1).
+ */
+function isInAlbum(
+  album: Extract<AlbumContents, { status: 'read' }>,
+  id: string,
+  hasOutline: boolean,
+): boolean {
+  if (album.entries.some((entry) => entry.picture.id === id)) {
+    return true;
+  }
+  return !hasOutline && (album.pictureIds ?? []).includes(id);
+}
+
+/**
  * Jednou odemkne zdarma omalovánky s rozmalovanou stránkou nebo obrázkem
  * v albu (#140 AC2). Volá se při otevření Omalovánek, dřív než výběr
- * přijme ťuknutí. `pictures` jsou jen omalovánky s připraveným obrysem:
- * stránka a album každé se kontrolují jen jednou, ostatní se zkontrolují
- * při dalším otevření (do té doby je klíč neodemkne). Když album nejde
- * přečíst, zkontroluje se při dalším otevření. Nikdy nevyhodí výjimku.
+ * přijme ťuknutí. `pictures` jsou omalovánky s připraveným obrysem,
+ * `withoutOutline` ty, jejichž obrys se nepřipravil (Safari nad limitem
+ * pláten, nenačtený obrázek). Stránka a album každé se kontrolují jen jednou:
+ *
+ * - stránka omalovánky s obrysem podle zabarvených ploch,
+ * - stránka omalovánky bez obrysu (#211 AC1): bez uložené stránky je
+ *   zkontrolovaná hned (klíč ji pak odemkne), s uloženou stránkou se
+ *   zkontroluje až s obrysem při dalším otevření,
+ * - album podle označení omalovánky, i bez obrysu; když album nejde
+ *   přečíst, zkontroluje se při dalším otevření.
+ *
+ * Nikdy nevyhodí výjimku.
  */
 export function unlockPaintedPictures(options: {
   readonly storage: KeyValueStorage | undefined;
   readonly pictures: readonly AlbumPicture[];
+  readonly withoutOutline?: readonly PictureIdentity[];
   readonly album: AlbumContents | null;
 }): void {
   const { storage, pictures, album } = options;
   if (storage === undefined) {
     return;
   }
+  const preparedIds = pictures.map((picture) => picture.identity.id);
+  const withoutOutline = (options.withoutOutline ?? []).filter(
+    (picture) => !preparedIds.includes(picture.id),
+  );
   const before = readUnlocks(storage);
-  const albumEntries = album !== null && album.status === 'read' ? album.entries : null;
-  const newPages = pictures.filter((picture) => !before.pagesChecked.includes(picture.identity.id));
-  const newAlbum =
-    albumEntries === null
-      ? []
-      : pictures.filter((picture) => !before.albumChecked.includes(picture.identity.id));
-  if (newPages.length === 0 && newAlbum.length === 0) {
+  const unchecked = (id: string): boolean => !before.pagesChecked.includes(id);
+  const newPages = pictures.filter((picture) => unchecked(picture.identity.id));
+  const cleanWithoutOutline = withoutOutline.filter(
+    (picture) => unchecked(picture.id) && hasNoStoredPage(storage, picture),
+  );
+  const readAlbum = album !== null && album.status === 'read' ? album : null;
+  const allIds = [...preparedIds, ...withoutOutline.map((picture) => picture.id)];
+  const newAlbumIds =
+    readAlbum === null ? [] : allIds.filter((id) => !before.albumChecked.includes(id));
+  if (newPages.length === 0 && cleanWithoutOutline.length === 0 && newAlbumIds.length === 0) {
     return;
   }
   const unlocked = new Set(before.unlocked);
@@ -213,14 +274,17 @@ export function unlockPaintedPictures(options: {
       unlocked.add(picture.identity.id);
     }
   }
-  const newAlbumIds = newAlbum.map((picture) => picture.identity.id);
-  for (const entry of albumEntries ?? []) {
-    if (newAlbumIds.includes(entry.picture.id)) {
-      unlocked.add(entry.picture.id);
+  for (const id of newAlbumIds) {
+    if (readAlbum !== null && isInAlbum(readAlbum, id, preparedIds.includes(id))) {
+      unlocked.add(id);
     }
   }
+  const newPageIds = [
+    ...newPages.map((picture) => picture.identity.id),
+    ...cleanWithoutOutline.map((picture) => picture.id),
+  ];
   writeUnlocks(storage, {
-    pagesChecked: knownIdsIn([...before.pagesChecked, ...newPages.map((each) => each.identity.id)]),
+    pagesChecked: knownIdsIn([...before.pagesChecked, ...newPageIds]),
     albumChecked: knownIdsIn([...before.albumChecked, ...newAlbumIds]),
     unlocked: knownIdsIn([...unlocked]),
   });
@@ -266,6 +330,10 @@ function spendKeyFor(keyRewards: KeyRewards | undefined, pictureId: string): Pic
         return 'alreadyUnlocked';
       case 'noKey':
         return 'noKey';
+      case 'notSaved':
+        // Plné úložiště (#211 AC4): klíč se neutratil, zámek se jen zhoupne.
+        console.warn('Omalovánky: utracení klíče nejde uložit, klíč zůstává', pictureId);
+        return 'noKey';
     }
   } catch (error) {
     console.warn('Omalovánky: klíč nejde utratit', error);
@@ -299,8 +367,9 @@ export function openPictureLocks(options: {
 
   /**
    * Je stránka omalovánky zkontrolovaná pro odemčení zdarma? Dokud ne
-   * (obrys se nestáhl), klíč ji neodemkne, aby dítě neplatilo za
-   * rozmalovanou omalovánku (AC2). Bez úložiště hry žádná stránka není.
+   * (rozmalovaná stránka bez obrysu, #211 AC1), klíč ji neodemkne, aby
+   * dítě neplatilo za rozmalovanou omalovánku (AC2). Bez úložiště hry
+   * žádná stránka není.
    */
   const pageChecked = (picture: PictureIdentity): boolean =>
     storage === undefined || readUnlocks(storage).pagesChecked.includes(picture.id);

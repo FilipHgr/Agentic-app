@@ -12,6 +12,7 @@ import Phaser from 'phaser';
 import { colorNumber } from '../../../shared/logic/theme';
 import type { LayoutRect } from '../logic/coloringLayout';
 import { CAMERA_PHOTO_STYLE, PICTURE_STYLE } from '../logic/theme';
+import { addCanvasTexture, removeCanvasTexture } from './canvasTextures';
 import type { IconButtonView } from './IconButtonView';
 
 /** Co animace potřebuje vědět o obrazovce malování. */
@@ -63,7 +64,7 @@ export class CameraPhotoView {
     this.stop();
     this.photoCount += 1;
     const key = `${this.name}:${this.photoCount}`;
-    if (this.scene.textures.addCanvas(key, start.snapshot) === null) {
+    if (!addCanvasTexture(this.scene, key, start.snapshot)) {
       return;
     }
     this.snapshotKey = key;
@@ -137,13 +138,13 @@ export class CameraPhotoView {
         PICTURE_STYLE.frameWidthCss * unitsPerCss,
         colorNumber(PICTURE_STYLE.frameColor),
       );
+    const layers = [layer(snapshotKey)];
+    // Bez připraveného obrysu (#211 AC1) by Phaser ukázal zástupnou texturu `__MISSING`.
+    if (this.scene.textures.exists(start.outlineTextureKey)) {
+      layers.push(layer(start.outlineTextureKey));
+    }
     return this.scene.add
-      .container(picture.left + halfWidth, picture.top + halfHeight, [
-        card,
-        layer(snapshotKey),
-        layer(start.outlineTextureKey),
-        frame,
-      ])
+      .container(picture.left + halfWidth, picture.top + halfHeight, [card, ...layers, frame])
       .setDepth(start.depth);
   }
 
@@ -199,8 +200,9 @@ export class CameraPhotoView {
     this.flash = null;
     this.camera?.setPressScale(1);
     this.camera = null;
-    if (this.snapshotKey !== null && this.scene.textures.exists(this.snapshotKey)) {
-      this.scene.textures.remove(this.snapshotKey);
+    if (this.snapshotKey !== null) {
+      // Snímek obrázku je plné plátno 1024 × 768, uvolní se hned (#211).
+      removeCanvasTexture(this.scene, this.snapshotKey);
     }
     this.snapshotKey = null;
   }

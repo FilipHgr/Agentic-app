@@ -14,6 +14,8 @@ import { OUTLINE_REGION } from '../logic/regionMap';
 import type { RegionMap } from '../logic/regionMap';
 import { PICTURE_STYLE, rgbOf } from '../logic/theme';
 import { ALL_COLORS } from '../logic/toolColorSets';
+import { releaseCanvas } from './canvasMemory';
+import { trackCanvas } from './canvasTextures';
 
 const OPAQUE = 255;
 
@@ -33,12 +35,16 @@ export class PaintLayer {
     private readonly scene: Phaser.Scene,
     readonly textureKey: string,
     private readonly regions: RegionMap,
+    /** Označení omalovánky do varování, když plátno nejde vytvořit. */
+    private readonly pictureId: string,
   ) {
     const texture = scene.textures.createCanvas(textureKey, regions.width, regions.height);
     if (texture === null) {
       throw new Error('vrstva barev nejde vytvořit');
     }
     this.texture = texture;
+    // Plátno vrstvy (1024 × 768) se uvolní nejpozději se zničením scény (#211 AC2).
+    trackCanvas(scene, texture.canvas);
     this.pixels = new ImageData(regions.width, regions.height);
     this.fillEmptyPicture();
     texture.context.putImageData(this.pixels, 0, 0);
@@ -85,6 +91,19 @@ export class PaintLayer {
     this.pending = joinAreas(this.pending, area);
   }
 
+  /**
+   * Kontext kopie obrázku; `null`, když Safari plátno nad limitem paměti
+   * nedá (#211 AC3). Takové plátno se hned uvolní a zapíše se varování.
+   */
+  private contextOf(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
+    const context = canvas.getContext('2d');
+    if (context === null) {
+      console.warn('Omalovánky: plátno kopie obrázku nejde vytvořit', this.pictureId);
+      releaseCanvas(canvas);
+    }
+    return context;
+  }
+
   /** Překreslí celý obrázek, například po načtení uloženého (#92). */
   paintAll(coloring: Pick<Coloring, 'colorAt'>): void {
     this.paint(
@@ -102,7 +121,7 @@ export class PaintLayer {
     const canvas = document.createElement('canvas');
     canvas.width = this.regions.width;
     canvas.height = this.regions.height;
-    const context = canvas.getContext('2d');
+    const context = this.contextOf(canvas);
     if (context === null) {
       return null;
     }
@@ -119,7 +138,7 @@ export class PaintLayer {
     const canvas = document.createElement('canvas');
     canvas.width = this.regions.width;
     canvas.height = this.regions.height;
-    const context = canvas.getContext('2d');
+    const context = this.contextOf(canvas);
     if (context === null) {
       return null;
     }

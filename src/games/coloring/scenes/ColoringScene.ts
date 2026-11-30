@@ -34,6 +34,7 @@ import type { BroomFeedback } from '../logic/pictureChoice';
 import { BROOM_HOLD_MS } from '../logic/pictureChoice';
 import { holdRingAround } from '../logic/pickerLayout';
 import { INITIAL_DRAWING_TOOL, QUICK_TOOL_WOBBLE_TONES } from '../logic/quickTools';
+import type { RegionMap } from '../logic/regionMap';
 import type { QuickToolButton, QuickToolTap } from '../logic/quickTools';
 import { CAMERA_WOBBLE_TONES, UNDO_WOBBLE_TONES, openColoring } from '../logic/savedPicture';
 import type {
@@ -65,6 +66,9 @@ import { HandleButtonView } from './HandleButtonView';
 import { IconButtonView } from './IconButtonView';
 import { PaintLayer } from './PaintLayer';
 import { QuickToolsView } from './QuickToolsView';
+import { releaseCanvas } from './canvasMemory';
+import { addCanvasTexture, removeCanvasTexture } from './canvasTextures';
+import { paintingOutline } from './pictureCanvas';
 import type { PreparedPicture } from './pictureCanvas';
 import { preloadToolIcons } from './toolIconTextures';
 import { ToolPanelView } from './ToolPanelView';
@@ -320,10 +324,8 @@ export class ColoringScene extends Phaser.Scene {
   /** Počká na obrys a mapu oblastí od výběru a připraví vrstvu barev. */
   private async preparePicture(): Promise<void> {
     const albumReading = this.options.album();
-    const [{ outline, regions }] = await Promise.all([
-      this.options.prepared,
-      this.options.pageSettled(),
-    ]);
+    const [prepared] = await Promise.all([this.options.prepared, this.options.pageSettled()]);
+    const { outline, regions } = prepared;
     if (!this.sys.isActive()) {
       // Dítě odešlo dřív, než se obrázek připravil.
       return;
@@ -348,11 +350,14 @@ export class ColoringScene extends Phaser.Scene {
     });
     this.showSelection();
     this.showPanel();
-    this.paintLayer = new PaintLayer(this, this.paintTextureKey, regions);
-    this.paintLayer.paintAll(this.coloring);
-    this.textures.addCanvas(this.outlineTextureKey, outline.canvas);
-    this.paintImage = this.add.image(0, 0, this.paintTextureKey);
-    this.outlineImage = this.add.image(0, 0, this.outlineTextureKey);
+    this.paintLayer = this.createPaintLayer(regions);
+    this.paintLayer?.paintAll(this.coloring);
+    if (this.paintLayer !== null) {
+      this.paintImage = this.add.image(0, 0, this.paintTextureKey);
+    }
+    if (this.addOutlineTexture(prepared)) {
+      this.outlineImage = this.add.image(0, 0, this.outlineTextureKey);
+    }
     this.placePicture();
     this.options.onPainting(this.coloring);
     this.options.onShown();
@@ -1017,10 +1022,50 @@ export class ColoringScene extends Phaser.Scene {
       this.stop();
     });
     // Textury patří jen této scéně; další otevření omalovánky má vlastní.
-    this.events.once(Phaser.Scenes.Events.DESTROY, () => {
-      this.textures.remove(this.paintTextureKey);
-      this.textures.remove(this.outlineTextureKey);
-    });
+    // Plátna vrstvy barev a obrysu se uvolní už při konci malování (#211 AC2).
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.releaseTextures());
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => this.releaseTextures());
+  }
+
+  /**
+   * Vrstva barev; `null`, když plátno nejde vytvořit (Safari nad limitem
+   * paměti pláten, #211 AC3): malování se otevře i tak, jen bez barev na
+   * obrazovce, a obrázek se dál ukládá.
+   */
+  private createPaintLayer(regions: RegionMap): PaintLayer | null {
+    try {
+      return new PaintLayer(this, this.paintTextureKey, regions, this.options.picture.id);
+    } catch (error) {
+      console.warn('Omalovánky: vrstvu barev nejde vytvořit', this.options.picture.id, error);
+      removeCanvasTexture(this, this.paintTextureKey);
+      return null;
+    }
+  }
+
+  /**
+   * Textura obrysu pro otevřené malování (#211 AC2): plné plátno obrysu
+   * vznikne až teď a při konci malování se uvolní. Vrátí, jestli vznikla;
+   * bez plátna (#211 AC3) se maluje bez obrysu na obrazovce.
+   */
+  private addOutlineTexture(prepared: PreparedPicture): boolean {
+    const outline = paintingOutline(prepared, PICTURE_PIXEL_WIDTH, PICTURE_PIXEL_HEIGHT);
+    if (!outline.drawn) {
+      // Obrys se nenačetl, nebo plátno nejde vytvořit: prázdné plátno nemá smysl držet.
+      releaseCanvas(outline.canvas);
+      return false;
+    }
+    return addCanvasTexture(this, this.outlineTextureKey, outline.canvas);
+  }
+
+  /** Smaže textury vrstvy barev a obrysu a uvolní jejich plátna (#211 AC2). */
+  private releaseTextures(): void {
+    this.paintLayer = null;
+    this.paintImage?.destroy();
+    this.paintImage = null;
+    this.outlineImage?.destroy();
+    this.outlineImage = null;
+    removeCanvasTexture(this, this.paintTextureKey);
+    removeCanvasTexture(this, this.outlineTextureKey);
   }
 
   /** Odchod z hry: tah skončí tam, kam došel, obrázek se uloží (#92) a zvuky ztichnou. */

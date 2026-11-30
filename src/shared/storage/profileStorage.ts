@@ -332,6 +332,7 @@ function memoryOnlyStorage(): KeyValueStorage {
       memory.set(key, value);
     },
     trySetItem: () => false,
+    memoryOnly: true,
   };
 }
 
@@ -344,6 +345,8 @@ function gameStorageOf(state: StoreState, profileId: string, gameId: string): Ke
   const readsLegacy =
     state.temporary && profileId === TEMPORARY_PROFILE_ID && gameId === LEGACY_GAME_ID;
   return {
+    // Dočasný profil drží všechny zápisy jen v paměti stránky (#211).
+    memoryOnly: state.temporary,
     getItem(key: string): string | null {
       const fullKey = dataKey(profileId, gameId, key);
       const remembered = state.memory.get(fullKey);

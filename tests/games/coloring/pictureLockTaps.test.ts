@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { readAlbum } from '../../../src/games/coloring/logic/album';
 import { PREVIEW_TAP_TONES } from '../../../src/games/coloring/logic/pictureChoice';
@@ -253,33 +253,35 @@ describe('#140 AC6 (od #159 dvěma ťuknutími): během odemykání se utratí j
   });
 });
 
+// Upraveno k #211 AC4: dřív nepovedené uložení odemčení platilo do zavření
+// stránky a dítě vidělo odemčení, které po obnovení stránky (Safari zahazuje
+// karty) zmizelo. Teď se klíč neutratí a zámek se jen zhoupne.
 describe('#140 AC7: odemčení, které se nepodaří uložit', () => {
-  it('nepovedené uložení odemčení platí do zavření stránky, po obnovení je omalovánka zamčená a klíč zpátky', async () => {
+  it('nepovedené uložení klíč neutratí, omalovánka zůstane zamčená i po obnovení a klíč zůstane', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const device = lockDevice();
     const page = loadPage(device);
     completeMaps(page.keys, 2);
     const locks = await enterColoring(page);
-    // Od teď se do zařízení nic neuloží (plné úložiště), profil to drží v paměti stránky.
+    // Od teď se do zařízení nic neuloží (plné úložiště).
     device.storage.failWrite = () => true;
     const choice = choiceWith(locks);
 
     sendKeyTo(choice, 'car');
-    expect(tapPicture(choice, 'car').kind, 'dítě nevidí chybu, omalovánka se otevře').toBe(
-      'unlocked',
+    expect(tapPicture(choice, 'car').kind, 'dítě nevidí chybu, zámek se jen zhoupne').toBe(
+      'locked',
     );
-    paintAndReturn(choice);
-
-    expect(tapPicture(choice, 'car').kind, 'po návratu na výběr').toBe('open');
     const again = await enterColoring(pageOfStore(page.store));
-    expect(lockedIdsOf(again), 'další otevření na stejné stránce').not.toContain('car');
+    expect(lockedIdsOf(again), 'další otevření na stejné stránce').toContain('car');
 
     device.storage.failWrite = () => false;
     const reloaded = await enterColoring(loadPage(device));
-    expect(lockedIdsOf(reloaded), 'po obnovení zase zamčená').toEqual(LOCKED_IDS);
-    expect(reloaded.keyIndicator(), 'po obnovení klíč zpátky').toEqual({
+    expect(lockedIdsOf(reloaded), 'po obnovení zamčená').toEqual(LOCKED_IDS);
+    expect(reloaded.keyIndicator(), 'po obnovení klíč pořád je').toEqual({
       wholeKeys: 1,
       hasHalf: false,
     });
+    vi.restoreAllMocks();
   });
 });
 

@@ -21,9 +21,11 @@ export type KeyReward = 'half' | 'wholeKey';
 /**
  * Jak dopadlo utracení klíče za věc (#140): `'spent'` klíč se utratil,
  * `'alreadySpent'` za tuto věc už klíč utracený je (nic se nebere),
- * `'noKey'` dítě nemá celý klíč (nebo věc nemá označení) a nic se nezměnilo.
+ * `'noKey'` dítě nemá celý klíč (nebo věc nemá označení) a nic se nezměnilo,
+ * `'notSaved'` utracení nejde uložit do zařízení (plné úložiště, #211 AC4):
+ * klíč se neutratil, věc zůstává zamčená a nic se nezměnilo.
  */
-export type KeySpend = 'spent' | 'alreadySpent' | 'noKey';
+export type KeySpend = 'spent' | 'alreadySpent' | 'noKey' | 'notSaved';
 
 /** Kolik klíčů profil má. */
 export interface KeyBalance {
