@@ -3,17 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readAlbum } from '../../../src/games/coloring/logic/album';
 import type { BroomFeedback } from '../../../src/games/coloring/logic/pictureChoice';
 import { startPictureChoice } from '../../../src/games/coloring/logic/pictureChoice';
-import {
-  openPictureLocks,
-  unlockPaintedPictures,
-} from '../../../src/games/coloring/logic/pictureLocks';
-import type { PictureLocks } from '../../../src/games/coloring/logic/pictureLocks';
 import { loadPicturePreview } from '../../../src/games/coloring/logic/picturePreview';
 import type { PicturePreview } from '../../../src/games/coloring/logic/picturePreview';
 import { COLORING_PICTURES } from '../../../src/games/coloring/logic/pictureSet';
 import { openColoring } from '../../../src/games/coloring/logic/savedPicture';
 import type { PictureIdentity } from '../../../src/games/coloring/logic/savedPicture';
-import { HOLD_TO_GO_HOME_MS, HOME_WOBBLE_TONES } from '../../../src/shared/logic/homeButton';
+import { HOLD_TO_GO_HOME_MS } from '../../../src/shared/logic/homeButton';
 import { openProfiles } from '../../../src/shared/storage/profileStorage';
 import { DeviceStorage } from '../../shared/profileFixtures';
 import {
@@ -40,24 +35,7 @@ import {
   openFromPicker,
   tapSetPreview,
 } from './pictureChoiceHelpers';
-import {
-  LOCKED_IDS,
-  choiceWith,
-  completeMaps,
-  enterColoring,
-  loadPage,
-  lockClock,
-  lockDevice,
-  lockedIdsOf,
-  paintAndReturn,
-  paintPage,
-  pictureOf,
-  sendKeyTo,
-  snapshotOf,
-  tapPicture,
-  unlockByTap,
-} from './pictureLocksHelpers';
-import type { LockPage } from './pictureLocksHelpers';
+import { pictureChoice, pictureOf, tapPicture } from './coloringPageHelpers';
 import { EXPECTED_SET, SET_BEFORE_152, THIRD_SET, THIRD_SET_IDS } from './realPicturesHelpers';
 import { paint, paintedPixels, pixelsOf, twoHalves } from './savedPictureHelpers';
 import { at } from './strokeHelpers';
@@ -65,7 +43,7 @@ import { MARKER_BLUE, giveColor, toolColorsOf } from './toolColorsHelpers';
 
 /**
  * Testy k #152: pět nových omalovánek (dinosaurus, raketa, traktor, hrad,
- * sova) na konci pořadí sady, zamčených jako v #140. Sada ve hře je
+ * sova) na konci pořadí sady (zámky z #140 od #212 nejsou). Sada ve hře je
  * `COLORING_PICTURES`, sada před #152 je `SET_BEFORE_152` (papír a 11
  * omalovánek), schválně opsaná v `realPicturesHelpers.ts`.
  *
@@ -73,7 +51,7 @@ import { MARKER_BLUE, giveColor, toolColorsOf } from './toolColorsHelpers';
  * 2. stránce na místech 1–5. Dítě se k nim dostane šipkou ▶
  * (`tapSetPreview`, `tapPicture`), `PreviewTap.index` je místo na stránce.
  *
- * Logika výběru, ukládání, alba a zámků obrys nezná, všechny omalovánky
+ * Logika výběru, ukládání a alba obrys nezná, všechny omalovánky
  * mají proto zkušební obrys `twoHalves()` jako v #124, #128 a #132.
  * Obrysy PNG (AC2) a původ (AC5) testuje `realPictureOutlines.test.ts`,
  * stažení obrysů až s hrou `tests/shared/boundaries.test.ts`, pořadí sady
@@ -104,37 +82,6 @@ function previewCells(preview: PicturePreview): string[] {
     }
   }
   return cells;
-}
-
-/**
- * Dítě otevře Omalovánky ve verzi před #152: scéna jednou odemkne
- * rozmalované omalovánky a otevře zámky nad sadou papíru a 11 omalovánek
- * (jako `enterColoring`, jen se sadou před #152).
- */
-async function enterColoringBefore152(page: LockPage): Promise<PictureLocks> {
-  const pictures = albumPicturesOf(SET_BEFORE_152);
-  const album = await readAlbum(page.records, pictures);
-  unlockPaintedPictures({ storage: page.storage, pictures, album });
-  return openPictureLocks({
-    pictures: SET_BEFORE_152,
-    storage: page.storage,
-    keyRewards: page.keys,
-  });
-}
-
-/** Dítě ve verzi před #152 odemkne klíči všech 8 tehdy zamčených omalovánek. */
-async function unlockAllBefore152(page: LockPage): Promise<PictureLocks> {
-  const locks = await enterColoringBefore152(page);
-  const choice = startPictureChoice(SET_BEFORE_152, { now: lockClock, locks });
-  for (const id of LOCKED_IDS.filter((each) => !THIRD_SET_IDS.some((added) => added === each))) {
-    const index = SET_BEFORE_152.findIndex((picture) => picture.id === id);
-    // Od #159 odemyká až druhé ťuknutí po doletu klíče do zámku.
-    expect(choice.tapPreview(index).kind, `před #152: klíč letí k ${id}`).toBe('keyToLock');
-    choice.keyLanded();
-    expect(choice.tapPreview(index).kind, `před #152: ${id} se odemkne`).toBe('unlocked');
-    paintAndReturn(choice);
-  }
-  return locks;
 }
 
 describe('#152 AC1: pět nových omalovánek na konci sady', () => {
@@ -271,29 +218,15 @@ describe('#152 AC1: stránky, album a barvy dosavadních omalovánek se ukážou
   });
 });
 
-describe('#152 AC3: nové omalovánky jsou zamčené a odemkne je klíč (#140)', () => {
-  it('nový profil má všech 5 nových omalovánek zamčených', async () => {
-    const locks = await enterColoring(loadPage(lockDevice()));
-
+describe('#152 AC3 (upraveno k #212): nové omalovánky jsou odemčené jako všechny ostatní', () => {
+  it('ťuknutí na kteroukoli z 5 nových omalovánek ji hned otevře', () => {
     for (const id of THIRD_SET_IDS) {
-      expect(locks.isLocked(pictureOf(id)), id).toBe(true);
-    }
-    expect(lockedIdsOf(locks).slice(-5), 'zamčené na konci sady').toEqual([...THIRD_SET_IDS]);
-  });
-
-  it('jeden klíč odemkne kteroukoli z 5 nových omalovánek, ta se hned otevře a ostatní zůstanou zamčené', async () => {
-    for (const id of THIRD_SET_IDS) {
-      const page = loadPage(lockDevice());
-      completeMaps(page.keys, 2);
-      const locks = await enterColoring(page);
-      const choice = choiceWith(locks);
-      // Od #159 první ťuknutí pošle klíč do zámku, odemkne až druhé.
-      sendKeyTo(choice, id);
+      const choice = pictureChoice();
 
       const tap = tapPicture(choice, id);
 
       expect(tap, id).toMatchObject({
-        kind: 'unlocked',
+        kind: 'open',
         index: placeOnSecondPage(id),
         picture: pictureOf(id),
       });
@@ -301,132 +234,7 @@ describe('#152 AC3: nové omalovánky jsou zamčené a odemkne je klíč (#140)'
         kind: 'opening',
         picture: pictureOf(id),
       });
-      expect(page.keys.balance().wholeKeys, `${id}: klíč je spotřebovaný`).toBe(0);
-      expect(lockedIdsOf(locks), id).toEqual(LOCKED_IDS.filter((each) => each !== id));
     }
-  });
-
-  it('odemčená nová omalovánka zůstane odemčená po obnovení stránky', async () => {
-    const device = lockDevice();
-    const page = loadPage(device);
-    completeMaps(page.keys, 2);
-    unlockByTap(choiceWith(await enterColoring(page)), 'owl');
-
-    const reloaded = await enterColoring(loadPage(device));
-    expect(reloaded.isLocked(pictureOf('owl')), 'sova po obnovení').toBe(false);
-    expect(tapPicture(choiceWith(reloaded), 'owl').kind, 'otevře se bez klíče').toBe('open');
-  });
-
-  it('bez celého klíče se ťuknutím nová omalovánka jen zhoupne s tónem domečku a nic se nezmění', async () => {
-    for (const maps of [0, 1]) {
-      const device = lockDevice();
-      const page = loadPage(device);
-      completeMaps(page.keys, maps);
-      const locks = await enterColoring(page);
-      const choice = choiceWith(locks);
-      const indicator = locks.keyIndicator();
-      const before = snapshotOf(device);
-
-      for (const id of THIRD_SET_IDS) {
-        const what = `${maps} map, ${id}`;
-        expect(tapPicture(choice, id), what).toEqual({
-          kind: 'locked',
-          index: placeOnSecondPage(id),
-          tones: HOME_WOBBLE_TONES,
-        });
-        expect(choice.screen(), `${what}: zůstane výběr`).toEqual({ kind: 'picker' });
-      }
-
-      expect(lockedIdsOf(locks), `${maps} map`).toEqual(LOCKED_IDS);
-      expect(locks.keyIndicator(), `${maps} map: ukazatel stejný`).toEqual(indicator);
-      expect(snapshotOf(device), `${maps} map: nic se nezapsalo`).toEqual(before);
-    }
-  });
-
-  it('profil, který měl klíči odemčené všechno, má po rozšíření zamčené jen nové omalovánky a ukazatel klíčů se znovu ukáže', async () => {
-    const device = lockDevice();
-    const page = loadPage(device);
-    completeMaps(page.keys, 16);
-    const before = await unlockAllBefore152(page);
-    expect(before.keyIndicator(), 'před #152: všechno odemčené, ukazatel není').toBeNull();
-
-    const after = await enterColoring(loadPage(device));
-
-    expect(lockedIdsOf(after), 'zamčené jsou jen nové').toEqual([...THIRD_SET_IDS]);
-    expect(after.keyIndicator(), 'ukazatel se znovu ukáže s 0 klíči').toEqual({
-      wholeKeys: 0,
-      hasHalf: false,
-    });
-  });
-
-  it('profil, který měl všechno odemčené zdarma rozmalováním, má po rozšíření zamčené jen nové omalovánky a ukazatel se ukáže', async () => {
-    const device = lockDevice();
-    const page = loadPage(device);
-    for (const id of LOCKED_IDS.filter((each) => !THIRD_SET_IDS.some((added) => added === each))) {
-      paintPage(page, id);
-    }
-    completeMaps(page.keys, 3);
-    const before = await enterColoringBefore152(page);
-    expect(before.keyIndicator(), 'před #152: všechno odemčené, ukazatel není').toBeNull();
-
-    const after = await enterColoring(loadPage(device));
-
-    expect(lockedIdsOf(after), 'zamčené jsou jen nové').toEqual([...THIRD_SET_IDS]);
-    expect(after.keyIndicator(), 'ukazatel s klíčem a půlkou').toEqual({
-      wholeKeys: 1,
-      hasHalf: true,
-    });
-  });
-
-  it('klíč, který zbyl profilu se vším odemčeným, odemkne novou omalovánku', async () => {
-    const device = lockDevice();
-    const page = loadPage(device);
-    completeMaps(page.keys, 18);
-    await unlockAllBefore152(page);
-
-    const after = await enterColoring(loadPage(device));
-    expect(after.keyIndicator(), 'zbyl jeden klíč').toEqual({ wholeKeys: 1, hasHalf: false });
-    unlockByTap(choiceWith(after), 'dinosaur');
-
-    expect(lockedIdsOf(after)).toEqual(['rocket', 'tractor', 'castle', 'owl']);
-  });
-
-  it('dosavadní odemčení klíčem i zdarma po rozšíření zůstane a klíče se nezmění', async () => {
-    const device = lockDevice();
-    const page = loadPage(device);
-    paintPage(page, 'fish');
-    completeMaps(page.keys, 3);
-    const locks = await enterColoringBefore152(page);
-    const choice = startPictureChoice(SET_BEFORE_152, { now: lockClock, locks });
-    const car = SET_BEFORE_152.findIndex((picture) => picture.id === 'car');
-    // Od #159 odemyká až druhé ťuknutí po doletu klíče do zámku.
-    expect(choice.tapPreview(car).kind, 'před #152: klíč letí k autu').toBe('keyToLock');
-    choice.keyLanded();
-    expect(choice.tapPreview(car).kind, 'před #152: auto se odemkne klíčem').toBe('unlocked');
-    const keysBefore = loadPage(device).keys.balance();
-
-    const after = await enterColoring(loadPage(device));
-
-    expect(lockedIdsOf(after)).toEqual(LOCKED_IDS.filter((id) => id !== 'car' && id !== 'fish'));
-    expect(loadPage(device).keys.balance(), 'klíče beze změny').toEqual(keysBefore);
-  });
-});
-
-describe('#152 AC4: nenačtený obrys nové omalovánky (#128 AC4, #140 AC2)', () => {
-  // Upraveno k #211 AC1: dřív klíč omalovánku bez staženého obrysu neodemkl
-  // vůbec. Nerozmalovanou omalovánku bez obrysu teď odemkne hned, rozmalovaná
-  // bez obrysu na obrys dál čeká (`pictureLockTaps.test.ts`).
-  it('když se obrys nové nerozmalované omalovánky nestáhne, klíč ji odemkne i tak', async () => {
-    const device = lockDevice();
-    const page = loadPage(device);
-    completeMaps(page.keys, 2);
-    const locks = await enterColoring(page, { missingOutlines: [...THIRD_SET_IDS] });
-
-    unlockByTap(choiceWith(locks), 'dinosaur');
-
-    expect(page.keys.balance().wholeKeys, 'klíč se utratil').toBe(0);
-    const reopened = await enterColoring(loadPage(device));
-    expect(reopened.isLocked(pictureOf('dinosaur')), 'po načtení stránky odemčený').toBe(false);
   });
 });
 

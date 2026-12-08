@@ -22,8 +22,6 @@ export interface PickerBefore150 {
   readonly places: readonly CssEdges[];
   /** Kniha alba. */
   readonly book: CssEdges;
-  /** Ukazatel klíčů. */
-  readonly keyIndicator: CssEdges;
   /** Zaoblení rohů náhledu v CSS px. */
   readonly cornerRadius: number;
 }
@@ -46,7 +44,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [851, 518.375, 1076, 687.125],
     ],
     book: [1092, 12, 1168, 88],
-    keyIndicator: [1092, 96, 1168, 217.6],
     cornerRadius: 24,
   },
   {
@@ -66,7 +63,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [851, 488.375, 1076, 657.125],
     ],
     book: [1092, 12, 1168, 88],
-    keyIndicator: [1092, 96, 1168, 217.6],
     cornerRadius: 24,
   },
   {
@@ -86,7 +82,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [665, 335.125, 828, 457.375],
     ],
     book: [844, 12, 920, 88],
-    keyIndicator: [844, 96, 920, 217.6],
     cornerRadius: 24,
   },
   {
@@ -106,7 +101,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [506.222, 205.333, 616.444, 288],
     ],
     book: [672, 8, 736, 72],
-    keyIndicator: [672, 80, 736, 182.4],
     cornerRadius: 20,
   },
   {
@@ -126,7 +120,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [536, 208, 648, 292],
     ],
     book: [728, 8, 792, 72],
-    keyIndicator: [728, 80, 792, 182.4],
     cornerRadius: 20,
   },
   {
@@ -146,7 +139,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [566.444, 220.667, 686.889, 311],
     ],
     book: [725, 8, 789, 72],
-    keyIndicator: [725, 80, 789, 182.4],
     cornerRadius: 20,
   },
   {
@@ -166,7 +158,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [637.5, 275.813, 785, 386.438],
     ],
     book: [801, 8, 865, 72],
-    keyIndicator: [801, 80, 865, 182.4],
     cornerRadius: 20,
   },
   {
@@ -186,7 +177,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [667, 331.875, 844, 464.625],
     ],
     book: [860, 8, 924, 72],
-    keyIndicator: [860, 80, 924, 182.4],
     cornerRadius: 20,
   },
   {
@@ -206,7 +196,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [637.5, 310.313, 785, 420.938],
     ],
     book: [801, 8, 865, 72],
-    keyIndicator: [801, 80, 865, 182.4],
     cornerRadius: 20,
   },
   {
@@ -226,7 +215,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [203, 704.167, 333.444, 802],
     ],
     book: [318, 55, 382, 119],
-    keyIndicator: [182, 55, 310, 119],
     cornerRadius: 20,
   },
   {
@@ -246,7 +234,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [268, 481.5, 382, 567],
     ],
     book: [318, 8, 382, 72],
-    keyIndicator: [182, 8, 310, 72],
     cornerRadius: 20,
   },
   {
@@ -266,7 +253,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [188, 671.333, 322.222, 772],
     ],
     book: [288, 8, 352, 72],
-    keyIndicator: [152, 8, 280, 72],
     cornerRadius: 20,
   },
   {
@@ -286,7 +272,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [195.5, 577.167, 304.611, 659],
     ],
     book: [303, 8, 367, 72],
-    keyIndicator: [167, 8, 295, 72],
     cornerRadius: 20,
   },
   {
@@ -306,7 +291,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [223, 779.5, 370.333, 890],
     ],
     book: [358, 67, 422, 131],
-    keyIndicator: [222, 67, 350, 131],
     cornerRadius: 20,
   },
   {
@@ -326,7 +310,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [248, 452, 352, 530],
     ],
     book: [288, 8, 352, 72],
-    keyIndicator: [152, 8, 280, 72],
     cornerRadius: 20,
   },
   {
@@ -346,7 +329,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [284, 466.5, 406, 558],
     ],
     book: [342, 8, 406, 72],
-    keyIndicator: [206, 8, 334, 72],
     cornerRadius: 20,
   },
   {
@@ -366,7 +348,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [257.5, 798, 425.5, 924],
     ],
     book: [427, 8, 491, 72],
-    keyIndicator: [291, 8, 419, 72],
     cornerRadius: 20,
   },
   {
@@ -386,7 +367,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [195.5, 927.25, 367, 1055.875],
     ],
     book: [303, 8, 367, 72],
-    keyIndicator: [167, 8, 295, 72],
     cornerRadius: 20,
   },
   {
@@ -406,7 +386,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [851, 520.375, 1076, 689.125],
     ],
     book: [1092, 36, 1168, 112],
-    keyIndicator: [1092, 120, 1168, 241.6],
     cornerRadius: 24,
   },
   {
@@ -426,7 +405,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [223, 779.5, 370.333, 890],
     ],
     book: [358, 67, 422, 131],
-    keyIndicator: [222, 67, 350, 131],
     cornerRadius: 20,
   },
   {
@@ -446,7 +424,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [204.5, 712.833, 334.056, 810],
     ],
     book: [321, 67, 385, 131],
-    keyIndicator: [185, 67, 313, 131],
     cornerRadius: 20,
   },
   {
@@ -466,7 +443,6 @@ export const PICKER_BEFORE_150: readonly PickerBefore150[] = [
       [637.5, 275.813, 785, 386.438],
     ],
     book: [801, 8, 865, 72],
-    keyIndicator: [801, 80, 865, 182.4],
     cornerRadius: 20,
   },
 ];

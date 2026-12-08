@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  startPictureChoice,
-  homeHoldDecision,
-} from '../../../src/games/coloring/logic/pictureChoice';
-import type { PictureChoice } from '../../../src/games/coloring/logic/pictureChoice';
-import { COLORING_PICTURES } from '../../../src/games/coloring/logic/pictureSet';
+import { homeHoldDecision } from '../../../src/games/coloring/logic/pictureChoice';
 import { CAMERA_CLICK_TONES } from '../../../src/games/coloring/logic/album';
 import { FULL_ALBUM_PICTURES, fillAlbum, fillAlbumQuickly, paintLeft } from './albumHelpers';
 import { TOM, timesIn } from './continuePaintingHelpers';
@@ -30,108 +25,17 @@ import {
   settleLong,
   startLeaving,
 } from './pageToAlbumHelpers';
-import {
-  LOCKED_IDS,
-  completeMaps,
-  enterColoring,
-  loadPage,
-  lockClock,
-  lockDevice,
-  lockedIdsOf,
-  paintPage,
-  setPictures,
-  unlockByTap,
-} from './pictureLocksHelpers';
-import type { LockPage } from './pictureLocksHelpers';
 import { startStroke } from './savedPictureHelpers';
 import { at } from './strokeHelpers';
 
 /**
- * Testy k #141 AC6: zámky z #140, fotoaparát z #126 a dotyky. Přesun do
- * alba žádnou omalovánku nezamkne ani neodemkne a nebere klíč. Ukládání
+ * Testy k #141 AC6: fotoaparát z #126 a dotyky. Ukládání
  * po fotoaparátu nebo po odchodu se dokončí, i když dítě mezitím podrží
  * domeček do menu. Druhý prst ani dvojí podržení obrázek neuloží dvakrát.
  * Každý profil mění jen své album a své stránky.
  *
- * Zámky se testují se skutečnou sadou (od #151 papír a 11 omalovánek) a správou profilů
- * (`pictureLocksHelpers.ts`), protože #140 jmenuje, které jsou odemčené.
+ * Testy zámků z #140 jsou od #212 pryč: zámky ani klíče už nejsou.
  */
-
-/** Výběr nad celou sadou (od #151 s papírem) s albem a úložištěm profilu, bez zámků. */
-function choiceOnPage(page: LockPage): PictureChoice {
-  return startPictureChoice(COLORING_PICTURES, {
-    now: lockClock,
-    records: page.records,
-    storage: page.storage,
-    albumPictures: setPictures(),
-  });
-}
-
-describe('#141 AC6: zámky z #140', () => {
-  it('omalovánka odemčená zdarma zůstane po přesunu odemčená, ať se přesouvá před odemčením, nebo po něm', async () => {
-    for (const order of ['odemčení, pak přesun', 'přesun, pak odemčení'] as const) {
-      const device = lockDevice();
-      const first = loadPage(device);
-      paintPage(first, 'car');
-      const balanceBefore = first.keys.balance();
-
-      if (order === 'odemčení, pak přesun') {
-        await enterColoring(first);
-        await choiceOnPage(first).movePagesToAlbum();
-      } else {
-        await choiceOnPage(first).movePagesToAlbum();
-        await enterColoring(first);
-      }
-      await settleLong();
-
-      const again = loadPage(device);
-      const locks = await enterColoring(again);
-      expect(lockedIdsOf(locks), `${order}: auto zůstalo odemčené`).toEqual(
-        LOCKED_IDS.filter((id) => id !== 'car'),
-      );
-      expect(again.keys.balance(), `${order}: klíče beze změny`).toEqual(balanceBefore);
-    }
-  });
-
-  it('přesun stránky zamčené omalovánky ji neodemkne', async () => {
-    const device = lockDevice();
-    const first = loadPage(device);
-    await enterColoring(first);
-    // Stránka auta rozmalovaná, ale auto zůstalo zamčené (zkontrolované jako čisté).
-    paintPage(first, 'car');
-
-    await choiceOnPage(first).movePagesToAlbum();
-    await settleLong();
-
-    const locks = await enterColoring(loadPage(device));
-    expect(lockedIdsOf(locks), 'zámky beze změny').toEqual(LOCKED_IDS);
-  });
-
-  it('omalovánka odemčená klíčem zůstane odemčená a přesun klíč nevezme', async () => {
-    const device = lockDevice();
-    const first = loadPage(device);
-    completeMaps(first.keys, 4);
-    const locks = await enterColoring(first);
-    const choice = startPictureChoice(COLORING_PICTURES, {
-      now: lockClock,
-      locks,
-      records: first.records,
-      storage: first.storage,
-      albumPictures: setPictures(),
-    });
-    unlockByTap(choice, 'car');
-    paintPage(first, 'car');
-    const balanceBefore = first.keys.balance();
-
-    await choice.movePagesToAlbum();
-    await settleLong();
-
-    const again = loadPage(device);
-    const after = await enterColoring(again);
-    expect(lockedIdsOf(after), 'auto je odemčené').toEqual(LOCKED_IDS.filter((id) => id !== 'car'));
-    expect(again.keys.balance(), 'klíče beze změny').toEqual(balanceBefore);
-  });
-});
 
 describe('#141 AC6: fotoaparát a domeček do menu', () => {
   it('fotoaparát funguje jako v #126: obrázek se uloží a stránka je čistá, domalovaný obrázek pak jde do alba odchodem', async () => {

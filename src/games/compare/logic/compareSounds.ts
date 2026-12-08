@@ -2,7 +2,7 @@
  * Tóny Porovnávání (#178): veselá melodie za správnou odpověď, jeden
  * tichý hluboký tón za chybu (žádný bzučák) a slavnostní melodie po
  * zaplnění řady hvězdiček. Ťuknutí na okénko (#187) jemně cinkne. Zvuky
- * mapy postupu (krok, cíl, půlka klíče) jsou společné s Počítáním (#193).
+ * mapy postupu (krok, cíl) jsou společné s Počítáním (#193).
  * Čistý TypeScript bez Web Audio.
  */
 

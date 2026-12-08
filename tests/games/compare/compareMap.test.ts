@@ -6,9 +6,7 @@ import {
   NEXT_PROBLEM_MS,
 } from '../../../src/games/compare/logic/compareSession';
 import { correctSign } from '../../../src/games/compare/logic/compareProblems';
-import type { KeyReward } from '../../../src/shared/logic/keyRewards';
 import {
-  KEY_REWARD_APPEAR_MS,
   MARKER_ARRIVAL_MS,
   STARS_LANDED_MS,
   mapClosableFromMs,
@@ -16,7 +14,6 @@ import {
 import { MAP_GOAL_SHOW_MS, MAP_SHOW_MS, MAP_STEPS } from '../../../src/shared/logic/progressMap';
 import type { MapProgress } from '../../../src/shared/logic/progressMap';
 import { STARS_PER_SET } from '../../../src/shared/logic/stars';
-import { KEY_REWARDS_AREA, openKeyRewards } from '../../../src/shared/storage/keyRewardsStorage';
 import {
   LEGACY_MAP_GAME_ID,
   MAP_PROGRESS_AREA,
@@ -32,10 +29,10 @@ import type { TestCompare } from './compareFakes';
  * Testy k #193 AC1, AC2 a AC4 ve Znaménkách: po 10. hvězdičce přiskočí
  * Rudy, po jeho odchodu melodie s konfetami a karta se společnou mapou
  * profilu se stejným chováním a časy jako v Počítání (#145, #154): řada
- * odletí do karty, značka dojde o krok dál, v cíli půlka klíče, karta se
+ * odletí do karty, značka dojde o krok dál, cíl slaví (klíč ne, #212), karta se
  * zavře ťuknutím po doběhnutí animace nebo sama po 7 s a teprve potom
- * přijde nový příklad. Mapu a klíče dá hře stránka z úložiště aktivního
- * profilu (`openMapProgress`, `openKeyRewards`), jako při spuštění z menu.
+ * přijde nový příklad. Mapu dá hře stránka z úložiště aktivního profilu
+ * (`openMapProgress`), jako při spuštění z menu.
  */
 
 const COMPARE = 'compare';
@@ -50,10 +47,6 @@ function mapOf(page: ProfileStore) {
   return openMapProgress(page.gameStorage(MAP_PROGRESS_AREA), page.gameStorage(LEGACY_MAP_GAME_ID));
 }
 
-function keysOf(page: ProfileStore) {
-  return openKeyRewards(page.gameStorage(KEY_REWARDS_AREA));
-}
-
 /** Dítě otevře Znaménka z menu v profilu stránky `page` (s mapou `map` uloženou dřív). */
 function openOn(page: ProfileStore, map?: MapProgress): MapCompare {
   if (map !== undefined) {
@@ -61,7 +54,6 @@ function openOn(page: ProfileStore, map?: MapProgress): MapCompare {
   }
   const rudy = new FakeRudy();
   const test = openCompare(page.gameStorage(COMPARE), undefined, rudy, undefined, {
-    keyRewards: keysOf(page),
     mapProgress: mapOf(page),
   });
   return { ...test, rudy, page };
@@ -105,11 +97,11 @@ function waitUntil(game: TestCompare, done: () => boolean, limitMs = 20_000): nu
   throw new Error('nenastalo včas');
 }
 
-/** Oslava a karta: vrátí, co dal cíl. Karta se pak sama zavře. */
-function celebrateAndShowMap(game: MapCompare): KeyReward | null {
+/** Oslava a karta: vrátí, jestli značka došla do cíle. Karta se pak sama zavře. */
+function celebrateAndShowMap(game: MapCompare): boolean {
   celebrate(game);
   waitUntil(game, () => game.session.shownMap() !== null);
-  return game.session.goalKeyReward();
+  return game.session.shownMap()?.reachedGoal === true;
 }
 
 function kinds(game: TestCompare): string[] {
@@ -181,32 +173,32 @@ describe('#193 AC2: po 10. hvězdičce Rudy, konfety a karta s mapou jako v Poč
     expect(tapRight(game), 'dítě hned odpovídá').toBe('correct');
   });
 
-  it('v cíli zazní melodie cíle a u cíle je půlka klíče, další mapa dokončí celý klíč', () => {
+  it('v cíli zazní jen melodie cíle, bez klíče, a další mapa začne znovu (#212)', () => {
     const page = freshPage();
     const first = openOn(page, { step: MAP_STEPS - 1, completedMaps: 0 });
-    expect(celebrateAndShowMap(first), 'cíl 1. mapy').toBe('half');
+    expect(celebrateAndShowMap(first), 'cíl 1. mapy').toBe(true);
     expect(first.session.shownMap()).toMatchObject({ to: MAP_STEPS, reachedGoal: true });
     first.sounds.played.length = 0;
     first.timers.advance(MAP_GOAL_SHOW_MS);
-    expect(first.sounds.played).toEqual(['mapGoal', 'keyReward']);
-    expect(keysOf(page).balance()).toMatchObject({ halves: 1, wholeKeys: 0, hasHalf: true });
+    expect(first.sounds.played).toEqual(['mapGoal']);
+    expect(mapOf(page).load()).toEqual({ step: MAP_STEPS, completedMaps: 1 });
     first.session.leave();
 
     const second = openOn(page, { step: MAP_STEPS - 1, completedMaps: 1 });
-    expect(celebrateAndShowMap(second), 'cíl 2. mapy').toBe('wholeKey');
-    expect(keysOf(page).balance()).toMatchObject({ halves: 2, wholeKeys: 1, hasHalf: false });
+    expect(celebrateAndShowMap(second), 'cíl 2. mapy').toBe(true);
+    expect(mapOf(page).load().completedMaps).toBe(2);
   });
 
-  it('melodie cíle a tón půlky klíče zazní ve stejných časech jako v Počítání', () => {
+  it('melodie cíle zazní ve stejném čase jako v Počítání', () => {
     const game = openOn(freshPage(), { step: MAP_STEPS - 1, completedMaps: 0 });
     celebrateAndShowMap(game);
     game.sounds.played.length = 0;
-    game.timers.advance(MARKER_ARRIVAL_MS);
-    expect(game.sounds.played).toEqual(['mapGoal']);
-    game.timers.advance(KEY_REWARD_APPEAR_MS - MARKER_ARRIVAL_MS - 1);
-    expect(game.sounds.played).toEqual(['mapGoal']);
+    game.timers.advance(MARKER_ARRIVAL_MS - 1);
+    expect(game.sounds.played).toEqual([]);
     game.timers.advance(1);
-    expect(game.sounds.played).toEqual(['mapGoal', 'keyReward']);
+    expect(game.sounds.played).toEqual(['mapGoal']);
+    game.timers.advance(MAP_GOAL_SHOW_MS);
+    expect(game.sounds.played).toEqual(['mapGoal']);
   });
 });
 
@@ -250,7 +242,7 @@ describe('#193 AC2: ťuknutí na kartu jako v Počítání (#145 AC4, AC5)', () 
       throw new Error('karta se neukázala');
     }
     expect(game.session.tapMap(), 'hned').toBe('tooEarly');
-    game.timers.advance(mapClosableFromMs(move, 'half') - 1);
+    game.timers.advance(mapClosableFromMs(move) - 1);
     expect(game.session.tapMap(), 'těsně před koncem animace').toBe('tooEarly');
     expect(game.sounds.played).not.toContain('wrong');
     game.timers.advance(1);
@@ -351,7 +343,7 @@ describe('#193 AC2: přerušení karty nastavením a domečkem', () => {
   });
 });
 
-describe('#193 AC1, AC4: Znaménka posouvají mapu profilu a dávají klíče jen jednou za mapu', () => {
+describe('#193 AC1, AC4: Znaménka posouvají mapu profilu a započtou mapu jen jednou', () => {
   it('krok ze Znamének je na mapě profilu, odkud ho vezme Počítání', () => {
     const storage = new DeviceStorage();
     const game = openOn(openProfiles(storage));
@@ -369,40 +361,37 @@ describe('#193 AC1, AC4: Znaménka posouvají mapu profilu a dávají klíče je
     expect(game.session.shownMap()).toMatchObject({ from: 2, to: MAP_STEPS, reachedGoal: true });
   });
 
-  it('mapa dokončená v Počítání půlku ve Znaménkách znovu nedá', () => {
+  it('mapa dokončená v Počítání se ve Znaménkách znovu nezapočte', () => {
     const page = freshPage();
-    // Počítání dokončilo 1. mapu a nahlásilo ji klíčům.
+    // Počítání dokončilo 1. mapu.
     mapOf(page).save({ step: MAP_STEPS, completedMaps: 1 });
-    keysOf(page).reportCompletedMaps(1);
     const game = openOn(page);
-    expect(keysOf(page).balance().halves, 'otevření Znamének nic nepřidá').toBe(1);
+    expect(game.session.mapProgress().completedMaps, 'otevření Znamének nic nepřidá').toBe(1);
     for (let row = 1; row < MAP_STEPS; row += 1) {
-      expect(celebrateAndShowMap(game), `${row}. řada 2. mapy`).toBeNull();
+      expect(celebrateAndShowMap(game), `${row}. řada 2. mapy`).toBe(false);
       game.timers.advance(MAP_SHOW_MS);
     }
-    expect(celebrateAndShowMap(game), 'cíl 2. mapy').toBe('wholeKey');
-    expect(keysOf(page).balance().halves).toBe(2);
+    expect(celebrateAndShowMap(game), 'cíl 2. mapy').toBe(true);
+    expect(mapOf(page).load().completedMaps).toBe(2);
   });
 
-  it('mapy dokončené dřív v jiné hře se ve Znaménkách započtou jednou a bez karty', () => {
+  it('mapy dokončené dřív v jiné hře se ve Znaménkách nezapočtou znovu a karta se neukáže', () => {
     const page = freshPage();
     mapOf(page).save({ step: 1, completedMaps: 3 });
     const game = openOn(page);
-    expect(keysOf(page).balance().halves).toBe(3);
     game.timers.advance(MAP_GOAL_SHOW_MS);
     expect(game.session.shownMap()).toBeNull();
     openOn(page);
-    expect(keysOf(page).balance().halves).toBe(3);
+    expect(mapOf(page).load()).toEqual({ step: 1, completedMaps: 3 });
   });
 
-  it('bez klíčů od stránky mapa dojde do cíle bez půlky a bez chyby', () => {
+  it('mapa jen v paměti dojde do cíle bez klíče a bez chyby', () => {
     const rudy = new FakeRudy();
     const game = openCompare(undefined, undefined, rudy);
     for (let row = 0; row < MAP_STEPS; row += 1) {
       fillRow({ ...game, rudy, page: freshPage() });
       rudy.giveUp();
       waitUntil(game, () => game.session.shownMap() !== null);
-      expect(game.session.goalKeyReward()).toBeNull();
       game.timers.advance(MAP_GOAL_SHOW_MS);
     }
     expect(game.session.mapProgress()).toEqual({ step: MAP_STEPS, completedMaps: 1 });

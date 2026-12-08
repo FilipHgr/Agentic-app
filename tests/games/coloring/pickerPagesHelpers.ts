@@ -24,7 +24,6 @@ import type {
   PictureChoiceOptions,
   PickerPointerResult,
 } from '../../../src/games/coloring/logic/pictureChoice';
-import type { PictureLocks } from '../../../src/games/coloring/logic/pictureLocks';
 import type { PictureIdentity } from '../../../src/games/coloring/logic/savedPicture';
 import { HOLD_TO_GO_HOME_MS } from '../../../src/shared/logic/homeButton';
 import type { KeyValueStorage } from '../../../src/shared/storage/keyValueStorage';
@@ -105,61 +104,23 @@ export function swipe(
 
 /** Omalovánka, kterou otevřelo ťuknutí; `null`, když se nic neotevřelo. */
 export function openedId(result: PickerPointerResult): string | null {
-  return result.kind === 'open' || result.kind === 'unlocked' ? result.picture.id : null;
+  return result.kind === 'open' ? result.picture.id : null;
 }
 
 /**
  * Dítě ťukne na místo `place` na stránce, která je vidět, malování se
  * ukáže a po chvíli malování podrží domeček 1 s: je zpátky na výběru.
- * Vrátí omalovánku, která se otevřela. Zamčenou omalovánku s klíčem
- * odemkne od #159 až druhé ťuknutí po doletu klíče do zámku.
+ * Vrátí omalovánku, která se otevřela.
  */
 export function paintAndReturn(choice: PictureChoice, place: number): string {
-  let tap = choice.tapPreview(place);
-  if (tap.kind === 'keyToLock') {
-    choice.keyLanded();
-    tap = choice.tapPreview(place);
-  }
-  if (tap.kind !== 'open' && tap.kind !== 'unlocked') {
+  const tap = choice.tapPreview(place);
+  if (tap.kind !== 'open') {
     throw new Error(`místo ${place + 1} omalovánku neotevřelo (${tap.kind})`);
   }
   choice.paintingShown();
   advancePickerClock(HOLD_TO_GO_HOME_MS);
   expect(choice.holdHome(), 'domeček v malování vede na výběr').toBe('toPicker');
   return tap.picture.id;
-}
-
-/**
- * Zámky omalovánek pro testovací sadu: zamčené jsou `locked`, dítě má
- * `wholeKeys` celých klíčů. Skutečné zámky (`openPictureLocks`) znají jen
- * omalovánky hry, testovací sadu ne; výběr zná zámky jen přes rozhraní
- * `PictureLocks`.
- */
-export function testLocks(
-  locked: readonly string[],
-  wholeKeys = 0,
-): PictureLocks & { readonly spentKeys: () => number } {
-  const stillLocked = new Set(locked);
-  let keys = wholeKeys;
-  let spent = 0;
-  return {
-    isLocked: (picture) => stillLocked.has(picture.id),
-    keyIndicator: () => (stillLocked.size === 0 ? null : { wholeKeys: keys, hasHalf: false }),
-    canUnlock: (picture) => stillLocked.has(picture.id) && keys > 0,
-    unlock: (picture) => {
-      if (!stillLocked.has(picture.id)) {
-        return 'alreadyUnlocked';
-      }
-      if (keys === 0) {
-        return 'noKey';
-      }
-      keys -= 1;
-      spent += 1;
-      stillLocked.delete(picture.id);
-      return 'unlocked';
-    },
-    spentKeys: () => spent,
-  };
 }
 
 /** Úložiště v paměti, které si pamatuje každý zápis (AC2: stránka se nikam neukládá). */

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  keyRewardMomentAt,
   mapClosableFromMs,
   markerShareAt,
   starFlightPointAt,
@@ -9,16 +8,15 @@ import {
 } from '../../../src/shared/logic/mapAnimation';
 import type { MapPoint } from '../../../src/shared/logic/progressMapLayout';
 import { STARS_PER_SET } from '../../../src/shared/logic/stars';
-import type { KeyReward } from '../../../src/shared/logic/keyRewards';
 import { POINT_TOLERANCE, allMoves, samePoint } from './mapAnimationHelpers';
 
 /**
  * Testy k #154 AC3 a AC6 na časové ose karty s mapou (čistá logika, bez
  * sezení): po ukázání karty odletí 10 hvězdiček z řady ke značce nejvýš
  * za 0,6 s, teprve potom jde značka po cestě (#135) a hranice ťuknutí
- * (#145 AC4) i limit 5 s pro klíč (#145 AC3, #139 AC2) se posunou o dobu
- * letu, nejvýš na 5,6 s. Při otočení zařízení let pokračuje ze stejné
- * části dráhy mezi novými polohami řady a značky.
+ * (#145 AC4) se posune o dobu letu, nejvýš na 5,6 s. Při otočení
+ * zařízení let pokračuje ze stejné části dráhy mezi novými polohami řady
+ * a značky.
  * Každé pravidlo projde v cyklu všechny hvězdičky řady nebo všechny kroky
  * na všech 5 mapách (`allMoves`), popis případu je ve zprávě `expect`.
  *
@@ -33,7 +31,7 @@ import { POINT_TOLERANCE, allMoves, samePoint } from './mapAnimationHelpers';
  *   v řadě `from` a značkou `to` (obě v CSS px okna, scéna je po otočení
  *   předá nové). Dráha smí být oblouk, ale její tvar plyne jen z `from`
  *   a `to`, ne z velikosti okna.
- * - `markerShareAt`, `keyRewardMomentAt` a `mapClosableFromMs` počítají
+ * - `markerShareAt` a `mapClosableFromMs` počítají
  *   s letem: značka vyrazí až po doletu poslední hvězdičky.
  *
  * Ručně se kontroluje (AC7): let se pozná na první pohled a běží v 60 fps.
@@ -42,7 +40,7 @@ import { POINT_TOLERANCE, allMoves, samePoint } from './mapAnimationHelpers';
 /** Nejdéle letí hvězdičky ke značce, ms od ukázání karty (AC3). */
 const FLIGHT_LIMIT_MS = 600;
 
-/** Nejpozději tehdy jde kartu zavřít ťuknutím a doběhne klíč (AC3). */
+/** Nejpozději tehdy jde kartu zavřít ťuknutím (AC3). */
 const SHIFTED_LIMIT_MS = 5600;
 
 /** Do kdy se časová osa kontroluje: o 1 s za 7 s karty. */
@@ -65,20 +63,6 @@ function flightEndMs(): number {
   return (
     firstMs((ms) => STAR_INDEXES.every((star) => starFlightShareAt(star, ms) >= 1)) ?? Infinity
   );
-}
-
-/** Poslední ms, kdy se ukázání klíče ještě změnilo. */
-function keyLastChangeMs(reward: KeyReward): number {
-  let last = 0;
-  let previous = JSON.stringify(keyRewardMomentAt(reward, 0));
-  for (let ms = 1; ms <= CHECK_UNTIL_MS; ms += 1) {
-    const current = JSON.stringify(keyRewardMomentAt(reward, ms));
-    if (current !== previous) {
-      last = ms;
-    }
-    previous = current;
-  }
-  return last;
 }
 
 /** Místo hvězdičky v řadě a značka na mapě ve dvou oknech (na šířku a na výšku). */
@@ -165,37 +149,13 @@ describe('#154 AC3: teprve po letu hvězdiček jde značka po cestě', () => {
   });
 });
 
-describe('#154 AC3: hranice ťuknutí a limit klíče se posunou o let, nejvýš na 5,6 s', () => {
+describe('#154 AC3: hranice ťuknutí se posune o let, nejvýš na 5,6 s', () => {
   it('ťuknutím jde okno zavřít až po doletu hvězdiček a nejpozději 5,6 s od ukázání', () => {
     const end = flightEndMs();
     for (const { label, move } of allMoves()) {
-      const rewards: ReadonlyArray<KeyReward | null> = move.reachedGoal
-        ? [null, 'half', 'wholeKey']
-        : [null];
-      for (const reward of rewards) {
-        const closable = mapClosableFromMs(move, reward);
-        const where = `${label}, ${String(reward)}`;
-        expect(closable, `${where}: ne během letu`).toBeGreaterThan(end);
-        expect(closable, where).toBeLessThanOrEqual(SHIFTED_LIMIT_MS);
-      }
-    }
-  });
-
-  it('půlka klíče i spojení půlek doběhnou do 5 s od doletu hvězdiček, nejvýš 5,6 s od ukázání', () => {
-    const end = flightEndMs();
-    for (const reward of ['half', 'wholeKey'] as const) {
-      const last = keyLastChangeMs(reward);
-      expect(last, reward).toBeLessThanOrEqual(end + 5000);
-      expect(last, reward).toBeLessThanOrEqual(SHIFTED_LIMIT_MS);
-    }
-  });
-
-  it('půlka klíče se neukáže během letu hvězdiček', () => {
-    const end = flightEndMs();
-    for (const reward of ['half', 'wholeKey'] as const) {
-      for (let ms = 0; ms <= end; ms += 1) {
-        expect(keyRewardMomentAt(reward, ms).visible, `${reward}, ${ms} ms`).toBe(false);
-      }
+      const closable = mapClosableFromMs(move);
+      expect(closable, `${label}: ne během letu`).toBeGreaterThan(end);
+      expect(closable, label).toBeLessThanOrEqual(SHIFTED_LIMIT_MS);
     }
   });
 });

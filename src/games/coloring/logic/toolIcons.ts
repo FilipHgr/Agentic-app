@@ -50,7 +50,7 @@ const TOOL_EMOJI: Readonly<Record<ToolId, NotoEmojiName>> = {
 /**
  * Ikony tlačítek alba a malování (#153, dřív Noto Emoji z #126, #129, #131
  * a #142): vlastní obrázky z ElevenLabs (GPT Image 2.5) ve stejném
- * plastickém stylu jako klíč, WebP s průhledností, čtverec 128 px.
+ * plastickém stylu, WebP s průhledností, čtverec 128 px.
  * Fotoaparát v malování uloží obrázek do alba, kniha na výběru otevře
  * album, obrázek s pastelkou na velkém obrázku z alba maluje dál, koš ho
  * z alba smaže a koště v malování vrátí stránku na začátek. Barvy podkladů
@@ -68,22 +68,6 @@ export const BROOM_ICON_FILE = 'action-broom.webp';
  * velikostí čáry ani gumou, aby se úchyt nepletl s tlačítkem nástroje.
  */
 export const HANDLE_ICON_FILE = 'artist-palette.svg';
-
-/**
- * Zámek zamčené omalovánky 🔒 (U+1F512, „locked“) a otevřený zámek 🔓
- * (U+1F513, „unlocked“) po odemčení (#140) ze stejné sady.
- */
-export const LOCK_ICON_FILE = 'locked.svg';
-export const UNLOCKED_ICON_FILE = 'unlocked.svg';
-
-/**
- * Klíč ukazatele klíčů na výběru (#140) jako u cíle mapy v Počítání
- * (#139, návrh B z ElevenLabs): celý vodorovný klíč a jeho levá půlka,
- * hlava s hvězdou po spoj skládačky. Obrázky WebP s průhledností, čtverec
- * 256 px s klíčem uprostřed.
- */
-export const KEY_ICON_FILE = 'key.webp';
-export const KEY_HEAD_ICON_FILE = 'key-head.webp';
 
 /** Ikona nástroje `tool`; nezávisí na vybrané barvě ani velikosti čáry. */
 export function toolIconAsset(tool: ToolId): ToolIconAsset {

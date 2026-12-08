@@ -8,11 +8,11 @@
  * Název stránky a kolečko nastaví stránka menu podle logiky menu.
  * Hra dostane úložiště aktivního profilu (#71), jiné úložiště nemá,
  * a značku profilu (#87): jen barvu a první písmeno přezdívky. Záznamy her
- * (#125) dostane jen pro aktivní profil, bez jeho označení. Klíče za
- * dokončené mapy (#139) jsou v úložišti aktivního profilu v oblasti
- * `KEY_REWARDS_AREA`, takže je smazání profilu smaže s ostatními daty.
- * Stejně je tam mapa postupu (#193) v oblasti `MAP_PROGRESS_AREA`, jedna
- * pro všechny hry; při prvním otevření se do ní převede mapa Počítání.
+ * (#125) dostane jen pro aktivní profil, bez jeho označení. Mapa postupu
+ * (#193) je v úložišti aktivního profilu v oblasti `MAP_PROGRESS_AREA`,
+ * jedna pro všechny hry, takže ji smazání profilu smaže s ostatními daty;
+ * při prvním otevření se do ní převede mapa Počítání. Klíče za mapy (#139)
+ * už nejsou (#212): starý záznam klíčů v profilu hra nečte.
  */
 
 import { isGameUnlocked } from '../../shared/logic/gameAccess';
@@ -20,7 +20,6 @@ import type { SubscriptionSource } from '../../shared/logic/gameAccess';
 import type { GameProfileMarker } from '../../shared/logic/gameHost';
 import type { GameEntry } from '../../shared/logic/gameRegistry';
 import type { KeyValueStorage } from '../../shared/storage/keyValueStorage';
-import { KEY_REWARDS_AREA, openKeyRewards } from '../../shared/storage/keyRewardsStorage';
 import {
   LEGACY_MAP_GAME_ID,
   MAP_PROGRESS_AREA,
@@ -59,12 +58,6 @@ export function launchGame(game: GameEntry, loaded: unknown, context: LaunchCont
     storage: context.gameStorage?.(game.id),
     profileMarker: context.profileMarker?.(),
     records: context.gameRecords?.(game.id),
-    // Nové klíče při každém spuštění; neuložená půlka se po návratu do hry
-    // znovu nahlásí z mapy a úložiště profilu ji drží v paměti (#139 AC6).
-    keyRewards:
-      context.gameStorage === undefined
-        ? undefined
-        : openKeyRewards(context.gameStorage(KEY_REWARDS_AREA)),
     // Mapa profilu, ne hry (#193 AC1); dřívější mapa Počítání se převede jen jednou (AC3).
     mapProgress:
       context.gameStorage === undefined

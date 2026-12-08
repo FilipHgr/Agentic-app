@@ -6,11 +6,7 @@ import {
   CAMERA_ICON_FILE,
   CONTINUE_ICON_FILE,
   HANDLE_ICON_FILE,
-  KEY_HEAD_ICON_FILE,
-  KEY_ICON_FILE,
-  LOCK_ICON_FILE,
   TRASH_ICON_FILE,
-  UNLOCKED_ICON_FILE,
   toolIconAsset,
 } from '../../../src/games/coloring/logic/toolIcons';
 import {
@@ -87,14 +83,12 @@ describe('#106 AC1: každý nástroj má ikonu z hotové sady Google Noto Emoji'
     );
     expect(limited(missing)).toEqual([]);
     // Upraveno k #126: ve složce jsou navíc ikony fotoaparátu a knihy (cameraBookIcons.test.ts),
-    // k #129 ikona koše u velkého obrázku z alba, k #140 zámky na výběru,
-    // k #142 koště v malování. Klíč z #140 je k #139/#140 obrázek WebP (test níž).
+    // k #129 ikona koše u velkého obrázku z alba, k #142 koště v malování.
     // Upraveno k #153: fotoaparát, kniha, koš a koště jsou nové ikony WebP
-    // z ElevenLabs (test níž a actionIcons.test.ts), jako SVG zůstávají jen zámky.
+    // z ElevenLabs (test níž a actionIcons.test.ts).
     // Upraveno k #164: navíc paleta v úchytu panelu (handleSymbol.test.ts).
-    const buttonIcons = [LOCK_ICON_FILE, UNLOCKED_ICON_FILE, HANDLE_ICON_FILE].map(
-      (file) => `${ICON_FOLDER}/${file}`,
-    );
+    // Upraveno k #212: zámky z #140 jsou pryč, zámky ani klíče už nejsou.
+    const buttonIcons = [HANDLE_ICON_FILE].map((file) => `${ICON_FOLDER}/${file}`);
     expect(iconFolderFiles(), `soubory ve složce ${ICON_FOLDER}`).toEqual(
       [...TOOLS.map((tool) => iconPathOf(tool)), ...buttonIcons].sort(),
     );
@@ -156,12 +150,8 @@ describe('#106 AC1: licence ikon je uvedená v public/licence.txt', () => {
   });
 });
 
-/**
- * K #139/#140 po připomínce vlastníka: klíč ukazatele klíčů už není Noto
- * `key.svg`, ale obrázek B z ElevenLabs uložený ve složce ikon jako WebP
- * (celý klíč a půlka s hlavou), malý a s průhledností.
- */
-const KEY_WEBP_FILES: Readonly<Record<string, string>> = Object.fromEntries(
+/** Obrázky WebP ve složce ikon Omalovánek (jméno souboru → obsah). */
+const WEBP_FILES: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(
     import.meta.glob<string>('../../../src/games/coloring/icons/*.webp', {
       query: '?inline',
@@ -170,18 +160,6 @@ const KEY_WEBP_FILES: Readonly<Record<string, string>> = Object.fromEntries(
     }),
   ).map(([path, dataUrl]) => [path.replace('../../../src/games/coloring/icons/', ''), dataUrl]),
 );
-
-/** Nejvýš tolik bajtů smí mít obrázek klíče (malý asset). */
-const MAX_KEY_BYTES = 10_240;
-
-function bytesOfDataUrl(dataUrl: string): Uint8Array {
-  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
-  return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
-}
-
-function asciiOf(bytes: Uint8Array, start: number, length: number): string {
-  return String.fromCharCode(...bytes.slice(start, start + length));
-}
 
 /**
  * Ikony tlačítek alba a malování z ElevenLabs (#153): fotoaparát, album,
@@ -196,30 +174,12 @@ const ACTION_WEBP_FILES: readonly string[] = [
   BROOM_ICON_FILE,
 ];
 
-describe('#140 AC3: klíč ukazatele je malý obrázek WebP uložený u hry', () => {
-  it('celý klíč i půlka jsou malé WebP s průhledností a jiné WebP než ikony tlačítek (#153) tam nejsou', () => {
-    // Upraveno k #153: ve složce jsou navíc ikony tlačítek alba a malování.
-    expect(Object.keys(KEY_WEBP_FILES).sort()).toEqual(
-      [KEY_HEAD_ICON_FILE, KEY_ICON_FILE, ...ACTION_WEBP_FILES].sort(),
-    );
-    const keyFiles: readonly string[] = [KEY_HEAD_ICON_FILE, KEY_ICON_FILE];
-    for (const [file, dataUrl] of Object.entries(KEY_WEBP_FILES).filter(([name]) =>
-      keyFiles.includes(name),
-    )) {
-      const bytes = bytesOfDataUrl(dataUrl);
-      expect(bytes.length, file).toBeLessThanOrEqual(MAX_KEY_BYTES);
-      expect(asciiOf(bytes, 0, 4) + asciiOf(bytes, 8, 4), `${file} je WebP`).toBe('RIFFWEBP');
-      expect(asciiOf(bytes, 12, 4), `${file} má rozšířenou hlavičku`).toBe('VP8X');
-      expect((bytes[20] ?? 0) & 0x10, `${file} má průhlednost`).toBe(0x10);
-    }
+describe('#212 AC2: klíč ani zámek už ve hře nejsou', () => {
+  it('ve složce ikon jsou z WebP jen ikony tlačítek (#153), obrázky klíče tam nejsou', () => {
+    expect(Object.keys(WEBP_FILES).sort()).toEqual([...ACTION_WEBP_FILES].sort());
   });
 
-  it('licence uvádí klíč jako obrázek vytvořený službou ElevenLabs', () => {
-    const paragraph = LICENCE_TEXT.split(/\n\s*\n/).find((text) =>
-      text.includes(`${ICON_FOLDER}/${KEY_ICON_FILE}`),
-    );
-    expect(paragraph, 'odstavec s klíčem').toBeDefined();
-    expect(paragraph ?? '', 'půlka klíče').toContain(KEY_HEAD_ICON_FILE);
-    expect(paragraph ?? '', 'služba a model').toMatch(/ElevenLabs[\s\S]*GPT Image 2\.5/);
+  it('licence už neuvádí obrázky klíče ani zámků', () => {
+    expect(LICENCE_TEXT).not.toMatch(/key(-head)?\.webp|locked\.svg|unlocked\.svg/);
   });
 });

@@ -8,7 +8,6 @@ import type {
 } from '../../../src/games/bus/logic/busSession';
 import { passengersAfter } from '../../../src/games/bus/logic/busStops';
 import type { BusStop } from '../../../src/games/bus/logic/busStops';
-import type { KeyRewards } from '../../../src/shared/logic/keyRewards';
 import type { MapProgressStore } from '../../../src/shared/logic/progressMap';
 import type { KeyValueStorage } from '../../../src/shared/storage/keyValueStorage';
 
@@ -189,7 +188,6 @@ export function openBus(
     readonly seed?: number;
     readonly rudy?: BusRudy;
     readonly today?: () => Date;
-    readonly keyRewards?: KeyRewards;
     readonly mapProgress?: MapProgressStore;
   } = {},
 ): TestBus {
@@ -204,7 +202,6 @@ export function openBus(
     timers,
     rudy: options.rudy,
     today: options.today,
-    keyRewards: options.keyRewards,
     mapProgress: options.mapProgress,
     attachSettingsGear: gear.attach,
     onChange: (change) => changes.push(change),

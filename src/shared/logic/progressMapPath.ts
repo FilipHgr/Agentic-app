@@ -5,8 +5,8 @@
  * obrazovky). Kružnice mění směr rovnoměrně, takže je plynulá a díl délky
  * oblouku odpovídá dílu úhlu. Body se měří po délce oblouku, ne po
  * parametru křivky. Podle těchto bodů jde značka, leží stopy (#144)
- * a jiskřičky (#146 AC3, AC5) a vyhýbá se jim klíč
- * a prostředí (#146 AC2). Čistý TypeScript bez Phaseru.
+ * a jiskřičky (#146 AC3, AC5) a vyhýbá se jim prostředí (#146 AC2).
+ * Čistý TypeScript bez Phaseru.
  */
 
 import type { MapPoint } from './progressMapLayout';
@@ -143,7 +143,7 @@ export function pathPointAt(shape: MapPathShape, segment: number, share: number)
 /**
  * Lomená čára oblouku úseku od místa `segment` po místo `segment + 1`,
  * dost hustá, aby byla od oblouku nejvýš 1 CSS px. Od #144 se nekreslí
- * (cestu tvoří stopy), drží se jí klíč a prostředí.
+ * (cestu tvoří stopy), drží se jí prostředí.
  */
 export function pathLinePoints(shape: MapPathShape, segment: number): readonly MapPoint[] {
   return pathSamples(shape, segment, LINE_PIECES_PER_SEGMENT);
@@ -155,7 +155,7 @@ export function pathSamples(shape: MapPathShape, segment: number, count: number)
   return Array.from({ length: count + 1 }, (_, index) => pointOnArc(arc, index / count));
 }
 
-/** Lomené čáry všech úseků cesty jako dílky (pro vyhýbání klíče a prostředí). */
+/** Lomené čáry všech úseků cesty jako dílky (pro vyhýbání prostředí). */
 export function pathLinePieces(shape: MapPathShape): Array<readonly [MapPoint, MapPoint]> {
   const pieces: Array<readonly [MapPoint, MapPoint]> = [];
   for (let segment = 0; segment + 1 < shape.places.length; segment += 1) {

@@ -5,12 +5,11 @@ import { DeviceStorage } from '../../shared/profileFixtures';
 import {
   completeRow,
   enterCountingOn,
-  keysOf,
   mapOf,
   openPage,
   waitForMap,
   fillRow,
-} from './keyRewardFakes';
+} from './profileMapFakes';
 
 /**
  * Testy k #193 AC1, AC3 a AC4 v Počítání: mapa postupu patří profilu,
@@ -67,24 +66,22 @@ describe('#193 AC3: Počítání po aktualizaci pokračuje ze své dřívější
       });
       again.session.leave();
     }
-    expect(keysOf(openPage(storage)).balance().halves, 'půlky za dřívější mapy').toBe(4);
   });
 });
 
-describe('#193 AC4: Počítání nedá půlku za mapu dokončenou v jiné hře', () => {
-  it('mapa dokončená ve Znaménkách se v Počítání nezapočte znovu, další cíl dá další půlku', () => {
+describe('#193 AC4: Počítání nezapočte znovu mapu dokončenou v jiné hře', () => {
+  it('mapa dokončená ve Znaménkách se v Počítání nezapočte znovu, další cíl dá další mapu', () => {
     const page = openPage(new DeviceStorage());
-    // Znaménka dokončila 1. mapu a nahlásila ji klíčům.
+    // Znaménka dokončila 1. mapu.
     mapOf(page).save({ step: MAP_STEPS, completedMaps: 1 });
-    keysOf(page).reportCompletedMaps(1);
 
     const test = enterCountingOn(page);
-    expect(keysOf(page).balance().halves).toBe(1);
+    expect(test.session.mapProgress().completedMaps).toBe(1);
     completeRow(test);
     completeRow(test);
     fillRow(test);
     waitForMap(test);
-    expect(test.session.goalKeyReward()).toBe('wholeKey');
-    expect(keysOf(page).balance().halves).toBe(2);
+    expect(test.session.shownMap()).toMatchObject({ reachedGoal: true });
+    expect(mapOf(page).load().completedMaps).toBe(2);
   });
 });

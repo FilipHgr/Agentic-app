@@ -18,17 +18,10 @@
  * velké tlačítko malovat dál (štětec): na šířku ve sloupci koše 16 CSS px
  * nad ním, na výšku v řadě koše 16 CSS px vlevo od něj.
  *
- * Od #140 je vedle knihy ukazatel klíčů (ikona klíče s číslicí): na šířku
- * pod knihou v jejím pruhu, na výšku v řadě knihy vlevo od ní. Na ťuknutí
- * nereaguje.
- *
  * Od #150 má výběr s víc než 12 omalovánkami šipky ◀ ▶ na listování na
- * podobných místech vůči mřížce jako album (#149). Kniha a ukazatel klíčů
- * zůstanou na svém místě, náhledy stejně velké kromě 5 úzkých telefonů na
- * výšku (viz `layoutPicker`).
- *
- * Od #159 doletí klíč z ukazatele do zámku náhledu (`keyInLockAt`): leží
- * vodorovně hlavou vlevo a hrotem v klíčové dírce zámku uprostřed náhledu.
+ * podobných místech vůči mřížce jako album (#149). Kniha zůstane na svém
+ * místě a náhledy stejně velké. Ukazatel klíčů vedle knihy (#140) od #212
+ * není; dřív kvůli němu 5 úzkých telefonů na výšku náhledy zmenšovalo.
  * Čistý TypeScript bez Phaseru.
  */
 
@@ -39,7 +32,6 @@ import { albumPageCount } from './album';
 import { pageCountOf } from './pageTurner';
 import { PICTURE_ASPECT, layoutColoring, pictureWithoutBroom } from './coloringLayout';
 import type { LayoutRect } from './coloringLayout';
-import { PICTURE_LOCK_STYLE } from './theme';
 
 /**
  * Míst pro náhledy: 12 v mřížce na šířku 4 × 3, na výšku 3 × 4 nebo 2 × 6 (#132).
@@ -73,8 +65,6 @@ export interface PickerLayout {
   readonly cornerRadius: number;
   /** Kniha vpravo nahoře, otevře album (#126 AC4). */
   readonly book: LayoutRect;
-  /** Ukazatel klíčů vedle knihy (#140 AC3), nereaguje na ťuknutí. */
-  readonly keyIndicator: LayoutRect;
   /** Jsou šipky vidět (víc než 12 omalovánek, #150)? Bez nich je výběr jako před #150. */
   readonly arrows: boolean;
   /** Šipka ◀ na předchozí stránku (herní jednotky, #150). */
@@ -138,18 +128,18 @@ export interface PickerLayoutOptions {
 /**
  * Rozložení výběru pro herní plochu `area`. Při víc stránkách (#150) jsou
  * šipky ◀ ▶ vedle mřížky (`pickerArrows`) a mřížka se v těsných oknech
- * posune. Kniha a ukazatel klíčů zůstanou vždy stejně velké a na stejném
- * místě. Náhledy jsou stejně velké jako bez šipek, jen na úzkých
- * telefonech na výšku (390 × 844, 393 × 852, 430 × 932, 360 × 780,
- * 375 × 667) se zmenší, aby se šipky vešly pod mřížku.
+ * posune. Kniha zůstane vždy stejně velká a na stejném místě. Náhledy
+ * jsou stejně velké jako bez šipek: od #212 se šipky na výšku vejdou pod
+ * mřížku nebo do řady domečku ve všech oknech testů. Zmenšení náhledů
+ * (`pickerArrows`) zůstává jen jako záložní větev pro okno, kde by se
+ * nevešly ani tam.
  */
 export function layoutPicker(area: GameArea, options: PickerLayoutOptions = {}): PickerLayout {
   const landscape = area.width >= area.height;
   const free = awayFromBook(freeBoxFor(area, landscape), landscape);
   const today = gridIn(free, area, landscape);
   const book = bookButtonFor(area);
-  const keyIndicator = keyIndicatorBeside(book, area, landscape);
-  const placement = pickerArrows(area, today, free, keyIndicator, landscape);
+  const placement = pickerArrows(area, today, free, book, landscape);
   const arrows =
     options.pictureCount !== undefined && pageCountOf(options.pictureCount, PICKER_PLACES) > 1;
   const grid = arrows ? placement.grid : today;
@@ -158,7 +148,6 @@ export function layoutPicker(area: GameArea, options: PickerLayoutOptions = {}):
     previews: placesOf(grid, area),
     cornerRadius: radius / area.scale,
     book,
-    keyIndicator,
     arrows,
     previousArrow: toUnits(placement.previous, area),
     nextArrow: toUnits(placement.next, area),
@@ -189,43 +178,6 @@ function placeAt(places: readonly LayoutRect[], x: number, y: number): number | 
 }
 
 // ---------------------------------------------------------------------------
-// Klíč v zámku (#159)
-// ---------------------------------------------------------------------------
-
-/**
- * Klíč v zámku (#159): strana čtverce obrázku klíče jako díl strany
- * zámku, klíčová dírka pod středem zámku jako díl jeho strany (podle
- * `locked.svg`) a hrot klíče jako díl šířky obrázku od levého okraje.
- */
-export const KEY_IN_LOCK = {
-  sideShare: 1,
-  keyholeDropShare: 0.21,
-  tipShare: 0.95,
-} as const;
-
-/**
- * Kam se kreslí klíč v zámku náhledu na místě `place` (0–11) stránky
- * výběru (herní jednotky): čtverec obrázku klíče, jehož hrot je
- * v klíčové dírce zámku uprostřed náhledu (#159 AC6).
- */
-export function keyInLockAt(layout: PickerLayout, place: number): LayoutRect {
-  const preview = layout.previews[place];
-  if (preview === undefined) {
-    return { left: 0, top: 0, width: 0, height: 0 };
-  }
-  const lockSide = Math.min(preview.width, preview.height) * PICTURE_LOCK_STYLE.lockShare;
-  const side = lockSide * KEY_IN_LOCK.sideShare;
-  const keyholeX = preview.left + preview.width / 2;
-  const keyholeY = preview.top + preview.height / 2 + lockSide * KEY_IN_LOCK.keyholeDropShare;
-  return {
-    left: keyholeX - side * KEY_IN_LOCK.tipShare,
-    top: keyholeY - side / 2,
-    width: side,
-    height: side,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Kniha a album (#126 AC6)
 // ---------------------------------------------------------------------------
 
@@ -238,34 +190,6 @@ function bookButtonFor(area: GameArea): LayoutRect {
     width: home.size,
     height: home.size,
   };
-}
-
-/** Mezera mezi knihou a ukazatelem klíčů v CSS px (#140). */
-const KEY_INDICATOR_GAP_CSS = 8;
-
-/** Výška ukazatele klíčů na šířku jako díl strany knihy (řada klíče s číslicí a pod ní půlka). */
-const LANDSCAPE_INDICATOR_HEIGHT_SHARE = 1.6;
-
-/** Šířka ukazatele klíčů na výšku jako díl strany knihy (klíč, číslice a půlka v řadě). */
-const PORTRAIT_INDICATOR_WIDTH_SHARE = 2;
-
-/**
- * Ukazatel klíčů vedle knihy (#140): na šířku pod knihou v jejím pruhu
- * (stejně široký jako kniha), na výšku vlevo od knihy v její řadě (stejně
- * vysoký jako kniha). Od knihy je 8 CSS px.
- */
-function keyIndicatorBeside(book: LayoutRect, area: GameArea, landscape: boolean): LayoutRect {
-  const gap = KEY_INDICATOR_GAP_CSS / area.scale;
-  if (landscape) {
-    return {
-      left: book.left,
-      top: book.top + book.height + gap,
-      width: book.width,
-      height: book.height * LANDSCAPE_INDICATOR_HEIGHT_SHARE,
-    };
-  }
-  const width = book.width * PORTRAIT_INDICATOR_WIDTH_SHARE;
-  return { left: book.left - gap - width, top: book.top, width, height: book.height };
 }
 
 /** Míst pro obrázky na stránce alba (#126, od #149 se po 12 listuje), stejně jako na výběru. */
@@ -457,28 +381,26 @@ function portraitArrows(area: GameArea, grid: PreviewGrid): ArrowPlacement {
 }
 
 /**
- * Šipky výběru (#150) jako v albu (#149), jen kniha a ukazatel klíčů
- * zůstanou na svém místě a šipky jsou od nich aspoň 16 px:
- * - na šířku vedle mřížky, v pruhu knihy pod ukazatelem klíčů (◀ ve
- *   stejné výšce),
+ * Šipky výběru (#150) jako v albu (#149), jen kniha zůstane na svém místě
+ * a šipky jsou od ní aspoň 16 px:
+ * - na šířku vedle mřížky, v pruhu knihy pod knihou (◀ ve stejné výšce),
  * - na výšku pod mřížkou (mřížka se posune nahoru), jinak v řadě domečku
- *   mezi domečkem a ukazatelem klíčů,
- * - na úzkých telefonech na výšku, kde se nevejdou ani tam, se náhledy
- *   zmenší, aby se šipky vešly pod mřížku (jinak by se šipky nevešly ani
- *   s posunutým ukazatelem klíčů).
+ *   mezi domečkem a knihou,
+ * - záložně, kdyby se nevešly ani tam, se náhledy zmenší, aby se šipky
+ *   vešly pod mřížku (od #212 to žádné okno testů nepotřebuje).
  */
 function pickerArrows(
   area: GameArea,
   grid: PreviewGrid,
   free: FreeBox,
-  indicator: LayoutRect,
+  book: LayoutRect,
   landscape: boolean,
 ): ArrowPlacement {
   if (landscape) {
     const placed = landscapeArrows(area, grid);
-    const belowIndicator = (indicator.top + indicator.height) * area.scale + ARROW_GAP_CSS;
+    const belowBook = (book.top + book.height) * area.scale + ARROW_GAP_CSS;
     const lowest = area.height * area.scale - ARROW_EDGE_CSS - ARROW_SIDE_CSS;
-    const top = Math.min(Math.max(placed.next.top, belowIndicator), lowest);
+    const top = Math.min(Math.max(placed.next.top, belowBook), lowest);
     return {
       grid: placed.grid,
       previous: { ...placed.previous, top },
@@ -488,7 +410,7 @@ function pickerArrows(
   if (fitsBelow(area, grid, free.top)) {
     return arrowsBelow(area, grid);
   }
-  const homeRow = arrowsInHomeRow(area, grid, indicator.left * area.scale);
+  const homeRow = arrowsInHomeRow(area, grid, book.left * area.scale);
   if (homeRow.next.left >= homeRow.previous.left + ARROW_SIDE_CSS + ARROWS_BETWEEN_CSS) {
     return homeRow;
   }

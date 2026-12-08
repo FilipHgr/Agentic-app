@@ -21,11 +21,7 @@ import {
   webpBytesOf,
 } from './actionIconHelpers';
 import type { IconGrid } from './actionIconHelpers';
-import {
-  ACTION_ICON_MEASURES,
-  DRAWN_SYMBOL_MEASURES,
-  KEY_ICON_MEASURES,
-} from './actionIconMeasures';
+import { ACTION_ICON_MEASURES, DRAWN_SYMBOL_MEASURES } from './actionIconMeasures';
 import type { DrawnSymbol } from './actionIconMeasures';
 import { LICENCE_TEXT, TOOLS, TOOL_NAMES, iconSvgOf, limited } from './toolIconHelpers';
 
@@ -75,11 +71,6 @@ const DRAWN_SYMBOL_NAMES: Readonly<Record<DrawnSymbol, string>> = {
   undo: 'Zpět',
 };
 
-const KEY_NAMES: Readonly<Record<string, string>> = {
-  'key.webp': 'klíč',
-  'key-head.webp': 'půlka klíče',
-};
-
 /** Nejmenší díl neprůhledných dílků, aby změřená ikona nebyla prázdná nebo nepatrná. */
 const MIN_SHAPE_SHARE = 0.1;
 
@@ -101,10 +92,7 @@ function otherIconGrids(): (IconGrid | string)[] {
       ? `${name}: chybí změřená mřížka v actionIconMeasures.ts`
       : gridOfMeasure(name, measure);
   });
-  const keys = Object.entries(KEY_ICON_MEASURES).map(([file, measure]) =>
-    gridOfMeasure(KEY_NAMES[file] ?? file, measure),
-  );
-  return [...tools, ...drawn, ...keys];
+  return [...tools, ...drawn];
 }
 
 describe('#153 AC1: tlačítka alba a malování mají nové ikony', () => {
@@ -144,13 +132,6 @@ describe('#153 AC1: tlačítka alba a malování mají nové ikony', () => {
         problems.push(`${icon.name}: soubor ${hash}, měření ${measure.sha256}`);
       }
     }
-    for (const [file, measure] of Object.entries(KEY_ICON_MEASURES)) {
-      const bytes = webpBytesOf(file);
-      const hash = bytes === null ? 'chybí' : await sha256Of(bytes);
-      if (hash !== measure.sha256) {
-        problems.push(`${KEY_NAMES[file] ?? file}: soubor ${hash}, měření ${measure.sha256}`);
-      }
-    }
     expect(limited(problems)).toEqual([]);
   });
 
@@ -167,7 +148,7 @@ describe('#153 AC1: tlačítka alba a malování mají nové ikony', () => {
     expect(limited(problems)).toEqual([]);
   });
 
-  it('žádná nová ikona se nepodobá nástrojům v panelu, domečku, kolečku, Zpět ani klíči (rozdíl aspoň 25 %)', () => {
+  it('žádná nová ikona se nepodobá nástrojům v panelu, domečku, kolečku ani Zpět (rozdíl aspoň 25 %)', () => {
     const problems: string[] = [];
     const others = otherIconGrids();
     for (const icon of ACTION_ICONS) {

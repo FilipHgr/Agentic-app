@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import type { KeyReward } from '../../src/shared/logic/keyRewards';
 import {
-  KEY_REWARD_APPEAR_MS,
+  GOAL_MELODY_END_MS,
   MARKER_ARRIVAL_MS,
   STARS_LANDED_MS,
 } from '../../src/shared/logic/mapAnimation';
@@ -11,7 +10,6 @@ import type { MapCardFlow } from '../../src/shared/logic/mapCardFlow';
 import type { MapSoundName } from '../../src/shared/logic/mapSounds';
 import { MAP_SHOW_MS, MAP_STEPS } from '../../src/shared/logic/progressMap';
 import type { MapProgress } from '../../src/shared/logic/progressMap';
-import { KEY_REWARDS_AREA, openKeyRewards } from '../../src/shared/storage/keyRewardsStorage';
 import {
   LEGACY_MAP_GAME_ID,
   MAP_PROGRESS_AREA,
@@ -24,7 +22,7 @@ import { DeviceStorage } from './profileFixtures';
 /**
  * Testy k #193 AC1, AC2 a AC4: karta s mapou po plné řadě je společná
  * všem hrám s hvězdičkami (`mapCardFlow.ts`). Každá „hra“ je tu jedno
- * sezení karty nad mapou a klíči aktivního profilu, jak je stránka dá hře
+ * sezení karty nad mapou aktivního profilu, jak ji stránka dá hře
  * při spuštění; časy jsou stejné jako v Počítání (#145, #154), chování
  * Počítání a Znamének ověřují testy her.
  */
@@ -71,7 +69,7 @@ interface GameCard {
   readonly events: string[];
 }
 
-/** Jedno spuštění hry s kartou mapy nad mapou a klíči aktivního profilu stránky `page`. */
+/** Jedno spuštění hry s kartou mapy nad mapou aktivního profilu stránky `page`. */
 function launchGame(page: ProfileStore): GameCard {
   const clock = new Clock();
   const sounds: Array<{ readonly name: MapSoundName; readonly atMs: number }> = [];
@@ -81,7 +79,6 @@ function launchGame(page: ProfileStore): GameCard {
       page.gameStorage(MAP_PROGRESS_AREA),
       page.gameStorage(LEGACY_MAP_GAME_ID),
     ),
-    keyRewards: openKeyRewards(page.gameStorage(KEY_REWARDS_AREA)),
     timers: clock,
     playSound: (name) => sounds.push({ name, atMs: clock.now() }),
     events: {
@@ -93,17 +90,21 @@ function launchGame(page: ProfileStore): GameCard {
   return { flow, clock, sounds, events };
 }
 
-/** Plná řada: krok, karta a karta se po 7 s sama zavře; vrátí, co dal cíl. */
-function fullRow(game: GameCard): KeyReward | null {
+/**
+ * Plná řada: krok, karta a karta se po 7 s sama zavře; vrátí, jestli
+ * značka došla do cíle.
+ */
+function fullRow(game: GameCard): boolean {
   game.flow.step();
   game.flow.show();
-  const reward = game.flow.goalKeyReward();
+  const reachedGoal = game.flow.shownMove()?.reachedGoal === true;
   game.clock.advance(MAP_SHOW_MS);
-  return reward;
+  return reachedGoal;
 }
 
-function halves(page: ProfileStore): number {
-  return openKeyRewards(page.gameStorage(KEY_REWARDS_AREA)).balance().halves;
+/** Kolik map má profil stránky `page` dokončených. */
+function completedMaps(page: ProfileStore): number {
+  return openMapProgress(page.gameStorage(MAP_PROGRESS_AREA)).load().completedMaps;
 }
 
 describe('#193 AC1: krok v jedné hře pokračuje v druhé', () => {
@@ -147,40 +148,40 @@ describe('#193 AC1: krok v jedné hře pokračuje v druhé', () => {
   });
 });
 
-describe('#193 AC4: půlka klíče za každou dokončenou mapu, ať ji dokončila kterákoli hra', () => {
-  it('mapy dokončené střídavě v obou hrách dají půlku za každou a cíl ukáže, co přibylo', () => {
+describe('#193 AC4: každá dokončená mapa se započte jednou, ať ji dokončila kterákoli hra', () => {
+  it('mapy dokončené střídavě v obou hrách se započtou každá jednou a cíl se ukáže v té, kde nastal', () => {
     const page = openProfiles(new DeviceStorage());
-    const rewards: Array<KeyReward | null> = [];
+    const goals: boolean[] = [];
     for (let row = 0; row < 2 * MAP_STEPS; row += 1) {
       // Hry se střídají po každé řadě.
-      rewards.push(fullRow(launchGame(page)));
+      goals.push(fullRow(launchGame(page)));
     }
-    expect(rewards).toEqual([null, null, 'half', null, null, 'wholeKey']);
-    expect(halves(page)).toBe(2);
+    expect(goals).toEqual([false, false, true, false, false, true]);
+    expect(completedMaps(page)).toBe(2);
   });
 
-  it('za stejnou mapu je půlka jen jednou, i když hra otevřená vedle ji vidí taky', () => {
+  it('stejná mapa se započte jen jednou, i když hra otevřená vedle ji vidí taky', () => {
     const page = openProfiles(new DeviceStorage());
     const first = launchGame(page);
     fullRow(first);
     fullRow(first);
     const other = launchGame(page);
-    expect(fullRow(first), 'cíl v první hře').toBe('half');
+    expect(fullRow(first), 'cíl v první hře').toBe(true);
     const again = launchGame(page);
-    expect(halves(page), 'otevření další hry půlku nepřidá').toBe(1);
-    expect(fullRow(other), 'druhá hra pokračuje další mapou').toBeNull();
-    expect(fullRow(again)).toBeNull();
-    expect(halves(page)).toBe(1);
+    expect(completedMaps(page), 'otevření další hry nic nepřidá').toBe(1);
+    expect(fullRow(other), 'druhá hra pokračuje další mapou').toBe(false);
+    expect(fullRow(again)).toBe(false);
+    expect(completedMaps(page)).toBe(1);
   });
 
-  it('mapy dokončené před #139 a v jiné hře se započtou jednou při otevření kterékoli hry', () => {
+  it('mapy dokončené před #139 a v jiné hře zůstanou při otevření kterékoli hry stejné', () => {
     const page = openProfiles(new DeviceStorage());
     const progress: MapProgress = { step: 1, completedMaps: 3 };
     openMapProgress(page.gameStorage(MAP_PROGRESS_AREA)).save(progress);
     launchGame(page);
-    expect(halves(page)).toBe(3);
+    expect(completedMaps(page)).toBe(3);
     launchGame(page);
-    expect(halves(page), 'další otevření nic nepřidá').toBe(3);
+    expect(completedMaps(page), 'další otevření nic nepřidá').toBe(3);
   });
 });
 
@@ -192,17 +193,24 @@ describe('#193 AC2: karta má v každé hře stejné časy jako v Počítání (
     return launchGame(page);
   }
 
-  it('hvězdičky doletí, značka dojde a v cíli zazní melodie a tón půlky klíče', () => {
+  it('hvězdičky doletí, značka dojde a v cíli zazní jen melodie cíle, bez klíče (#212)', () => {
     const game = beforeGoal();
     game.flow.step();
     game.flow.show();
-    expect(game.flow.goalKeyReward()).toBe('half');
+    expect(game.flow.shownMove()).toMatchObject({ reachedGoal: true });
     game.clock.advance(MAP_SHOW_MS);
     expect(game.events).toEqual(['shown', 'landed', 'hidden']);
-    expect(game.sounds).toEqual([
-      { name: 'mapGoal', atMs: MARKER_ARRIVAL_MS },
-      { name: 'keyReward', atMs: KEY_REWARD_APPEAR_MS },
-    ]);
+    expect(game.sounds).toEqual([{ name: 'mapGoal', atMs: MARKER_ARRIVAL_MS }]);
+  });
+
+  it('kartu v cíli jde ťuknutím zavřít, jakmile dozní melodie cíle (#212)', () => {
+    const game = beforeGoal();
+    game.flow.step();
+    game.flow.show();
+    game.clock.advance(GOAL_MELODY_END_MS - 1);
+    expect(game.flow.tap()).toBe('tooEarly');
+    game.clock.advance(1);
+    expect(game.flow.tap()).toBe('closed');
   });
 
   it('řada je prázdná, až když hvězdičky doletí do karty', () => {

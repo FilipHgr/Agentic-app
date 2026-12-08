@@ -33,7 +33,6 @@ import type { AlbumContents, AlbumPicture } from '../../../src/games/coloring/lo
 import { settleAlbumSwap } from '../../../src/games/coloring/logic/albumSwap';
 import { startPictureChoice } from '../../../src/games/coloring/logic/pictureChoice';
 import type { PictureChoice } from '../../../src/games/coloring/logic/pictureChoice';
-import type { PictureLocks } from '../../../src/games/coloring/logic/pictureLocks';
 import { loadPicturePreview } from '../../../src/games/coloring/logic/picturePreview';
 import type { RegionMap } from '../../../src/games/coloring/logic/regionMap';
 import { openColoring } from '../../../src/games/coloring/logic/savedPicture';
@@ -102,7 +101,6 @@ export interface LoadOptions {
    * (dočasný profil). Funkce dostane záznamy zařízení tohoto načtení.
    */
   readonly records?: ((device: GameRecords) => GameRecords) | undefined;
-  readonly locks?: PictureLocks;
 }
 
 /** Načtení stránky: nové úložiště, záznamy a výběr nad stejnými daty zařízení. */
@@ -124,7 +122,6 @@ export function loadGame(device: SwapDevice, options: LoadOptions = {}): GamePag
     records,
     storage,
     albumPictures: pictures,
-    ...(options.locks === undefined ? {} : { locks: options.locks }),
   });
   return { device, profile, storage, records, pictures, regions: twoHalves(), choice, clock };
 }

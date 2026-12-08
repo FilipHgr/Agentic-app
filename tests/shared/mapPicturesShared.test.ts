@@ -48,7 +48,7 @@ function controlledDownload(): {
 
 describe('#193 AC5: obrázky map jsou jen ve sdílené části', () => {
   it('žádná hra nemá vlastní obrázky map a hry s hvězdičkami ani půlky klíče u cíle', () => {
-    // Omalovánky mají vlastní klíč ukazatele klíčů (#140), mapu ne.
+    // Klíče od #212 nejsou nikde; i kdyby se vrátily, do her s hvězdičkami nepatří.
     const mapPictures = GAME_PICTURES.filter(
       (path) => /\/maps\//.test(path) || /\/(counting|compare)\/.*key-(head|blade)\./.test(path),
     );

@@ -4,9 +4,8 @@
  * nezdrželo snímek.
  *
  * Safari umí `decode()` zamítnout (`EncodingError`), i když se obrázek
- * načte, nebo slib nechat viset. Dřív to znamenalo „obrys se nestáhl“:
- * omalovánka byla bez obrysu, její stránku nešlo zkontrolovat a klíč ji
- * neodemkl (#140 AC2). Teď:
+ * načte, nebo slib nechat viset. Dřív to znamenalo „obrys se nestáhl“
+ * a omalovánka byla bez obrysu. Teď:
  *
  * - zamítnuté `decode()` u načteného obrázku (`complete` a nenulová šířka)
  *   je načtený obrázek,

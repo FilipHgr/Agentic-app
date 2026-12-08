@@ -2,15 +2,12 @@
  * Textury mapy postupu (#134), společné všem hrám s hvězdičkami (#193):
  * obrázek prostředí se stahuje až během hraní (`loadMapPicture`) a na
  * stránce jen jednou pro všechny hry a spuštění (`loadEachOnce`); každá
- * hra z něj udělá jen texturu. Symboly cíle a půlky klíče (#139) jsou
- * malé a načtou se se scénou (`preloadGoalSymbols`). Všechno jen ze stejné
- * stránky, adresy dává `logic/mapPictures.ts` a importy půlek klíče.
+ * hra z něj udělá jen texturu. Symboly cíle jsou malé a načtou se se
+ * scénou (`preloadGoalSymbols`). Všechno jen ze stejné stránky, adresy
+ * dává `logic/mapPictures.ts`.
  */
 
 import Phaser from 'phaser';
-
-import keyBladeUrl from '../icons/key-blade.webp?no-inline';
-import keyHeadUrl from '../icons/key-head.webp?no-inline';
 
 import { loadEachOnce } from '../logic/loadOnce';
 import type { MapPictureId } from '../logic/mapPictureLoading';
@@ -29,15 +26,7 @@ export function goalSymbolTextureKey(theme: MapThemeId): string {
   return `progressMapGoal:${theme}`;
 }
 
-/**
- * Půlky vodorovného klíče (#139, návrh B z ElevenLabs): levá hlava s hvězdou
- * po spoj skládačky a pravý dřík se zuby. Oba obrázky mají stejný rozměr
- * celého klíče, takže položené přes sebe dají celý klíč.
- */
-const KEY_HEAD_TEXTURE = 'progressMapKey:head';
-const KEY_BLADE_TEXTURE = 'progressMapKey:blade';
-
-/** Načte symboly cíle všech 5 map a půlky klíče; volá se v `preload` scény. */
+/** Načte symboly cíle všech 5 map; volá se v `preload` scény. */
 export function preloadGoalSymbols(scene: Phaser.Scene): void {
   for (const theme of MAP_THEMES) {
     scene.load.svg(goalSymbolTextureKey(theme), MAP_GOAL_SYMBOLS[theme].url, {
@@ -45,19 +34,6 @@ export function preloadGoalSymbols(scene: Phaser.Scene): void {
       height: GOAL_SYMBOL_PIXELS,
     });
   }
-  scene.load.image(KEY_HEAD_TEXTURE, keyHeadUrl);
-  scene.load.image(KEY_BLADE_TEXTURE, keyBladeUrl);
-}
-
-/**
- * Klíče textur levé (hlava) a pravé (dřík) půlky klíče, nebo `null`, když
- * se některá nenačetla (klíč se pak ukáže jako emoji, viz `GoalKeyBadge`).
- */
-export function keyHalfTextures(scene: Phaser.Scene): { head: string; blade: string } | null {
-  if (!scene.textures.exists(KEY_HEAD_TEXTURE) || !scene.textures.exists(KEY_BLADE_TEXTURE)) {
-    return null;
-  }
-  return { head: KEY_HEAD_TEXTURE, blade: KEY_BLADE_TEXTURE };
 }
 
 /** Stáhne obrázek ze stejné stránky; slib odmítne, když se nestáhl nebo nejde přečíst. */

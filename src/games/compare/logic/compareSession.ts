@@ -37,7 +37,7 @@
  * Mapa postupu (#193): po odchodu Rudyho melodie a konfety a za
  * `CELEBRATION_TO_MAP_MS` karta se společnou mapou profilu, stejně a se
  * stejnými časy jako v Počítání (sdílené `mapCardFlow.ts`): hvězdičky
- * z řady doletí do karty, značka dojde o krok dál, v cíli půlka klíče,
+ * z řady doletí do karty, značka dojde o krok dál, cíl slaví,
  * karta se zavře ťuknutím po doběhnutí animace nebo sama po 7 s a teprve
  * potom přijde nový příklad. Krok se započte a uloží hned po 10.
  * hvězdičce. Nastavení kartu zavře; když hvězdičky ještě nedoletěly,
@@ -49,7 +49,6 @@
  * a nerozpoznaný zápis chyba nejsou.
  */
 
-import type { KeyReward, KeyRewards } from '../../../shared/logic/keyRewards';
 import { CELEBRATION_TO_MAP_MS, createMapCardFlow } from '../../../shared/logic/mapCardFlow';
 import type { MapTapOutcome } from '../../../shared/logic/mapCardFlow';
 import { MAP_SHOW_MS } from '../../../shared/logic/progressMap';
@@ -158,8 +157,6 @@ export interface CompareSessionOptions {
   readonly attachSettingsGear?: ((open: () => void) => () => void) | undefined;
   /** Panda Rudy (#181, #186); bez ní oslava začne hned po 10. hvězdičce. */
   readonly rudy?: CompareRudy | undefined;
-  /** Klíče aktivního profilu od stránky (#139, #193); bez nich mapa klíč nedává. */
-  readonly keyRewards?: KeyRewards | undefined;
   /** Mapa postupu aktivního profilu, společná všem hrám (#193); bez ní jen v paměti. */
   readonly mapProgress?: MapProgressStore | undefined;
   readonly onChange?: ((change: CompareChange) => void) | undefined;
@@ -180,8 +177,6 @@ export interface CompareSession {
   mapProgress(): MapProgress;
   /** Krok, který právě ukazuje karta s mapou; `null`, když karta není vidět. */
   shownMap(): MapMove | null;
-  /** Co dal cíl, který karta právě ukazuje (#139), jinak `null`. */
-  goalKeyReward(): KeyReward | null;
   /**
    * Je příklad i s ovládáním (tlačítka znamének, plocha na psaní) schovaný,
    * protože je vidět karta s mapou (#193)? Jinak by vyčníval po stranách karty.
@@ -267,11 +262,10 @@ export function createCompareSession(options: CompareSessionOptions): CompareSes
     notify({ kind: 'celebrationEnded' });
   };
 
-  // Karta s mapou po oslavě, krok na společné mapě profilu a půlka klíče za
-  // dokončenou mapu jsou stejné jako v Počítání (#193 AC2, AC4).
+  // Karta s mapou po oslavě a krok na společné mapě profilu jsou stejné
+  // jako v Počítání (#193 AC2).
   const mapCard = createMapCardFlow({
     mapProgress: options.mapProgress ?? openMapProgress(undefined),
-    keyRewards: options.keyRewards,
     timers,
     playSound: (name) => sounds.play(name),
     events: {
@@ -490,7 +484,6 @@ export function createCompareSession(options: CompareSessionOptions): CompareSes
     isCelebrating: () => phase === 'celebrating' && choice === null,
     mapProgress: () => mapCard.mapProgress(),
     shownMap: () => mapCard.shownMove(),
-    goalKeyReward: () => mapCard.goalKeyReward(),
     problemHidden: () => mapCard.shownMove() !== null,
     tapMap: () => (choice === null ? mapCard.tap() : 'ignored'),
     settings: () => settings,

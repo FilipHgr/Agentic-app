@@ -9,8 +9,8 @@ import { layoutProgressMapCard } from '../../../src/shared/logic/progressMapCard
 import { MAP_PROGRESS_KEY, loadMapProgress } from '../../../src/shared/storage/mapProgressStorage';
 import { IPAD_WINDOWS, PHONE_PORTRAIT_WINDOWS, viewportOf } from '../../shared/viewportFixtures';
 import { DeviceStorage } from '../../shared/profileFixtures';
-import { enterCountingOn, fillRow, keysOf, openPage, waitForMap } from './keyRewardFakes';
-import type { KeyedCounting } from './keyRewardFakes';
+import { enterCountingOn, fillRow, openPage, waitForMap } from './profileMapFakes';
+import type { ProfileCounting } from './profileMapFakes';
 import { WRITING_SETTINGS, correctAnswerOf, enterCounting, testDevice } from './sessionFakes';
 import type { TestDevice, TestSession } from './sessionFakes';
 
@@ -20,7 +20,7 @@ import type { TestDevice, TestSession } from './sessionFakes';
  * a dřívější ťuknutí nic nezmění ani netrestá (AC4), zavírací ťuknutí
  * nezadá odpověď a druhé nic nezdvojí (AC5), nastavení, domeček a další
  * plná řada (AC6). Falešné časovače, zvuky a stránka jsou ze
- * `sessionFakes.ts` a `keyRewardFakes.ts`, čas se posouvá po 1 ms.
+ * `sessionFakes.ts` a `profileMapFakes.ts`, čas se posouvá po 1 ms.
  *
  * Navržené rozhraní `CountingSession` (navíc k dnešnímu):
  * - `tapMap(): MapTapOutcome`, `type MapTapOutcome = 'closed' | 'tooEarly'
@@ -50,7 +50,7 @@ function advanceUntil(test: TestSession, condition: () => boolean, limitMs: numb
   return null;
 }
 
-/** Zařízení s uloženou mapou (bez klíčů stránky). */
+/** Zařízení s uloženou mapou (bez stránky). */
 function deviceWithMap(map: MapProgress): TestDevice {
   const device = testDevice();
   device.storage.setItem(MAP_PROGRESS_KEY, serializeMapProgress(map));
@@ -71,25 +71,25 @@ function showCard(test: TestSession): ShownCard {
   if (move === null) {
     throw new Error('karta se neukázala');
   }
-  return { move, closableMs: mapClosableFromMs(move, test.session.goalKeyReward()) };
+  return { move, closableMs: mapClosableFromMs(move) };
 }
 
-/** Karta na zastávce (start → 1. zastávka), bez klíčů. */
+/** Karta na zastávce (start → 1. zastávka). */
 function stopCard(): { test: TestSession; device: TestDevice; card: ShownCard } {
   const device = testDevice();
   const test = enterCounting(device);
   return { test, device, card: showCard(test) };
 }
 
-/** Karta v cíli s klíči stránky; `completedMaps` 0 dá půlku, 1 celý klíč. */
-function goalCardWithKeys(completedMaps: number): { test: KeyedCounting; card: ShownCard } {
+/** Karta v cíli s mapou profilu od stránky (`completedMaps` map hotových dřív). */
+function goalCardOnProfile(completedMaps: number): { test: ProfileCounting; card: ShownCard } {
   const page = openPage(new DeviceStorage());
   const test = enterCountingOn(page, { step: MAP_STEPS - 1, completedMaps });
   return { test, card: showCard(test) };
 }
 
-/** Karta v cíli, za který se půlka nepřičte (hra bez klíčů stránky). */
-function goalCardWithoutKey(): { test: TestSession; card: ShownCard } {
+/** Karta v cíli s mapou v úložišti hry (bez stránky). */
+function goalCardWithoutPage(): { test: TestSession; card: ShownCard } {
   const test = enterCounting(deviceWithMap({ step: MAP_STEPS - 1, completedMaps: 0 }));
   return { test, card: showCard(test) };
 }
@@ -101,9 +101,9 @@ interface CardCase {
 
 const CARD_CASES: readonly CardCase[] = [
   { label: 'krok na zastávku', open: stopCard },
-  { label: 'cíl s půlkou klíče', open: () => goalCardWithKeys(0) },
-  { label: 'cíl s celým klíčem', open: () => goalCardWithKeys(1) },
-  { label: 'cíl bez půlky klíče', open: goalCardWithoutKey },
+  { label: 'první cíl na mapě profilu', open: () => goalCardOnProfile(0) },
+  { label: 'druhý cíl na mapě profilu', open: () => goalCardOnProfile(1) },
+  { label: 'cíl bez stránky', open: goalCardWithoutPage },
 ];
 
 describe('#145 AC3: karta zůstane otevřená 7 s a pak se sama zavře', () => {
@@ -120,12 +120,6 @@ describe('#145 AC3: karta zůstane otevřená 7 s a pak se sama zavře', () => {
       expect(test.session.starCount(), 'prázdná řada').toBe(0);
     });
   }
-
-  it('cíl s půlkou: půlka je u cíle vidět, dokud je karta otevřená', () => {
-    const { test } = goalCardWithKeys(0);
-    test.timers.advance(CARD_OPEN_MS - 10);
-    expect(test.session.goalKeyReward()).toBe('half');
-  });
 });
 
 describe('#145 AC4: ťuknutí kartu zavře až po doběhnutí animace', () => {
@@ -166,13 +160,12 @@ describe('#145 AC4: ťuknutí kartu zavře až po doběhnutí animace', () => {
     }
   });
 
-  it('předčasné ťuknutí netrestá: žádný zvuk chyby, krok, klíč ani příklad se nezmění', () => {
+  it('předčasné ťuknutí netrestá: žádný zvuk chyby, krok ani příklad se nezmění', () => {
     const page = openPage(new DeviceStorage());
     const test = enterCountingOn(page, { step: MAP_STEPS - 1, completedMaps: 0 });
     showCard(test);
     const progress = test.session.mapProgress();
     const problem = test.session.problem();
-    const reward = test.session.goalKeyReward();
     const soundsBefore = test.sounds.played.length;
 
     for (let tap = 0; tap < 5; tap += 1) {
@@ -184,8 +177,6 @@ describe('#145 AC4: ťuknutí kartu zavře až po doběhnutí animace', () => {
     expect(test.session.wrongAnswers()).toBe(0);
     expect(test.session.mapProgress()).toEqual(progress);
     expect(test.session.problem()).toEqual(problem);
-    expect(test.session.goalKeyReward()).toBe(reward);
-    expect(keysOf(page).balance().halves).toBe(1);
   });
 
   it('ťuknutí, když karta není vidět, nic neudělá', () => {
@@ -207,7 +198,6 @@ describe('#145 AC4: ťuknutí kartu zavře až po doběhnutí animace', () => {
       test.timers.runAll();
 
       expect(test.session.shownMap(), label).toBeNull();
-      expect(test.session.goalKeyReward(), label).toBeNull();
       expect(test.session.round().solved, label).toBe(false);
       expect(test.session.starCount(), label).toBe(0);
     }
@@ -277,7 +267,7 @@ describe('#145 AC5: zavírací ťuknutí nezadá odpověď a druhé ťuknutí ni
 });
 
 describe('#145 AC6: nastavení, domeček a další plná řada', () => {
-  it('nastavení během karty: karta zmizí bez chyby, krok i klíč zůstanou a karta se už neukáže', () => {
+  it('nastavení během karty: karta zmizí bez chyby, krok zůstane a karta se už neukáže', () => {
     const page = openPage(new DeviceStorage());
     const test = enterCountingOn(page, { step: MAP_STEPS - 1, completedMaps: 0 });
     showCard(test);
@@ -292,7 +282,6 @@ describe('#145 AC6: nastavení, domeček a další plná řada', () => {
 
     expect(test.session.shownMap(), 'po zavření nastavení se karta neukáže').toBeNull();
     expect(test.session.mapProgress()).toEqual({ step: MAP_STEPS, completedMaps: 1 });
-    expect(keysOf(page).balance().halves, 'půlka klíče zůstane').toBe(1);
   });
 
   it('odchod domečkem během karty: karta zmizí bez chyby, krok zůstane a karta se už neukáže', () => {

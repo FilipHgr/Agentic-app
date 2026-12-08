@@ -180,7 +180,7 @@ function markerOn(layout: ProgressMapLayout, step: number): { x: number; y: numb
   return markerPointAt(layout, move, Number.MAX_SAFE_INTEGER);
 }
 
-/** Mapa `theme` v kartě se značkou na kroku `step`; v cíli i slavící cíl a klíč. */
+/** Mapa `theme` v kartě se značkou na kroku `step`; v cíli i slavící cíl. */
 function mapScene(testCase: CardCase, themeIndex: number, step: number): LayoutScene {
   const theme = MAP_THEMES[themeIndex] ?? MAP_THEMES[0];
   const { card } = testCase;
@@ -192,7 +192,7 @@ function mapScene(testCase: CardCase, themeIndex: number, step: number): LayoutS
   });
   const marker = markerOn(layout, step);
   const markerSize = layout.markerSize * DRAWN_MARKER_SCALE;
-  const { goalSymbol, goalCelebration, goalKey } = layout;
+  const { goalSymbol, goalCelebration } = layout;
   const items: LayoutItem[] = [
     ...cornerItems(testCase.window),
     ...places,
@@ -203,19 +203,13 @@ function mapScene(testCase: CardCase, themeIndex: number, step: number): LayoutS
     { name: 'značka', box: toCss(box(marker.x, marker.y, markerSize, markerSize), area) },
   ];
   if (step === MAP_STEPS) {
-    items.push(
-      {
-        name: 'slavící cíl',
-        box: toCss(
-          box(goalCelebration.x, goalCelebration.y, goalCelebration.size, goalCelebration.size),
-          area,
-        ),
-      },
-      {
-        name: 'štítek klíče',
-        box: toCss(box(goalKey.x, goalKey.y, goalKey.width, goalKey.height), area),
-      },
-    );
+    items.push({
+      name: 'slavící cíl',
+      box: toCss(
+        box(goalCelebration.x, goalCelebration.y, goalCelebration.size, goalCelebration.size),
+        area,
+      ),
+    });
   }
   const own = placeName(step);
   // Značka stojí na svém místě; v cíli smí překrýt i symbol a záři cíle (#133, #135).
@@ -297,7 +291,7 @@ describe('#193 AC6: karta s mapou ve Znaménkách leží podle pravidel z Počí
 
 describe('#193 AC6: celá mapa leží uvnitř karty ve všech oknech, na 5 mapách a v krocích 0–3', () => {
   for (const [ruleName, rule] of Object.entries(LAYOUT_RULES)) {
-    it(`${ruleName}: místa, symbol cíle, značka, slavící cíl a klíč v kartě`, () => {
+    it(`${ruleName}: místa, symbol cíle, značka a slavící cíl v kartě`, () => {
       expect(SCENES.length).toBe(WINDOWS.length * MAP_THEMES.length * (MAP_STEPS + 1));
       for (const scene of SCENES) {
         expect(rule(scene), scene.label).toEqual([]);

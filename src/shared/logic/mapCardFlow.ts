@@ -1,30 +1,19 @@
 /**
- * Karta s mapou postupu po plné řadě hvězdiček (#87, #135, #139, #145,
- * #154), společná všem hrám s hvězdičkami (#193): Počítání i Znaménka ji
+ * Karta s mapou postupu po plné řadě hvězdiček (#87, #135, #145, #154),
+ * společná všem hrám s hvězdičkami (#193): Počítání, Znaménka i Autobus ji
  * řídí stejně, se stejnými časy. Hra jen řekne, kdy se řada zaplnila
  * (`step`) a kdy po oslavě ukázat kartu (`show`); o krok na mapě, uložení,
- * půlku klíče, zvuky mapy, dolet hvězdiček, zavření ťuknutím i samo po 7 s
- * se postará tahle část.
+ * zvuky mapy, dolet hvězdiček, zavření ťuknutím i samo po 7 s se postará
+ * tahle část. Cíl mapy nic nedává, jen slaví (#212: klíče nejsou).
  *
  * Mapa patří profilu, ne hře (#193 AC1): krok se připočte k mapě, kterou
  * stránka dala (`MapProgressStore`), a ta se čte znovu při každém kroku.
- * Dokončená mapa se hned nahlásí klíčům profilu (`KeyRewards`) počtem
- * dokončených map na společné mapě, takže za stejnou mapu je půlka jen
- * jednou, ať ji dokončila kterákoli hra (#193 AC4). Při otevření hry se
- * počet nahlásí taky, aby se dřív nezapočtené mapy (i z doby před #139)
- * započetly jednou a bez animace.
  *
  * Časovače i zvuky dá hra; po `leave` se nic nenaplánuje, nezahraje ani
  * neuloží. Čistý TypeScript bez Phaseru.
  */
 
-import type { KeyReward, KeyRewards } from './keyRewards';
-import {
-  KEY_REWARD_APPEAR_MS,
-  MARKER_ARRIVAL_MS,
-  mapClosableFromMs,
-  STARS_LANDED_MS,
-} from './mapAnimation';
+import { MARKER_ARRIVAL_MS, mapClosableFromMs, STARS_LANDED_MS } from './mapAnimation';
 import type { MapSoundName } from './mapSounds';
 import { mapShowMs, stepOnMap } from './progressMap';
 import type { MapMove, MapProgress, MapProgressStore } from './progressMap';
@@ -69,10 +58,8 @@ export interface MapCardEvents {
 export interface MapCardFlowOptions {
   /** Mapa aktivního profilu od stránky (#193); bez stránky jen v paměti. */
   readonly mapProgress: MapProgressStore;
-  /** Klíče aktivního profilu (#139); bez nich mapa klíč nedává. */
-  readonly keyRewards?: KeyRewards | undefined;
   readonly timers: MapCardTimers;
-  /** Zvuky mapy (krok, cíl, půlka klíče), tóny jsou v `mapSounds.ts`. */
+  /** Zvuky mapy (krok, cíl), tóny jsou v `mapSounds.ts`. */
   readonly playSound: (name: MapSoundName) => void;
   readonly events: MapCardEvents;
 }
@@ -82,21 +69,11 @@ export interface MapCardFlow {
   mapProgress(): MapProgress;
   /** Krok, který karta právě ukazuje; `null`, když karta není vidět. */
   shownMove(): MapMove | null;
-  /**
-   * Co dal cíl, který karta právě ukazuje (#139): `'half'` půlku klíče,
-   * `'wholeKey'` druhou půlku do celého klíče. `null` mimo obrazovku cíle
-   * a když cíl nic nedal (mapa už započtená, třeba v druhém panelu).
-   */
-  goalKeyReward(): KeyReward | null;
   /** Čeká krok za plnou řadu na ukázání? */
   hasMoveToShow(): boolean;
   /** Je vidět karta, nebo se právě zavřela ťuknutím, takže se neodpovídá (#145 AC5)? */
   blocksAnswers(): boolean;
-  /**
-   * Plná řada: krok na mapě se započte a uloží hned, ještě před oslavou
-   * (#87 AC4). Došla-li značka do cíle, nahlásí se hned i dokončená mapa,
-   * aby přerušení obrazovky cíle půlku klíče nevzalo (#139 AC3).
-   */
+  /** Plná řada: krok na mapě se započte a uloží hned, ještě před oslavou (#87 AC4). */
   step(): void;
   /**
    * Ukáže kartu s krokem za plnou řadu (#154): hvězdičky do ní doletí,
@@ -120,18 +97,12 @@ export interface MapCardFlow {
   leave(): void;
 }
 
-/** Krok a co za něj dal cíl, jak čekají na ukázání. */
-interface MoveToShow {
-  readonly move: MapMove;
-  readonly keyReward: KeyReward | null;
-}
-
 export function createMapCardFlow(options: MapCardFlowOptions): MapCardFlow {
   const { mapProgress, timers, playSound, events } = options;
   let left = false;
   let map: MapProgress = mapProgress.load();
-  let moveToShow: MoveToShow | null = null;
-  let shown: MoveToShow | null = null;
+  let moveToShow: MapMove | null = null;
+  let shown: MapMove | null = null;
   /** Doletěly už hvězdičky do ukázané karty? */
   let starsLanded = false;
   /** Doběhla už animace ukázané karty, takže ji ťuknutí zavře (#145 AC4)? */
@@ -167,23 +138,6 @@ export function createMapCardFlow(options: MapCardFlowOptions): MapCardFlow {
     answersPaused = false;
   }
 
-  /**
-   * Nahlásí stránce počet dokončených map a vrátí, co tím dítě dostalo.
-   * Klíče jsou cizí kód stránky: když selžou, dítě hraje dál bez půlky
-   * a nevidí chybu (#139 AC6).
-   */
-  function reportCompletedMaps(completedMaps: number): KeyReward | null {
-    if (options.keyRewards === undefined) {
-      return null;
-    }
-    try {
-      return options.keyRewards.reportCompletedMaps(completedMaps);
-    } catch {
-      // Selhání klíčů nesmí zastavit mapu ani další příklad.
-      return null;
-    }
-  }
-
   function hide(): void {
     shown = null;
     starsLanded = false;
@@ -196,14 +150,9 @@ export function createMapCardFlow(options: MapCardFlowOptions): MapCardFlow {
     events.onStarsLanded();
   }
 
-  // Mapy dokončené dřív (i před #139 a v jiné hře) se započtou hned, jednou
-  // a bez animace (#139 AC5); dřív započtené mapy klíče nepřidají (AC3).
-  reportCompletedMaps(map.completedMaps);
-
   return {
     mapProgress: () => map,
-    shownMove: () => shown?.move ?? null,
-    goalKeyReward: () => shown?.keyReward ?? null,
+    shownMove: () => shown,
     hasMoveToShow: () => moveToShow !== null,
     blocksAnswers: () => shown !== null || answersPaused,
 
@@ -215,30 +164,24 @@ export function createMapCardFlow(options: MapCardFlowOptions): MapCardFlow {
       const result = stepOnMap(mapProgress.load());
       map = result.progress;
       mapProgress.save(map);
-      const keyReward = result.move.reachedGoal ? reportCompletedMaps(map.completedMaps) : null;
-      moveToShow = { move: result.move, keyReward };
+      moveToShow = result.move;
     },
 
     show(): boolean {
-      const toShow = moveToShow;
+      const move = moveToShow;
       moveToShow = null;
-      if (left || toShow === null) {
+      if (left || move === null) {
         return false;
       }
-      shown = toShow;
+      shown = move;
       starsLanded = false;
       closable = false;
       events.onShown();
-      const { move, keyReward } = toShow;
       schedule(STARS_LANDED_MS, landStars);
       // Zvuk zazní, až po doletu hvězdiček značka na novém místě zastaví
       // (#135 AC2, AC3); melodie cíle tak začne až po melodii oslavy (#154 AC3).
       schedule(MARKER_ARRIVAL_MS, () => playSound(move.reachedGoal ? 'mapGoal' : 'mapStep'));
-      if (keyReward !== null) {
-        // Tón půlky klíče až po melodii cíle, spolu s půlkou (#139 AC2).
-        schedule(KEY_REWARD_APPEAR_MS, () => playSound('keyReward'));
-      }
-      schedule(mapClosableFromMs(move, keyReward), () => {
+      schedule(mapClosableFromMs(move), () => {
         closable = true;
       });
       schedule(mapShowMs(move), hide);

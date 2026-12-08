@@ -25,17 +25,17 @@ import type { ArcCase } from './mapPathHelpers';
  * Testy k #146 AC2: pruh cesty po oblouku, široký jako nakreslená značka
  * (i s okrajem a poskočením, jako v #136 AC2), se v kartě (#145) ve všech
  * oknech mapy z #133 AC7 a na 5 mapách nepřekrývá s místy (kromě dvou
- * krajních míst úseku), se symbolem cíle a slavícím cílem, s místem klíče,
+ * krajních míst úseku), se symbolem cíle a slavícím cílem,
  * s plochami kousků prostředí, s rohem kolečka a domečku, výřezem a lištou
  * a nevyčnívá z plochy mapy (karty).
  *
  * Pruh je všechno, kudy projde kruh značky, když jde po oblouku; měří se
  * v CSS px v bodech oblouku nejvýš 1 CSS px od sebe. Místa a slavící cíl
- * jsou kruhy (tak se kreslí), klíč, kousky prostředí a rohy obdélníky.
- * Pravidla míst, klíče a prostředí (#133 AC7, #134 AC2, #135 AC3, #136 AC2,
- * #139 AC2) hlídají jejich vlastní testy; místa se smějí posunout.
+ * jsou kruhy (tak se kreslí), kousky prostředí a rohy obdélníky.
+ * Pravidla míst a prostředí (#133 AC7, #134 AC2, #135 AC3, #136 AC2)
+ * hlídají jejich vlastní testy; místa se smějí posunout.
  *
- * Kroky 0–3: pruh, místa, cíl, klíč i prostředí na kroku značky nezávisí
+ * Kroky 0–3: pruh, místa, cíl i prostředí na kroku značky nezávisí
  * (rozložení mapy kreslí vždy celou cestu), proto se každá mapa měří
  * jednou; značka stojící na místě patří k místu (hlídá #133 AC7).
  * Konec pruhu u cíle (kde stojí značka v cíli) smí slavící cíl překrýt,
@@ -175,20 +175,6 @@ describe('#146 AC2: pruh cesty široký jako značka se v kartě s ničím nepř
         () => obstacles,
         (segment, point) => isUnderMarkerInGoal(arc, segment, point),
       );
-      expect(hits, arc.label).toEqual([]);
-    }
-  });
-
-  it('pruh cesty nepřekryje místo klíče u cíle (#139 AC2)', () => {
-    for (const arc of arcCases()) {
-      const key = arc.layout.goalKey;
-      const keyBox: Box = {
-        left: arc.area.offsetX + (key.x - key.width / 2) * arc.area.scale,
-        right: arc.area.offsetX + (key.x + key.width / 2) * arc.area.scale,
-        top: arc.area.offsetY + (key.y - key.height / 2) * arc.area.scale,
-        bottom: arc.area.offsetY + (key.y + key.height / 2) * arc.area.scale,
-      };
-      const hits = pruhHits(arc, () => [{ name: 'štítek klíče', box: keyBox }]);
       expect(hits, arc.label).toEqual([]);
     }
   });

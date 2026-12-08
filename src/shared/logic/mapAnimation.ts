@@ -6,12 +6,9 @@
  * a v cíli se symbol zvětší, zazáří a přijdou konfety.
  * Vše plyne jen z času a kroku, ne z rozložení, takže po otočení zařízení
  * značka pokračuje ze stejného dílu cesty a dojde ve stejném čase (AC4).
- * Po melodii cíle se u cíle objeví půlka klíče (#139 AC2), a když tím
- * vznikne celý klíč, přiletí k ní druhá půlka a spojí se.
  * Čistý TypeScript bez Phaseru; kreslí scéna, zvuky pouští sezení.
  */
 
-import type { KeyReward } from './keyRewards';
 import { MAP_SOUNDS, soundLengthSeconds } from './mapSounds';
 import type { MapMove } from './progressMap';
 import type { MapPoint, ProgressMapLayout } from './progressMapLayout';
@@ -288,80 +285,17 @@ export function goalCelebrationAt(move: MapMove, elapsedMs: number): GoalCelebra
 }
 
 /**
- * Kdy se u cíle objeví půlka klíče a zazní její tón, ms od ukázání mapy
- * (#139 AC2): až dohraje melodie cíle, která začne, když značka dojde.
+ * Kdy dohraje melodie cíle, ms od ukázání mapy: melodie začne, když
+ * značka dojde do cíle.
  */
-export const KEY_REWARD_APPEAR_MS =
+export const GOAL_MELODY_END_MS =
   MARKER_ARRIVAL_MS + Math.ceil(soundLengthSeconds(MAP_SOUNDS.mapGoal) * 1000);
-
-/** Jak dlouho půlka klíče naskakuje (zvětšuje se z nuly). */
-export const KEY_REWARD_POP_MS = 350;
-
-/** Jak dlouho po objevení stojí půlky celého klíče od sebe, než se k sobě rozletí. */
-export const KEY_JOIN_DELAY_MS = 450;
-
-/** Jak dlouho se půlky celého klíče k sobě přibližují. */
-export const KEY_JOIN_MS = 600;
-
-/**
- * Kdy jsou půlky celého klíče spojené, ms od ukázání mapy (do 5 s od doletu
- * hvězdiček, nejvýš 5,6 s od ukázání, #145 AC3 posunuté podle #154 AC3).
- */
-export const KEY_JOINED_MS = KEY_REWARD_APPEAR_MS + KEY_JOIN_DELAY_MS + KEY_JOIN_MS;
-
-/** Jak vypadá půlka klíče u cíle v jednom okamžiku. */
-export interface KeyRewardMoment {
-  /** Půlka klíče je u cíle vidět. */
-  readonly visible: boolean;
-  /** Obě půlky jsou spojené v celý klíč (jen když cíl klíč dokončil). */
-  readonly joined: boolean;
-  /** Jak velká už je naskakující půlka: 0 před objevením, 1 celá. */
-  readonly popShare: number;
-  /** Jak daleko od sebe jsou půlky: 1 od sebe, 0 spojené; u půlky bez druhé 0. */
-  readonly separation: number;
-}
-
-/**
- * Půlka klíče u cíle v čase `elapsedMs` od ukázání mapy: objeví se po
- * melodii cíle a naskočí. U `'wholeKey'` se objeví obě půlky kousek od
- * sebe a pak se k sobě přiblíží a spojí. Všechno doběhne do 5,6 s od
- * ukázání (#145 AC3 posunuté o let hvězdiček, #154 AC3) a pak se nemění.
- */
-export function keyRewardMomentAt(reward: KeyReward, elapsedMs: number): KeyRewardMoment {
-  const sinceAppear = elapsedMs - KEY_REWARD_APPEAR_MS;
-  if (sinceAppear < 0) {
-    return {
-      visible: false,
-      joined: false,
-      popShare: 0,
-      separation: reward === 'wholeKey' ? 1 : 0,
-    };
-  }
-  const popShare = easeOut(clampShare(sinceAppear / KEY_REWARD_POP_MS));
-  if (reward === 'half') {
-    return { visible: true, joined: false, popShare, separation: 0 };
-  }
-  const joinShare = clampShare((sinceAppear - KEY_JOIN_DELAY_MS) / KEY_JOIN_MS);
-  return { visible: true, joined: joinShare >= 1, popShare, separation: 1 - easeInOut(joinShare) };
-}
 
 /**
  * Od kolika ms od ukázání karty ji ťuknutí zavře (#145 AC4): až doběhne
  * animace, tedy vždy až po letu hvězdiček (#154 AC3). Na zastávce, když
- * značka stojí a místo svítí; v cíli s půlkou klíče po jejím naskočení,
- * s celým klíčem po spojení půlek a v cíli, za který se půlka nepřičte
- * (`keyReward` `null`), po melodii cíle.
+ * značka stojí a místo svítí, v cíli po melodii cíle.
  */
-export function mapClosableFromMs(move: MapMove, keyReward: KeyReward | null): number {
-  if (!move.reachedGoal) {
-    return MARKER_ARRIVAL_MS;
-  }
-  if (keyReward === 'half') {
-    return KEY_REWARD_APPEAR_MS + KEY_REWARD_POP_MS;
-  }
-  if (keyReward === 'wholeKey') {
-    return KEY_JOINED_MS;
-  }
-  // Melodie cíle začne při dojití; půlka by se ukázala právě po ní.
-  return KEY_REWARD_APPEAR_MS;
+export function mapClosableFromMs(move: MapMove): number {
+  return move.reachedGoal ? GOAL_MELODY_END_MS : MARKER_ARRIVAL_MS;
 }

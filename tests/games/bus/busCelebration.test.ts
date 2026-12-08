@@ -6,7 +6,6 @@ import { STARS_LANDED_MS } from '../../../src/shared/logic/mapAnimation';
 import { MAP_SHOW_MS, MAP_STEPS } from '../../../src/shared/logic/progressMap';
 import type { MapProgress } from '../../../src/shared/logic/progressMap';
 import { STARS_PER_SET } from '../../../src/shared/logic/stars';
-import { KEY_REWARDS_AREA, openKeyRewards } from '../../../src/shared/storage/keyRewardsStorage';
 import {
   LEGACY_MAP_GAME_ID,
   MAP_PROGRESS_AREA,
@@ -20,8 +19,8 @@ import type { TestBus } from './busFakes';
 
 /**
  * Testy k #202 AC5: hvězdičky, oslava po 10 (Rudy, konfety, karta
- * společné mapy a klíč #193) jako u ostatních her matematiky. Mapu
- * a klíče dá hře stránka z úložiště aktivního profilu, jako při spuštění
+ * společné mapy #193) jako u ostatních her matematiky. Mapu dá hře
+ * stránka z úložiště aktivního profilu, jako při spuštění
  * z menu; krok z Autobusu se počítá do stejné mapy jako z Počítání
  * a Znamének.
  */
@@ -35,10 +34,6 @@ function mapOf(page: ProfileStore) {
   return openMapProgress(page.gameStorage(MAP_PROGRESS_AREA), page.gameStorage(LEGACY_MAP_GAME_ID));
 }
 
-function keysOf(page: ProfileStore) {
-  return openKeyRewards(page.gameStorage(KEY_REWARDS_AREA));
-}
-
 function openOn(page: ProfileStore, map?: MapProgress): MapBus {
   if (map !== undefined) {
     openMapProgress(page.gameStorage(MAP_PROGRESS_AREA)).save(map);
@@ -47,7 +42,6 @@ function openOn(page: ProfileStore, map?: MapProgress): MapBus {
   const test = openBus({
     storage: page.gameStorage('bus'),
     rudy,
-    keyRewards: keysOf(page),
     mapProgress: mapOf(page),
   });
   return { ...test, rudy, page };
@@ -123,7 +117,7 @@ describe('#202 AC5: po 10 hvězdičkách oslava s Rudym a kartou společné mapy
     expect(mapOf(page).load()).toMatchObject({ step: 2, completedMaps: 0 });
   });
 
-  it('v cíli mapy dá Autobus půlku klíče jako ostatní hry (#193)', () => {
+  it('v cíli mapy Autobus ukáže cíl a dokončí mapu jako ostatní hry, bez klíče (#193, #212)', () => {
     const page = freshPage();
     const game = openOn(page, { step: MAP_STEPS - 1, completedMaps: 0 });
     fillRow(game);
@@ -131,8 +125,9 @@ describe('#202 AC5: po 10 hvězdičkách oslava s Rudym a kartou společné mapy
     game.rudy.openPending();
     game.rudy.close();
     game.timers.advance(CELEBRATION_TO_MAP_MS);
-    expect(game.session.goalKeyReward()).toBe('half');
-    expect(keysOf(page).balance()).toMatchObject({ halves: 1, hasHalf: true });
+    expect(game.session.shownMap()).toMatchObject({ reachedGoal: true });
+    expect(mapOf(page).load()).toEqual({ step: MAP_STEPS, completedMaps: 1 });
+    expect(page.gameStorage('shared-keys').getItem('earned'), 'žádný záznam klíčů').toBeNull();
   });
 
   it('bez Rudyho (nestáhl se) jde oslava dál hned', () => {

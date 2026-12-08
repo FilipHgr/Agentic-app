@@ -17,7 +17,6 @@ import {
   recordingStorage,
   shownIds,
   swipe,
-  testLocks,
   testPictures,
   turnByArrow,
   turnToPage,
@@ -357,17 +356,6 @@ describe('#150 AC2: po návratu z malování je výběr na stránce, ze které d
     expect(choice.pickerPage()).toBe(1);
   });
 
-  it('po malování omalovánky odemčené klíčem na 2. stránce je výběr zase na 2. stránce', () => {
-    const locks = testLocks(['page-14'], 1);
-    const choice = enterPagedPicker(TWENTY_FIVE_PICTURES, { locks });
-    turnToPage(choice, 1);
-
-    expect(paintAndReturn(choice, 1), 'klíč odemkne a otevře 14. omalovánku').toBe('page-14');
-    expect(locks.spentKeys()).toBe(1);
-
-    expect(choice.pickerPage()).toBe(1);
-  });
-
   it('stránka se nikam neukládá: listování ani návrat z malování nic nezapíše do zařízení', () => {
     const storage = recordingStorage();
     const choice = enterPagedPicker(TWENTY_FIVE_PICTURES, { storage });
@@ -488,52 +476,21 @@ describe('#150 AC4: dotyky na výběru', () => {
     expect(choice.pickerPage()).toBe(0);
   });
 
-  it('zamčená omalovánka na 2. stránce bez klíče se zhoupne s tónem domečku jako v #140 a nic se nezmění', () => {
-    const locks = testLocks(['page-13', 'page-20'], 0);
-    const choice = enterPagedPicker(TWENTY_FIVE_PICTURES, { locks });
+  it('omalovánka na 2. stránce se otevře hned prvním ťuknutím, žádná není zamčená (#212)', () => {
+    const choice = enterPagedPicker(TWENTY_FIVE_PICTURES);
     turnToPage(choice, 1);
-
-    expect(choice.tapPreview(7)).toEqual({ kind: 'locked', index: 7, tones: HOME_WOBBLE_TONES });
-    expect(choice.screen()).toEqual({ kind: 'picker' });
-    expect(choice.pickerPage()).toBe(1);
-    expect(locks.isLocked({ id: 'page-20', version: 1 })).toBe(true);
-  });
-
-  it('ťuknutí prstem na zamčenou omalovánku bez klíče ji zhoupne stejně jako ťuknutí na náhled', () => {
-    const locks = testLocks(['page-13'], 0);
-    const choice = enterPagedPicker(TWENTY_FIVE_PICTURES, { locks });
-    turnToPage(choice, 1);
-
-    expect(swipe(choice, 2, 1, { place: 0 })).toEqual({
-      kind: 'locked',
-      index: 0,
-      tones: HOME_WOBBLE_TONES,
-    });
-    expect(choice.screen()).toEqual({ kind: 'picker' });
-  });
-
-  it('tah začatý na zamčené omalovánce nalistuje a neutratí klíč', () => {
-    const locks = testLocks(['page-01'], 1);
-    const choice = enterPagedPicker(TWENTY_FIVE_PICTURES, { locks });
-
-    expect(swipe(choice, -LONG_SWIPE, 0, { place: 0 }).kind).toBe('turned');
-    expect(locks.spentKeys()).toBe(0);
-    expect(locks.isLocked({ id: 'page-01', version: 1 })).toBe(true);
-  });
-
-  it('zamčená omalovánka na 2. stránce s klíčem se odemkne a otevře právě ta', () => {
-    const locks = testLocks(['page-20'], 1);
-    const choice = enterPagedPicker(TWENTY_FIVE_PICTURES, { locks });
-    turnToPage(choice, 1);
-    // Od #159 první ťuknutí pošle klíč do zámku, odemkne až druhé.
-    expect(choice.tapPreview(7)).toMatchObject({ kind: 'keyToLock', index: 7 });
-    choice.keyLanded();
 
     expect(choice.tapPreview(7)).toMatchObject({
-      kind: 'unlocked',
+      kind: 'open',
       index: 7,
       picture: { id: 'page-20', version: 1 },
     });
-    expect(locks.spentKeys()).toBe(1);
+  });
+
+  it('tah začatý na omalovánce nalistuje a nic neotevře', () => {
+    const choice = enterPagedPicker(TWENTY_FIVE_PICTURES);
+
+    expect(swipe(choice, -LONG_SWIPE, 0, { place: 0 }).kind).toBe('turned');
+    expect(choice.screen()).toEqual({ kind: 'picker' });
   });
 });

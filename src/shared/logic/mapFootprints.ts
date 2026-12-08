@@ -197,11 +197,10 @@ export function layoutMapFootprints(
 
 /**
  * Co stopy nesmí překrýt: značka stojící na kterémkoli místě, symbol
- * a slavící cíl, místo klíče (#139) a plochy a pruhy kousků prostředí (#136).
+ * a slavící cíl a plochy a pruhy kousků prostředí (#136).
  */
 function obstaclesOf(area: MapArea, theme: MapThemeId, map: ProgressMapLayout): Obstacles {
   const markerRadius = (map.markerSize * DRAWN_MARKER_SCALE) / 2;
-  const key = map.goalKey;
   const scenery = layoutMapScenery(area, theme, map).pieces.flatMap((piece) =>
     piece.lane ? [piece.sweep, piece.lane] : [piece.sweep],
   );
@@ -211,15 +210,7 @@ function obstaclesOf(area: MapArea, theme: MapThemeId, map: ProgressMapLayout): 
       { ...map.goalSymbol, radius: map.goalSymbol.size / 2 },
       { ...map.goalCelebration, radius: map.goalCelebration.size / 2 },
     ],
-    boxes: [
-      {
-        left: key.x - key.width / 2,
-        right: key.x + key.width / 2,
-        top: key.y - key.height / 2,
-        bottom: key.y + key.height / 2,
-      },
-      ...scenery,
-    ],
+    boxes: scenery,
   };
 }
 
@@ -317,7 +308,7 @@ function isPrintClear(print: PrintShape, obstacles: Obstacles, clearance: number
 
 /**
  * Nejdelší kus oblouku úseku, kde stopa na kterékoli straně nic
- * nepřekryje (značku na žádném místě, cíl, klíč ani prostředí).
+ * nepřekryje (značku na žádném místě, cíl ani prostředí).
  */
 function freeStretch(
   walk: PathWalk,

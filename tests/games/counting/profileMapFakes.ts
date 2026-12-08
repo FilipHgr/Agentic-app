@@ -10,9 +10,7 @@ import {
   openMapProgress,
 } from '../../../src/shared/storage/mapProgressStorage';
 import type { MapProgressStore } from '../../../src/shared/logic/progressMap';
-import type { KeyRewards } from '../../../src/shared/logic/keyRewards';
 import type { KeyValueStorage } from '../../../src/shared/storage/keyValueStorage';
-import { KEY_REWARDS_AREA, openKeyRewards } from '../../../src/shared/storage/keyRewardsStorage';
 import { openProfiles } from '../../../src/shared/storage/profileStorage';
 import type { ProfileStore } from '../../../src/shared/storage/profileStorage';
 import { DeviceStorage } from '../../shared/profileFixtures';
@@ -31,12 +29,10 @@ import type { TestSession } from './sessionFakes';
 import { SETTINGS_KEY } from './storageFakes';
 
 /**
- * Pomůcky pro testy klíčů za dokončené mapy v Počítání (#139). Stránka
+ * Pomůcky pro testy mapy postupu profilu v Počítání (#193). Stránka
  * (`openProfiles` nad úložištěm zařízení) dá hře úložiště Počítání
- * aktivního profilu a klíče aktivního profilu
- * (`openKeyRewards(gameStorage(KEY_REWARDS_AREA))`), jak to dělá
- * spouštění her. Sezení Počítání dostane klíče volitelnou volbou
- * `keyRewards`. Nic se nekreslí ani nehraje.
+ * aktivního profilu a mapu postupu profilu, jak to dělá spouštění her.
+ * Nic se nekreslí ani nehraje.
  */
 
 export const COUNTING = 'counting';
@@ -52,11 +48,6 @@ export function openPage(storage: DeviceStorage): ProfileStore {
  */
 export function mapOf(page: ProfileStore): MapProgressStore {
   return openMapProgress(page.gameStorage(MAP_PROGRESS_AREA), page.gameStorage(COUNTING));
-}
-
-/** Klíče aktivního profilu, jak je stránka předá hře. */
-export function keysOf(page: ProfileStore): KeyRewards {
-  return openKeyRewards(page.gameStorage(KEY_REWARDS_AREA));
 }
 
 /** Společné úložiště mapy postupu aktivního profilu (#193), kam mapu ukládají všechny hry. */
@@ -81,21 +72,20 @@ export function countingStorageOf(page: ProfileStore, map?: MapProgress): KeyVal
   return storage;
 }
 
-export interface KeyedCounting extends TestSession {
+export interface ProfileCounting extends TestSession {
   readonly sounds: FakeSounds;
   readonly page: FakePage;
 }
 
 /**
- * Jeden vstup do Počítání s úložištěm hry a klíči od stránky (bez klíčů
- * `undefined`). Bez mapy od stránky leží mapa v úložišti hry `storage`.
+ * Jeden vstup do Počítání s úložištěm hry. Bez mapy od stránky leží mapa
+ * v úložišti hry `storage`.
  */
-export function enterCountingWithKeys(
+export function enterCountingWithMap(
   storage: KeyValueStorage | undefined,
-  keyRewards: KeyRewards | undefined,
   seed?: number,
   mapProgress: MapProgressStore = openMapProgress(storage),
-): KeyedCounting {
+): ProfileCounting {
   const timers = new FakeTimers();
   const recognizer = new FakeRecognizerLoader();
   const sounds = new FakeSounds();
@@ -109,7 +99,6 @@ export function enterCountingWithKeys(
     timers,
     page,
     loadRecognizer: recognizer.load,
-    keyRewards,
     mapProgress,
     onChange: () => {
       changes += 1;
@@ -119,8 +108,8 @@ export function enterCountingWithKeys(
 }
 
 /** Vstup do Počítání aktivního profilu stránky `page` (volitelně s mapou uloženou dřív). */
-export function enterCountingOn(page: ProfileStore, map?: MapProgress): KeyedCounting {
-  return enterCountingWithKeys(countingStorageOf(page, map), keysOf(page), undefined, mapOf(page));
+export function enterCountingOn(page: ProfileStore, map?: MapProgress): ProfileCounting {
+  return enterCountingWithMap(countingStorageOf(page, map), undefined, mapOf(page));
 }
 
 /** Dítě vyřeší 9 příkladů a ťukne správně na 10.: řada je plná, nic dalšího neproběhlo. */

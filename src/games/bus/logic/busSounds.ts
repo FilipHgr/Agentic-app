@@ -6,7 +6,7 @@
  * vystupujícího zazní krátký klesající tón a za každého nastupujícího
  * stoupající (#205 AC2, AC3, #209 AC3), aby dítě slyšelo, že ubylo nebo
  * přibylo. Zvuky mapy postupu
- * (krok, cíl, půlka klíče) jsou společné všem hrám (#193). Čistý
+ * (krok, cíl) jsou společné všem hrám (#193). Čistý
  * TypeScript bez Web Audio.
  */
 

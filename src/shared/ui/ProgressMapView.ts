@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 
-import type { KeyReward } from '../logic/keyRewards';
 import { FONT_FAMILY, colorNumber } from '../logic/theme';
 import type { GameArea, GameSize } from '../logic/viewportLayout';
 import type { MapLook } from '../logic/mapPictureLoading';
@@ -38,7 +37,6 @@ import {
 } from '../logic/mapTheme';
 import type { ProgressMapStyle } from '../logic/mapTheme';
 import { CONFETTI_COLORS } from '../logic/confetti';
-import { GoalKeyBadge } from './GoalKeyBadge';
 import { drawFootprints } from './MapFootprintPieces';
 import type { DrawnFootprints } from './MapFootprintPieces';
 import { drawPlacePads } from './MapPlacePadPieces';
@@ -191,8 +189,6 @@ interface MapDrawing {
   readonly goalSparkles: readonly Phaser.GameObjects.Star[];
   /** Pohyblivé kousky prostředí pod cestou (#136). */
   readonly scenery: readonly DrawnSceneryPiece[];
-  /** Půlka klíče u cíle (#139), když cíl nějakou dal. */
-  readonly goalKey: GoalKeyBadge | null;
   /** Značka už zastavila na novém místě (svatozář a jiskřičky proběhly). */
   arrived: boolean;
   /** Konfety v cíli už vyletěly. */
@@ -221,8 +217,7 @@ interface MapDrawing {
  * podle tématu (#136, `logic/mapScenery.ts`).
  * Značka jde po cestě, stopy se za ní rozsvěcují a poskočí, nové místo
  * se rozsvítí až při zastavení (svatozář, jiskřičky, poskočení) a v cíli
- * se symbol zvětší a zazáří a přijdou konfety. Po melodii cíle se vedle cíle objeví půlka
- * klíče, případně se spojí s druhou v celý klíč (#139). Kde co je, řídí časová osa
+ * se symbol zvětší a zazáří a přijdou konfety. Kde co je, řídí časová osa
  * `logic/mapAnimation.ts` podle času od ukázání, takže po otočení se mapa
  * překreslí ve stejném okamžiku. Ťuknutí kamkoli na plátno (na kartu
  * i na ztmavení) předá `onTap` a pod kartu nepropustí; zavření nebo
@@ -232,8 +227,6 @@ interface MapDrawing {
 export class ProgressMapView {
   private drawing: MapDrawing | null = null;
   private shown: MapMove | null = null;
-  /** Co dal ukázaný cíl (#139); `null` na zastávce a když cíl nic nedal. */
-  private shownKeyReward: KeyReward | null = null;
   /** Kdy se mapa ukázala (čas scény); po otočení se zachová. */
   private shownAt = 0;
 
@@ -246,14 +239,10 @@ export class ProgressMapView {
     private readonly onTap: () => void,
   ) {}
 
-  /**
-   * Ukáže mapu se značkou na `move.from`; značka pak jde na `move.to`.
-   * V cíli s `keyReward` se po melodii cíle objeví půlka klíče (#139).
-   */
-  show(screen: MapScreen, move: MapMove, keyReward: KeyReward | null): void {
+  /** Ukáže mapu se značkou na `move.from`; značka pak jde na `move.to`. */
+  show(screen: MapScreen, move: MapMove): void {
     this.hide();
     this.shown = move;
-    this.shownKeyReward = move.reachedGoal ? keyReward : null;
     this.shownAt = this.scene.time.now;
     this.scene.events.on(Phaser.Scenes.Events.UPDATE, this.tick, this);
     this.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.hide, this);
@@ -273,7 +262,6 @@ export class ProgressMapView {
   /** Mapa zmizí i uprostřed animace: efekty se zastaví a nic dalšího se nestane. */
   hide(): void {
     this.shown = null;
-    this.shownKeyReward = null;
     this.scene.events.off(Phaser.Scenes.Events.UPDATE, this.tick, this);
     this.scene.events.off(Phaser.Scenes.Events.SHUTDOWN, this.hide, this);
     this.destroyDrawing();
@@ -332,7 +320,6 @@ export class ProgressMapView {
     if (drawing) {
       drawing.wobble?.remove();
       this.scene.tweens.killTweensOf(drawing.container.list);
-      drawing.goalKey?.stopAnimations();
       drawing.footprints.destroy();
       drawing.container.clearMask();
       drawing.container.destroy(true);
@@ -439,10 +426,6 @@ export class ProgressMapView {
     const goalGlow = this.scene.add.graphics();
     const goal = this.drawGoalSymbol(layout, style, move, goalGlow);
     const goalSparkles = this.drawGoalSparkles(layout);
-    const goalKey =
-      this.shownKeyReward === null
-        ? null
-        : new GoalKeyBadge(this.scene, layout.goalKey, style, this.shownKeyReward, elapsed);
     const markerPoint = markerPointAt(layout, move, elapsed);
     const marker = this.drawMarker(layout, markerPoint.x, markerPoint.y);
     const container = this.scene.add
@@ -456,7 +439,6 @@ export class ProgressMapView {
         trail,
         goal,
         ...goalSparkles,
-        ...(goalKey === null ? [] : [goalKey.container]),
         marker,
       ])
       .setDepth(MAP_DEPTH)
@@ -474,7 +456,6 @@ export class ProgressMapView {
       goalGlow,
       goalSparkles,
       scenery,
-      goalKey,
       // Po otočení se jednorázové efekty, které už proběhly, neopakují.
       arrived: isPlaceLitAt(move, move.to, elapsed),
       confettiThrown: goalCelebrationAt(move, elapsed).confetti,
@@ -516,7 +497,6 @@ export class ProgressMapView {
     if (move.reachedGoal) {
       this.paintGoal(drawing, elapsed);
     }
-    drawing.goalKey?.update(elapsed);
   }
 
   /**
@@ -748,10 +728,6 @@ export class ProgressMapView {
     if (moment.confetti && !drawing.confettiThrown) {
       drawing.confettiThrown = true;
       this.throwGoalConfetti(drawing);
-      // Půlka klíče zůstane nad konfetami, aby ji nezakryly (#139).
-      if (drawing.goalKey) {
-        drawing.container.bringToTop(drawing.goalKey.container);
-      }
     }
   }
 

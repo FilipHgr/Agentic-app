@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { layoutMapFootprints } from '../../../src/shared/logic/mapFootprints';
 import { layoutMapScenery } from '../../../src/shared/logic/mapScenery';
 import { MAP_STEPS, MAP_THEMES } from '../../../src/shared/logic/progressMap';
-import { MAP_PATH_WIDTH_SHARE, pathLinePoints } from '../../../src/shared/logic/progressMapLayout';
+import { pathLinePoints } from '../../../src/shared/logic/progressMapLayout';
 import { PROGRESS_MAP_CARD_STYLE } from '../../../src/shared/logic/mapTheme';
 import { fitViolations, overlapViolations } from '../../shared/layoutRules';
 import type { LayoutItem, LayoutScene } from '../../shared/layoutRules';
@@ -20,7 +20,7 @@ import { segmentToBoxDistance } from './mapSceneryScenes';
 
 /**
  * Testy k #147 AC3: podložky míst nepřekrývají jinou podložku, symbol
- * cíle, slavící cíl, místo klíče, kousky prostředí (#136), roh kolečka
+ * cíle, slavící cíl, kousky prostředí (#136), roh kolečka
  * a domečku, výřez ani lištu a nevyčnívají z plochy mapy v kartě (#145,
  * i do jejích zaoblených rohů). Cesta (#146) a stopy (#144) smějí vést
  * pod podložku jen u krajních míst svého úseku: úsek ze startu na
@@ -28,8 +28,8 @@ import { segmentToBoxDistance } from './mapSceneryScenes';
  * 2. zastávky ani cíle ne.
  *
  * Měří se ve všech oknech mapy z #133 AC7 a na 5 mapách, mapa v kartě.
- * Kroky 0–3: podložky, prostředí, stopy, symbol cíle, slavící cíl i místo
- * klíče na kroku značky nezávisí; značka po podložkách chodí (stojí na
+ * Kroky 0–3: podložky, prostředí, stopy, symbol cíle i slavící cíl na
+ * kroku značky nezávisí; značka po podložkách chodí (stojí na
  * místě, které na podložce leží), proto se smí podložky dotknout na
  * každém kroku. Každá mapa se tak měří jednou. Výřez a lišta jsou mimo
  * kartu (#145 AC1), proto podložka, která nevyčnívá z karty, do nich
@@ -37,20 +37,26 @@ import { segmentToBoxDistance } from './mapSceneryScenes';
  * v `MAP_WINDOWS` taky.
  *
  * Podložka se měří jako svůj obdélník (`mapPlacePadHelpers.ts`).
- * Prostředí, stopy a klíč se smějí posunout; že pak dál platí jejich
+ * Prostředí a stopy se smějí posunout; že pak dál platí jejich
  * pravidla, hlídají jejich testy (`mapCardLayout.test.ts`,
- * `mapFootprintsLayout.test.ts`, `mapGoalKeyLayout.test.ts`).
+ * `mapFootprintsLayout.test.ts`).
  *
  * Každé pravidlo má jeden test, který v cyklu projde všechny případy;
  * popis případu je ve zprávě `expect`.
  */
+
+/**
+ * Šířka čáry cesty jako díl průměru značky (#146), schválně opsaná: od
+ * #212 ji kód mapy nepotřebuje (čára se od #144 nekreslí a místo klíče
+ * u cíle už není), pravidlo podložek ji ale dál měří.
+ */
+const PATH_LINE_WIDTH_SHARE = 0.18;
 
 /** Tolerance na zaokrouhlení v CSS px. */
 const TOLERANCE_CSS = 0.01;
 
 const PAD_PREFIX = 'podložka';
 const CELEBRATING_GOAL_NAME = 'slavící symbol cíle';
-const KEY_NAME = 'štítek klíče';
 
 function tolerance(testCase: PadCase): number {
   return TOLERANCE_CSS / testCase.area.scale;
@@ -85,7 +91,7 @@ function sceneryItems(testCase: PadCase): LayoutItem[] {
 
 /**
  * Mapa v kartě s podložkami, místy, značkou na startu, symbolem cíle,
- * slavícím cílem, místem klíče a plochami prostředí. Hlídají se jen
+ * slavícím cílem a plochami prostředí. Hlídají se jen
  * dvojice s podložkou; ostatní dvojice hlídají testy #133–#145.
  */
 function padScene(testCase: PadCase): LayoutScene {
@@ -96,7 +102,7 @@ function padScene(testCase: PadCase): LayoutScene {
   });
   const start = layout.places[0] ?? { x: 0, y: 0 };
   const markerSize = drawnMarkerSize(layout);
-  const { goalSymbol: symbol, goalCelebration: celebration, goalKey: key } = layout;
+  const { goalSymbol: symbol, goalCelebration: celebration } = layout;
   const items: LayoutItem[] = [
     ...padItems(testCase),
     ...places,
@@ -109,7 +115,6 @@ function padScene(testCase: PadCase): LayoutScene {
       name: CELEBRATING_GOAL_NAME,
       box: toCss(box(celebration.x, celebration.y, celebration.size, celebration.size), area),
     },
-    { name: KEY_NAME, box: toCss(box(key.x, key.y, key.width, key.height), area) },
     ...sceneryItems(testCase),
   ];
   const scene: LayoutScene = {
@@ -159,7 +164,7 @@ describe('#147 AC3: podložky nic nepřekrývají a nevyčnívají z mapy v kart
     expect(padScenes().length).toBe(MAP_WINDOWS.length * MAP_THEMES.length);
   });
 
-  it('podložka nepřekrývá jinou podložku ani jiné místo, symbol cíle, slavící cíl, místo klíče, kousky prostředí ani roh kolečka a domečku', () => {
+  it('podložka nepřekrývá jinou podložku ani jiné místo, symbol cíle, slavící cíl, kousky prostředí ani roh kolečka a domečku', () => {
     for (const scene of padScenes()) {
       expect(overlapViolations(scene), scene.label).toEqual([]);
     }
@@ -189,7 +194,7 @@ describe('#147 AC3: podložky nic nepřekrývají a nevyčnívají z mapy v kart
   it('čára cesty vede pod podložku jen u krajních míst svého úseku', () => {
     for (const testCase of padCases()) {
       const { layout } = testCase;
-      const halfLine = (layout.markerSize * MAP_PATH_WIDTH_SHARE) / 2;
+      const halfLine = (layout.markerSize * PATH_LINE_WIDTH_SHARE) / 2;
       for (let segment = 0; segment < MAP_STEPS; segment += 1) {
         const line = pathLinePoints(layout, segment);
         for (const { pad, step } of padsWithStep(testCase)) {

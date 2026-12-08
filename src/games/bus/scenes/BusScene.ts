@@ -89,7 +89,6 @@ export class BusScene extends Phaser.Scene {
     host: () => this.host,
     source: () => ({
       shownMove: () => this.session.shownMap(),
-      goalKeyReward: () => this.session.goalKeyReward(),
       mapProgress: () => this.session.mapProgress(),
       tap: () => this.session.tapMap(),
     }),
@@ -137,7 +136,6 @@ export class BusScene extends Phaser.Scene {
         },
       },
       rudy: this.sessionRudy(),
-      keyRewards: host?.keyRewards,
       mapProgress: host?.mapProgress,
       // Podržení kolečka stránky otevře nastavení (#206 AC1); bez stránky kolečko není.
       attachSettingsGear: host ? (open) => host.attachSettingsGear(open) : undefined,

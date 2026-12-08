@@ -45,7 +45,7 @@ import type { CssEdges } from './layoutBefore150Fixture';
  *   16 px, na telefonu na šířku 8 px, a zůstane na svém místě),
  * - šipky jako v albu s listováním (#149 AC6: aspoň 64 × 64 px, uvnitř
  *   bezpečné plochy, od náhledů, knihy a domečku aspoň 16 px),
- * - kniha a ukazatel klíčů jsou od šipek aspoň 16 px.
+ * - kniha je od šipek aspoň 16 px (ukazatel klíčů od #212 není).
  * Kde přesně šipky jsou, zadání nepředepisuje; testy hlídají jen, že ◀
  * je vlevo od ▶.
  *
@@ -65,7 +65,6 @@ const PICTURE_ASPECT = 4 / 3;
 const PREVIOUS_NAME = 'šipka ◀';
 const NEXT_NAME = 'šipka ▶';
 const BOOK_NAME = 'kniha';
-const INDICATOR_NAME = 'ukazatel klíčů';
 
 /** Testovací sady s víc stránkami (AC3). */
 const PAGED_COUNTS: readonly number[] = [13, 25];
@@ -124,7 +123,6 @@ interface PagedCase {
   readonly visible: Box;
   readonly home: Box;
   readonly book: Box;
-  readonly indicator: Box;
   readonly previews: readonly Box[];
   readonly arrows: ReadonlyArray<readonly [string, Box]>;
   readonly scene: LayoutScene;
@@ -138,7 +136,6 @@ function pagedCase(window: TestWindow, pictureCount: number): PagedCase {
   const home = homeHitOf(window);
   const previews = layout.previews.slice(0, PAGE_PLACES).map(css);
   const book = css(layout.book);
-  const indicator = css(layout.keyIndicator);
   const arrows: ReadonlyArray<readonly [string, Box]> = [
     [PREVIOUS_NAME, css(layout.previousArrow)],
     [NEXT_NAME, css(layout.nextArrow)],
@@ -157,7 +154,6 @@ function pagedCase(window: TestWindow, pictureCount: number): PagedCase {
     ...previews.map((box, index) => ({ name: previewName(index), box, tappable: true })),
     ...arrows.map(([name, box]) => ({ name, box, tappable: true })),
     { name: BOOK_NAME, box: book, tappable: true },
-    { name: INDICATOR_NAME, box: indicator },
   ];
   return {
     window,
@@ -166,7 +162,6 @@ function pagedCase(window: TestWindow, pictureCount: number): PagedCase {
     visible,
     home,
     book,
-    indicator,
     previews,
     arrows,
     scene: {
@@ -303,22 +298,10 @@ describe('#150 AC5: náhledy na stránce se šipkami jako v #132 AC4', () => {
     }
   });
 
-  it('kniha a ukazatel klíčů zůstanou na svém místě i se šipkami', () => {
+  it('kniha zůstane na svém místě i se šipkami', () => {
     for (const testCase of cases()) {
       const before = beforeOf(testCase.window);
       expectEdges(testCase.book, before.book, `${testCase.scene.label}: kniha`);
-      expectEdges(testCase.indicator, before.keyIndicator, `${testCase.scene.label}: ukazatel`);
-    }
-  });
-
-  it('ukazatel klíčů nepřekrývá žádný z 12 náhledů', () => {
-    for (const testCase of cases()) {
-      testCase.previews.forEach((preview, index) => {
-        expect(
-          gapBetween(testCase.indicator, preview),
-          `${testCase.scene.label}: ukazatel a ${previewName(index)}`,
-        ).toBeGreaterThanOrEqual(-0.01);
-      });
     }
   });
 });
@@ -377,17 +360,6 @@ describe('#150 AC5: šipky ◀ ▶ jako v albu s listováním', () => {
     }
   });
 
-  it('ukazatel klíčů je od šipek aspoň 16 px', () => {
-    for (const testCase of cases()) {
-      for (const [name, box] of testCase.arrows) {
-        expect(
-          gapBetween(box, testCase.indicator),
-          `${testCase.scene.label}: ${name} a ${INDICATOR_NAME}`,
-        ).toBeGreaterThanOrEqual(MIN_ARROW_GAP - 0.01);
-      }
-    }
-  });
-
   it('šipka ◀ je vlevo od šipky ▶', () => {
     for (const testCase of cases()) {
       const [[, previous], [, next]] = testCase.arrows as [
@@ -415,13 +387,12 @@ describe('#150 AC5: šipky ◀ ▶ jako v albu s listováním', () => {
     }
   });
 
-  it('ťuknutí doprostřed náhledu, na knihu nebo ukazatel klíčů nepatří žádné šipce', () => {
+  it('ťuknutí doprostřed náhledu nebo na knihu nepatří žádné šipce', () => {
     for (const testCase of cases()) {
       const { layout } = testCase;
       const rects: ReadonlyArray<readonly [string, LayoutRect]> = [
         ...layout.previews.map((rect, index) => [previewName(index), rect] as const),
         [BOOK_NAME, layout.book],
-        [INDICATOR_NAME, layout.keyIndicator],
       ];
       for (const [name, rect] of rects) {
         const { x, y } = centerOf(rect);
@@ -438,7 +409,7 @@ describe('#150 AC1: při 12 a méně omalovánkách šipky nejsou a výběr je j
     );
   });
 
-  it('všech 12 míst náhledů, kniha, ukazatel klíčů a zaoblení jsou na stejném místě jako před #150', () => {
+  it('všech 12 míst náhledů, kniha a zaoblení jsou na stejném místě jako před #150', () => {
     for (const window of COLORING_WINDOWS) {
       const before = beforeOf(window);
       const area = areaOf(window);
@@ -455,7 +426,6 @@ describe('#150 AC1: při 12 a méně omalovánkách šipky nejsou a výběr je j
           );
         });
         expectEdges(css(layout.book), before.book, `${what}: kniha`);
-        expectEdges(css(layout.keyIndicator), before.keyIndicator, `${what}: ukazatel`);
         expect(layout.cornerRadius * area.scale, `${what}: zaoblení`).toBeCloseTo(
           before.cornerRadius,
           2,

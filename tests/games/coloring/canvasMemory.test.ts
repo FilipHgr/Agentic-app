@@ -4,10 +4,6 @@ import {
   checkablePictures,
   prepareOutlinesInTurn,
 } from '../../../src/games/coloring/logic/outlinePreparation';
-import {
-  openPictureLocks,
-  unlockPaintedPictures,
-} from '../../../src/games/coloring/logic/pictureLocks';
 import { COLORING_PICTURES } from '../../../src/games/coloring/logic/pictureSet';
 import { releaseCanvas } from '../../../src/games/coloring/scenes/canvasMemory';
 import {
@@ -17,23 +13,15 @@ import {
 } from '../../../src/games/coloring/scenes/canvasTextures';
 import { paintingOutline, preparePicture } from '../../../src/games/coloring/scenes/pictureCanvas';
 import type { PreparedPicture } from '../../../src/games/coloring/scenes/pictureCanvas';
-import {
-  choiceWith,
-  completeMaps,
-  loadPage,
-  lockDevice,
-  pictureOf,
-  unlockByTap,
-} from './pictureLocksHelpers';
-import type { LockPage } from './pictureLocksHelpers';
+import { pictureChoice, pictureOf, tapPicture } from './coloringPageHelpers';
 
 /**
  * Testy k #211 AC2 a AC3: Safari na iPadu má na všechna 2D plátna stránky
  * dohromady pevný limit paměti. Po jeho překročení `getContext('2d')`
  * vrátí `null`. Dřív jedno otevření Omalovánek založilo plátno obrysu
  * 1024 × 768 pro každou omalovánku sady (asi 53 MB) a nikde ho neuvolnilo,
- * takže po několika otevřeních se obrysy nepřipravily a klíč omalovánku
- * neodemkl.
+ * takže po několika otevřeních se obrysy nepřipravily. (Do #212 pak klíč
+ * omalovánku neodemkl; zámky a klíče od #212 nejsou.)
  *
  * Testy napodobují limit jako vyšetření ve WebKitu: plátna stránky
  * (`document.createElement('canvas')`) mají společný rozpočet, do kterého
@@ -153,24 +141,16 @@ async function prepareSet(): Promise<Map<string, PreparedPicture>> {
 }
 
 /**
- * Jedno otevření Omalovánek: obrysy sady, odemčení zdarma jako ve scéně
- * výběru a malování domku, které se zavře (`ColoringScene` uvolní plátno
+ * Jedno otevření Omalovánek: obrysy sady pro album jako ve scéně výběru
+ * a malování domku, které se zavře (`ColoringScene` uvolní plátno
  * obrysu). Vrátí, kolik obrysů se opravdu vykreslilo.
  */
-async function openColoringOnce(page: LockPage): Promise<number> {
+async function openColoringOnce(): Promise<number> {
   const prepared = await prepareSet();
   const drawn = [...prepared.values()].filter((each) => each.outline.drawn);
-  const pictures = await checkablePictures(
+  await checkablePictures(
     [...prepared.values()].map((each) => ({ prepared: Promise.resolve(each) })),
   );
-  unlockPaintedPictures({
-    storage: page.storage,
-    pictures,
-    withoutOutline: COLORING_PICTURES.filter(
-      (picture) => !pictures.some((each) => each.identity.id === picture.id),
-    ),
-    album: { status: 'read', entries: [], recordCount: 0 },
-  });
   const house = prepared.get('house');
   if (house === undefined) {
     throw new Error('domek chybí');
@@ -181,25 +161,16 @@ async function openColoringOnce(page: LockPage): Promise<number> {
 }
 
 describe('#211 AC2: Omalovánky plátna uvolňují', () => {
-  it('po 10 otevřeních Omalovánek se obrysy dál připraví a klíč omalovánku odemkne', async () => {
+  it('po 10 otevřeních Omalovánek se obrysy dál připraví a omalovánka se ťuknutím otevře', async () => {
     const memory = installCanvasMemory(CANVAS_BUDGET_BYTES);
-    const device = lockDevice();
 
     for (let opening = 1; opening <= 10; opening += 1) {
-      const drawn = await openColoringOnce(loadPage(device));
+      const drawn = await openColoringOnce();
       expect(drawn, `${opening}. otevření: všechny obrysy`).toBe(COLORING_PICTURES.length);
       expect(memory.usedBytes(), `${opening}. otevření: plátna se uvolnila`).toBe(0);
     }
 
-    const page = loadPage(device);
-    completeMaps(page.keys, 2);
-    const locks = openPictureLocks({
-      pictures: COLORING_PICTURES,
-      storage: page.storage,
-      keyRewards: page.keys,
-    });
-    unlockByTap(choiceWith(locks), 'owl');
-    expect(locks.isLocked(pictureOf('owl')), 'sova je odemčená').toBe(false);
+    expect(tapPicture(pictureChoice(), 'owl').kind, 'sova se otevře').toBe('open');
   });
 
   it('plné plátno obrysu existuje jen, dokud je otevřené malování', async () => {
@@ -232,22 +203,13 @@ describe('#211 AC3: když plátno nejde vytvořit, hra pokračuje', () => {
     expect(warn.mock.calls.flat(), 'varování s raketou').toContain('rocket');
   });
 
-  it('ani bez jediného plátna klíč nerozmalovanou omalovánku neodmítne', async () => {
+  it('ani bez jediného plátna se omalovánka ťuknutím neodmítne a otevře', async () => {
     installCanvasMemory(0);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const device = lockDevice();
 
-    expect(await openColoringOnce(loadPage(device)), 'jen papír, který obrys nemá').toBe(1);
+    expect(await openColoringOnce(), 'jen papír, který obrys nemá').toBe(1);
 
-    const page = loadPage(device);
-    completeMaps(page.keys, 2);
-    const locks = openPictureLocks({
-      pictures: COLORING_PICTURES,
-      storage: page.storage,
-      keyRewards: page.keys,
-    });
-    unlockByTap(choiceWith(locks), 'castle');
-    expect(locks.isLocked(pictureOf('castle'))).toBe(false);
+    expect(tapPicture(pictureChoice(), 'castle').kind).toBe('open');
   });
 });
 

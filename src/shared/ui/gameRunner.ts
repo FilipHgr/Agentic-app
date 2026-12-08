@@ -19,7 +19,6 @@ import { canvasResolutionFor } from '../logic/canvasResolution';
 import type { CanvasResolution } from '../logic/canvasResolution';
 import { GAME_HOST_KEY } from '../logic/gameHost';
 import type { GameProfileMarker } from '../logic/gameHost';
-import type { KeyRewards } from '../logic/keyRewards';
 import type { MapProgressStore } from '../logic/progressMap';
 import { homeButtonFor } from '../logic/homeButton';
 import { settingsGearFor } from '../logic/settingsGear';
@@ -89,8 +88,6 @@ export interface RunGameOptions {
   readonly profileMarker?: GameProfileMarker | undefined;
   /** Záznamy hry pro aktivní profil (#125), jen v zařízení. */
   readonly records?: GameRecords | undefined;
-  /** Klíče za dokončené mapy aktivního profilu (#139), jen v zařízení. */
-  readonly keyRewards?: KeyRewards | undefined;
   /** Mapa postupu aktivního profilu, společná všem hrám (#193), jen v zařízení. */
   readonly mapProgress?: MapProgressStore | undefined;
 }
@@ -170,7 +167,6 @@ export function runGame(module: GameModule, options: RunGameOptions): Phaser.Gam
     storage: options.storage,
     profileMarker: options.profileMarker,
     records: options.records,
-    keyRewards: options.keyRewards,
     mapProgress: options.mapProgress,
     pageBackdrop: applyPageBackdrop,
     onLeft: options.onLeft,

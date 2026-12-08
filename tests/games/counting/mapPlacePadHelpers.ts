@@ -31,7 +31,7 @@
  *   barvy podložek mapy; s rozsvícením se nemění (otevřená otázka 2).
  * Kruh místa, jeho barvy a rozsvícení (`PROGRESS_MAP_STYLE`,
  * `progressMapStyleFor`, `isPlaceLitAt`) zůstávají. `layoutMapScenery`,
- * `layoutMapFootprints` a místo klíče (`goalKey`) se smějí posunout,
+ * a `layoutMapFootprints` se smějí posunout,
  * aby podložkám uhnuly (AC3).
  */
 

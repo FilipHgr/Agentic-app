@@ -49,8 +49,8 @@ import { pathViolations, sceneryScene } from './mapSceneryScenes';
  * ztmavenou hrou (vybraná varianta V2) a celá mapa leží uvnitř karty.
  * Každé pravidlo má jeden test, který v cyklu projde všechna okna mapy
  * z #133 AC7 (`MAP_WINDOWS`), 5 map a kroky 0–3; popis případu je ve
- * zprávě `expect`. Pravidla #133 AC7, #134 AC1–AC2, #135 AC3, #136 AC2
- * a #139 AC2 se měří stejnými pomůckami jako dřív, jen v ploše karty.
+ * zprávě `expect`. Pravidla #133 AC7, #134 AC1–AC2, #135 AC3 a #136 AC2
+ * se měří stejnými pomůckami jako dřív, jen v ploše karty.
  * Navržené rozhraní je v `mapCardScenes.ts`.
  *
  * Ručně se kontroluje: velikost karty asi 75 % plochy, stín a vzhled
@@ -65,7 +65,6 @@ const MIN_CARD_EDGE_CSS = 8;
 const TOLERANCE = 0.01;
 
 /** Jména vrstev v kartě pro zprávy. */
-const KEY_NAME = 'štítek klíče';
 const CELEBRATING_GOAL_NAME = 'slavící symbol cíle';
 
 let cachedPictureCases: PictureMapCase[] | undefined;
@@ -95,7 +94,10 @@ function sceneryScenes(): LayoutScene[] {
   return cachedSceneryScenes;
 }
 
-/** Obrazovka cíle v kartě: místa, značka v cíli, slavící cíl a štítek klíče (#135 AC3, #139 AC2). */
+/**
+ * Obrazovka cíle v kartě: místa, značka v cíli a slavící cíl (#135 AC3);
+ * klíč u cíle není (#212).
+ */
 function goalScene(testCase: PictureMapCase): LayoutScene {
   const { area, layout } = testCase;
   const places: LayoutItem[] = layout.places.map((place, step) => {
@@ -104,19 +106,18 @@ function goalScene(testCase: PictureMapCase): LayoutScene {
   });
   const goal = layout.places[MAP_STEPS] ?? { x: 0, y: 0 };
   const markerSize = drawnMarkerSize(layout);
-  const { goalCelebration: celebration, goalKey: key } = layout;
+  const { goalCelebration: celebration } = layout;
   const goalItems: LayoutItem[] = [
     { name: MARKER_NAME, box: toCss(box(goal.x, goal.y, markerSize, markerSize), area) },
     {
       name: CELEBRATING_GOAL_NAME,
       box: toCss(box(celebration.x, celebration.y, celebration.size, celebration.size), area),
     },
-    { name: KEY_NAME, box: toCss(box(key.x, key.y, key.width, key.height), area) },
   ];
-  // Značka stojí v cíli a smí překrýt cíl i záři kolem něj (#133, #135); klíč nic.
+  // Značka stojí v cíli a smí překrýt cíl i záři kolem něj (#133, #135).
   const mayShare = new Set([MARKER_NAME, placeName(MAP_STEPS), CELEBRATING_GOAL_NAME]);
   const scene: LayoutScene = {
-    label: `${testCase.label}, značka v cíli, slavící cíl a klíč`,
+    label: `${testCase.label}, značka v cíli a slavící cíl`,
     free: visibleAreaOf(testCase.window, area),
     items: [...cornerItems(testCase.window, area), ...places, ...goalItems],
     mayOverlap: (first, second) =>
@@ -214,7 +215,7 @@ describe('#145 AC2: celá mapa leží uvnitř karty ve všech oknech, na 5 mapá
   }
 
   for (const [ruleName, rule] of Object.entries(LAYOUT_RULES)) {
-    it(`${ruleName}: slavící cíl a klíč v kartě (#135 AC3, #139 AC2)`, () => {
+    it(`${ruleName}: slavící cíl v kartě (#135 AC3)`, () => {
       expect(goalScenes().length).toBe(MAP_WINDOWS.length * MAP_THEMES.length);
       for (const scene of goalScenes()) {
         expect(rule(scene), scene.label).toEqual([]);

@@ -7,17 +7,16 @@
  *   jedné, každá po pauze, aby nezdržela vykreslení.
  * - Selhání jedné omalovánky (Safari: plátno nad limitem paměti, obrázek)
  *   nezastaví přípravu dalších. Dřív se chyba přenesla na všechny další
- *   omalovánky, odemčení zdarma neproběhlo a klíč v zámku čekal donekonečna.
- * - Album a odemčení zdarma dostanou jen omalovánky s opravdu vykresleným
- *   obrysem (`checkablePictures`); nepřipravená nebo bez obrysu se
- *   zkontroluje při dalším otevření (#140 AC2).
+ *   omalovánky.
+ * - Album dostane jen omalovánky s opravdu vykresleným obrysem
+ *   (`checkablePictures`).
  */
 
 import type { AlbumPicture } from './album';
 import type { RegionMap } from './regionMap';
 import type { PictureIdentity } from './savedPicture';
 
-/** Co z připravené omalovánky potřebuje album a odemčení zdarma. */
+/** Co z připravené omalovánky potřebuje album. */
 export interface PreparedOutline {
   readonly picture: PictureIdentity;
   readonly outline: { readonly drawn: boolean };

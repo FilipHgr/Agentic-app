@@ -38,7 +38,6 @@ import type {
   PictureChoice,
   TrashFeedback,
 } from '../../../src/games/coloring/logic/pictureChoice';
-import type { PictureLocks } from '../../../src/games/coloring/logic/pictureLocks';
 import {
   loadPicturePreview,
   previewCellHex,
@@ -114,7 +113,6 @@ export interface PaperPage {
 export interface PaperLoadOptions {
   /** Hra bez alba (dočasný profil). */
   readonly withoutAlbum?: boolean;
-  readonly locks?: PictureLocks;
 }
 
 /** Dítě ťukne v menu na Omalovánky: načtení stránky, výměna z #131, přesun stránek (#141). */
@@ -139,7 +137,6 @@ export async function openPaperGame(
     onTrash: (event) => {
       trashFeedback.push(event);
     },
-    ...(options.locks === undefined ? {} : { locks: options.locks }),
   });
   await settleAlbumSwap({ storage, records, pictures });
   await choice.movePagesToAlbum();

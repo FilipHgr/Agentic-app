@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 
-import type { KeyReward } from '../logic/keyRewards';
 import type { GameHost } from '../logic/gameHost';
 import type { MapLook, MapPictureId } from '../logic/mapPictureLoading';
 import { createMapPictureLoading } from '../logic/mapPictureLoading';
@@ -23,7 +22,6 @@ import { readViewport } from './viewport';
 /** Co karta potřebuje vědět od sezení hry (sdílené `mapCardFlow.ts`). */
 export interface MapCardSource {
   shownMove(): MapMove | null;
-  goalKeyReward(): KeyReward | null;
   mapProgress(): MapProgress;
   tap(): MapTapOutcome;
 }
@@ -64,7 +62,7 @@ export class MapCardScreen {
     );
   }
 
-  /** Symboly cíle map a půlky klíče jsou malé, načtou se hned se scénou (#134 AC2). */
+  /** Symboly cíle map jsou malé, načtou se hned se scénou (#134 AC2). */
   preload(): void {
     preloadGoalSymbols(this.scene);
   }
@@ -77,7 +75,7 @@ export class MapCardScreen {
       return;
     }
     const look = this.pictures.mapShown(this.pictureOf(move.theme));
-    this.view.show(this.screen(look), move, source.goalKeyReward());
+    this.view.show(this.screen(look), move);
     this.showPageBackdrop();
     starRow.flyToMap(
       () => this.view.markerPosition(),

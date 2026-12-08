@@ -1,8 +1,8 @@
 /**
  * Jeden vstup do Počítání (#68 AC5): rozehraný příklad, chyby, nápověda,
- * hvězdičky, oslava, mapa postupu (#87), půlka klíče za dokončenou mapu
- * (#139), Rudy s oslavou po 10. hvězdičce (#170, #186), nastavení pro rodiče, průvodce
- * a stahování rozpoznávání psaní. Scéna jen kreslí podle sezení a předává
+ * hvězdičky, oslava, mapa postupu (#87), Rudy s oslavou po 10. hvězdičce
+ * (#170, #186), nastavení pro rodiče, průvodce a stahování rozpoznávání
+ * psaní. Scéna jen kreslí podle sezení a předává
  * mu ťuknutí.
  *
  * Časovače, zvuky, větu průvodce a kolečko nastavení dostane sezení zvenku,
@@ -12,7 +12,6 @@
  */
 
 import type { Tone } from '../../../shared/audio/tonePlayer';
-import type { KeyReward, KeyRewards } from '../../../shared/logic/keyRewards';
 import type { KeyValueStorage } from '../../../shared/storage/keyValueStorage';
 import { equationKey } from '../../../shared/logic/overviewProblems';
 import { createActivityLog } from '../../../shared/storage/activityStorage';
@@ -159,11 +158,6 @@ export interface CountingSessionOptions {
   readonly page: SessionPage;
   readonly loadRecognizer: LoadRecognizer;
   /**
-   * Klíče aktivního profilu od stránky (#139); bez nich mapa klíč nedává
-   * a hra jede dál jako dřív.
-   */
-  readonly keyRewards?: KeyRewards | undefined;
-  /**
    * Mapa postupu aktivního profilu od stránky, společná všem hrám (#193);
    * bez ní se mapa pamatuje jen v paměti.
    */
@@ -204,12 +198,6 @@ export interface CountingSession {
   mapProgress(): MapProgress;
   /** Krok, který mapa po oslavě právě ukazuje; `null`, když mapa není vidět. */
   shownMap(): MapMove | null;
-  /**
-   * Co dal cíl, který mapa právě ukazuje (#139): `'half'` půlku klíče,
-   * `'wholeKey'` druhou půlku do celého klíče. `null` mimo obrazovku cíle
-   * a když cíl nic nedal (mapa už započtená, třeba v druhém panelu).
-   */
-  goalKeyReward(): KeyReward | null;
   /** Uložené nastavení rodiče. */
   settings(): GameSettings;
   /** Čím dítě odpovídá v rozehraném příkladu (psaní jen s rozpoznáváním, #58). */
@@ -278,11 +266,9 @@ export function createCountingSession(options: CountingSessionOptions): Counting
   let rudyMomentCount = 0;
   let rudyIsOpen = false;
   // Mapa postupu profilu přežije odchod i zavření hry (#87 AC3) a je
-  // společná všem hrám (#193). Karta s mapou po oslavě, půlka klíče za
-  // dokončenou mapu a mapy dokončené dřív (#139 AC5) jsou ve sdílené části.
+  // společná všem hrám (#193). Karta s mapou po oslavě je ve sdílené části.
   const mapCard = createMapCardFlow({
     mapProgress: options.mapProgress ?? openMapProgress(undefined),
-    keyRewards: options.keyRewards,
     timers,
     playSound: (name) => sounds.play(SOUNDS[name]),
     events: {
@@ -582,7 +568,6 @@ export function createCountingSession(options: CountingSessionOptions): Counting
     rudyOpen: () => rudyIsOpen,
     mapProgress: () => mapCard.mapProgress(),
     shownMap: () => mapCard.shownMove(),
-    goalKeyReward: () => mapCard.goalKeyReward(),
     settings: () => settings,
     answerInput: () => roundInput,
     recognizer: () => recognizerLoading.recognizer(),

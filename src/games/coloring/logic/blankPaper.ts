@@ -3,7 +3,6 @@
  * 1. místě a pro výběr, malování, ukládání i album je to omalovánka jako
  * ostatní. Jen nemá obrys: celá plocha vrstvy barev je jedna oblast, takže
  * tah barví všude a ořez tahu do oblasti, kde začal, nic neubere.
- * Papír není nikdy zamčený (`pictureLocks.ts`).
  * Čistý TypeScript bez Phaseru.
  */
 

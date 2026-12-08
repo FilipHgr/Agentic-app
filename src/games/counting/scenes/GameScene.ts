@@ -107,7 +107,6 @@ export class GameScene extends Phaser.Scene {
     host: () => this.readHost(),
     source: () => ({
       shownMove: () => this.session.shownMap(),
-      goalKeyReward: () => this.session.goalKeyReward(),
       mapProgress: () => this.session.mapProgress(),
       tap: () => this.session.tapMap(),
     }),
@@ -152,8 +151,6 @@ export class GameScene extends Phaser.Scene {
       },
       page: host ?? NO_PAGE,
       loadRecognizer: loadDigitRecognizer,
-      // Klíče aktivního profilu od stránky (#139); bez stránky mapa klíč nedává.
-      keyRewards: host?.keyRewards,
       // Mapa postupu aktivního profilu, společná všem hrám (#193); bez stránky jen paměť.
       mapProgress: host?.mapProgress,
       rudy: this.sessionRudy(countingRudyLines(host?.storage)),

@@ -14,10 +14,9 @@ import type { MapProgress } from '../../../src/shared/logic/progressMap';
 import { STARS_PER_SET } from '../../../src/shared/logic/stars';
 import { MAP_PROGRESS_KEY, openMapProgress } from '../../../src/shared/storage/mapProgressStorage';
 import type { Tone } from '../../../src/shared/audio/tonePlayer';
-import type { KeyRewards } from '../../../src/shared/logic/keyRewards';
 import type { KeyValueStorage } from '../../../src/shared/storage/keyValueStorage';
 import { DeviceStorage } from '../../shared/profileFixtures';
-import { countingStorageOf, keysOf, openPage } from './keyRewardFakes';
+import { countingStorageOf, openPage } from './profileMapFakes';
 import { seededRandom } from './seededRandom';
 import {
   FakePage,
@@ -36,18 +35,18 @@ import type { GameSettings } from '../../../src/games/counting/logic/settings';
  * Testy k #154 AC1–AC6 na časové ose oslavy v sezení hry: po zavření okna
  * s oslavou (#170 AC3) začne oslava do 0,5 s a okno s mapou (#145)
  * se ukáže do 1,5 s, mezi tím není pauza delší než 0,5 s (AC1, AC2).
- * Hvězdičky z řady odletí do mapy, řada je pak prázdná, a melodie cíle ani
- * klíč se nepřekrývají s melodií oslavy (AC3). Bez ťuknutí přijde další
+ * Hvězdičky z řady odletí do mapy, řada je pak prázdná, a melodie cíle
+ * se nepřekrývá s melodií oslavy (AC3). Bez ťuknutí přijde další
  * příklad nejvýš 8,5 s po zavření okna s oslavou (AC4). Během oslavy a letu se
  * neodpovídá (AC5), přerušení nastavením nebo domečkem nic nedohraje
  * a další plná řada průběh zopakuje (AC6).
  * Čas se měří po 1 ms, falešné časovače, stránka a okno s pandou jsou ze
- * `sessionFakes.ts`, klíče profilu z `keyRewardFakes.ts`.
+ * `sessionFakes.ts`, úložiště profilu z `profileMapFakes.ts`.
  *
  * #170 AC3: po 10. hvězdičce se nejdřív ukáže okno s oslavou (Rudy). „Od
  * 10. odpovědi“ z #154 se od #170 počítá od zavření okna s oslavou:
  * `answerTenth` nechá okno `RUDY_OPEN_MS` otevřené, hodiny vynuluje
- * a okno zavře. Ostatní časy karty a klíče se počítají od otevření karty.
+ * a okno zavře. Ostatní časy karty se počítají od otevření karty.
  *
  * Navržené rozhraní (navíc k dnešnímu, bez nových metod sezení):
  * - `starCount()` je při ukázání okna ještě 10 (hvězdičky jsou v řadě
@@ -55,7 +54,7 @@ import type { GameSettings } from '../../../src/games/counting/logic/settings';
  * - `celebrating()` platí od 10. odpovědi do doletu hvězdiček do mapy,
  * - `mapShown` přijde nejpozději 1,5 s po zavření okna s oslavou, i když melodie
  *   a konfety oslavy ještě běží (`celebrationEnded` smí přijít až po ní),
- * - zvuk zastávky, melodie cíle a tón klíče zazní až po doletu hvězdiček.
+ * - zvuk zastávky a melodie cíle zazní až po doletu hvězdiček.
  * Časová osa letu je v `mapAnimation.ts` (`starFlight.test.ts`).
  *
  * Ručně se kontroluje (AC2, AC7): že konfety opravdu padají až do ukázání
@@ -110,7 +109,7 @@ interface TimedCounting {
   stopped: number;
 }
 
-function enterTimed(storage: KeyValueStorage, keyRewards?: KeyRewards): TimedCounting {
+function enterTimed(storage: KeyValueStorage): TimedCounting {
   const timers = new FakeTimers();
   const page = new FakePage();
   const rudy = new FakeRudy();
@@ -140,7 +139,6 @@ function enterTimed(storage: KeyValueStorage, keyRewards?: KeyRewards): TimedCou
     timers,
     page,
     loadRecognizer: new FakeRecognizerLoader().load,
-    keyRewards,
     // Mapa v úložišti hry, kam ji test uložil (sdílená mapa profilu, #193).
     mapProgress: openMapProgress(storage),
     rudy,
@@ -217,7 +215,7 @@ interface RowCase {
   readonly open: () => TimedCounting;
 }
 
-/** Plná řada na zastávce, v cíli s půlkou, s celým klíčem a bez klíčů stránky. */
+/** Plná řada na zastávce, v prvním a druhém cíli na mapě profilu a v cíli bez stránky. */
 const ROW_CASES: readonly RowCase[] = [
   {
     label: 'krok na zastávku',
@@ -225,29 +223,23 @@ const ROW_CASES: readonly RowCase[] = [
     open: () => enterTimed(testDevice().storage),
   },
   {
-    label: 'cíl s půlkou klíče',
+    label: 'první cíl na mapě profilu',
     reachedGoal: true,
     open: () => {
       const page = openPage(new DeviceStorage());
-      return enterTimed(
-        countingStorageOf(page, { step: MAP_STEPS - 1, completedMaps: 0 }),
-        keysOf(page),
-      );
+      return enterTimed(countingStorageOf(page, { step: MAP_STEPS - 1, completedMaps: 0 }));
     },
   },
   {
-    label: 'cíl s celým klíčem',
+    label: 'druhý cíl na mapě profilu',
     reachedGoal: true,
     open: () => {
       const page = openPage(new DeviceStorage());
-      return enterTimed(
-        countingStorageOf(page, { step: MAP_STEPS - 1, completedMaps: 1 }),
-        keysOf(page),
-      );
+      return enterTimed(countingStorageOf(page, { step: MAP_STEPS - 1, completedMaps: 1 }));
     },
   },
   {
-    label: 'cíl bez klíčů stránky',
+    label: 'cíl bez stránky',
     reachedGoal: true,
     open: () => enterTimed(deviceWithMap({ step: MAP_STEPS - 1, completedMaps: 0 }).storage),
   },
@@ -412,7 +404,7 @@ describe('#154 AC3: hvězdičky odletí do mapy, teprve potom jde značka', () =
     }
   });
 
-  it('melodie cíle a tón půlky klíče se nepřekrývají s melodií oslavy', () => {
+  it('melodie cíle se nepřekrývá s melodií oslavy', () => {
     for (const { label, reachedGoal, open } of ROW_CASES) {
       if (!reachedGoal) {
         continue;
@@ -422,16 +414,14 @@ describe('#154 AC3: hvězdičky odletí do mapy, teprve potom jde značka', () =
       const celebration = soundTimes(test, SOUNDS.celebration)[0];
       expect(celebration, label).toBeDefined();
       const celebrationEnd = (celebration ?? Infinity) + lengthMs(SOUNDS.celebration);
-      for (const tones of [SOUNDS.mapGoal, SOUNDS.keyReward]) {
-        for (const at of soundTimes(test, tones)) {
-          expect(at, `${label}: začne až po melodii oslavy`).toBeGreaterThanOrEqual(celebrationEnd);
-        }
+      for (const at of soundTimes(test, SOUNDS.mapGoal)) {
+        expect(at, `${label}: začne až po melodii oslavy`).toBeGreaterThanOrEqual(celebrationEnd);
       }
       expect(soundTimes(test, SOUNDS.mapGoal), `${label}: melodie cíle zazní`).toHaveLength(1);
     }
   });
 
-  it('ťuknutím jde okno zavřít nejpozději 5,6 s od ukázání, i v cíli s celým klíčem', () => {
+  it('ťuknutím jde okno zavřít nejpozději 5,6 s od ukázání, na zastávce i v cíli', () => {
     for (const { label, open } of ROW_CASES) {
       const test = open();
       answerTenth(test);
@@ -541,23 +531,15 @@ describe('#154 AC6: přerušení během oslavy nebo letu nic nedohraje', () => {
     ];
   }
 
-  function goalWithKeys(): { open: () => TimedCounting; halves: () => number } {
+  /** Počítání s mapou profilu jeden krok před cílem. */
+  function openBeforeGoal(): TimedCounting {
     const page = openPage(new DeviceStorage());
-    return {
-      open: () =>
-        enterTimed(
-          countingStorageOf(page, { step: MAP_STEPS - 1, completedMaps: 0 }),
-          keysOf(page),
-        ),
-      halves: () => keysOf(page).balance().halves,
-    };
+    return enterTimed(countingStorageOf(page, { step: MAP_STEPS - 1, completedMaps: 0 }));
   }
 
-  it('nastavení během oslavy nebo letu: nic se nedohraje, krok i klíč zůstanou a okno se neukáže', () => {
-    const probe = goalWithKeys();
-    for (const { label, atMs } of interruptionMoments(probe.open)) {
-      const keys = goalWithKeys();
-      const test = keys.open();
+  it('nastavení během oslavy nebo letu: nic se nedohraje, krok zůstane a okno se neukáže', () => {
+    for (const { label, atMs } of interruptionMoments(openBeforeGoal)) {
+      const test = openBeforeGoal();
       answerTenth(test);
       tick(test, atMs);
       const soundsBefore = test.sounds.length;
@@ -575,25 +557,23 @@ describe('#154 AC6: přerušení během oslavy nebo letu nic nedohraje', () => {
       expect(shownLater, `${label}: okno se už neukáže`).toHaveLength(0);
       expect(test.session.shownMap(), label).toBeNull();
       const later = test.sounds.slice(soundsBefore).map((sound) => sound.value);
-      for (const tones of [SOUNDS.mapStep, SOUNDS.mapGoal, SOUNDS.keyReward]) {
+      for (const tones of [SOUNDS.mapStep, SOUNDS.mapGoal]) {
         expect(later, `${label}: zvuk mapy nezazní`).not.toContain(tones);
       }
       expect(test.session.mapProgress(), `${label}: krok zůstane`).toEqual({
         step: MAP_STEPS,
         completedMaps: 1,
       });
-      expect(keys.halves(), `${label}: půlka klíče zůstane`).toBe(1);
       expect(test.session.starCount(), `${label}: řada je prázdná`).toBe(0);
       expect(test.session.round().solved, `${label}: hraje se dál`).toBe(false);
     }
   });
 
   it('odchod domečkem během oslavy nebo letu: nic se nedohraje a příště se okno neukáže', () => {
-    const probe = goalWithKeys();
-    for (const { label, atMs } of interruptionMoments(probe.open)) {
+    for (const { label, atMs } of interruptionMoments(openBeforeGoal)) {
       const page = openPage(new DeviceStorage());
       const storage = countingStorageOf(page, { step: MAP_STEPS - 1, completedMaps: 0 });
-      const test = enterTimed(storage, keysOf(page));
+      const test = enterTimed(storage);
       answerTenth(test);
       tick(test, atMs);
       const changesBefore = test.changes.length;
@@ -606,13 +586,12 @@ describe('#154 AC6: přerušení během oslavy nebo letu nic nedohraje', () => {
       expect(test.sounds.length, `${label}: nic nezazní`).toBe(soundsBefore);
       expect(test.session.shownMap(), label).toBeNull();
 
-      const next = enterTimed(storage, keysOf(page));
+      const next = enterTimed(storage);
       expect(next.session.mapProgress(), `${label}: krok zůstane`).toEqual({
         step: MAP_STEPS,
         completedMaps: 1,
       });
       expect(next.session.starCount(), `${label}: řada začne od 0`).toBe(0);
-      expect(keysOf(page).balance().halves, `${label}: půlka klíče zůstane`).toBe(1);
       tick(next, WATCH_MS);
       expect(firstChange(next, 'mapShown'), `${label}: okno se samo neukáže`).toBeNull();
     }

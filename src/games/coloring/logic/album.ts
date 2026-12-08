@@ -99,12 +99,6 @@ export type AlbumContents =
       readonly status: 'read';
       readonly entries: readonly AlbumEntry[];
       readonly recordCount: number;
-      /**
-       * Označení omalovánek všech obrázků v albu, i těch, jejichž obrys se
-       * nepřipravil a v `entries` nejsou (#211 AC1). Odemčení zdarma podle
-       * nich kontroluje album bez obrysu. Bez pole jsou to jen `entries`.
-       */
-      readonly pictureIds?: readonly string[];
     }
   | { readonly status: 'unavailable' };
 
@@ -184,17 +178,6 @@ export function readAlbumRecord(
   return { picture, layer: decoded };
 }
 
-/**
- * Označení omalovánky záznamu alba bez obrysu (#211 AC1); `null`
- * u záznamu, který obrázkem alba není.
- */
-function albumPictureIdOf(data: RecordData): string | null {
-  if (!hasAlbumFields(data) || data.layerCode !== ALBUM_LAYER_CODE) {
-    return null;
-  }
-  return typeof data.pictureId === 'string' ? data.pictureId : null;
-}
-
 /** Barvy obrázku nad vrstvou barev. */
 export function colorsOfLayer(regions: RegionMap, layer: Uint8Array): PictureColors {
   return {
@@ -268,12 +251,7 @@ export async function readAlbum(
     return { status: 'unavailable' };
   }
   const entries: AlbumEntry[] = [];
-  const pictureIds = new Set<string>();
   for (const record of listed.records) {
-    const pictureId = albumPictureIdOf(record.data);
-    if (pictureId !== null) {
-      pictureIds.add(pictureId);
-    }
     const read = readAlbumRecord(record.data, pictures);
     if (read !== null) {
       entries.push(albumEntryOf(record.id, read.picture, read.layer));
@@ -282,12 +260,7 @@ export async function readAlbum(
   }
   // Záznamy jsou v pořadí uložení, album ukazuje od nejnovějšího.
   entries.reverse();
-  return {
-    status: 'read',
-    entries,
-    recordCount: listed.records.length,
-    pictureIds: [...pictureIds],
-  };
+  return { status: 'read', entries, recordCount: listed.records.length };
 }
 
 /** Jak skončilo smazání obrázku z alba (#129 AC3, AC4). */

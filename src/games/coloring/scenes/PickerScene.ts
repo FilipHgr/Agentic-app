@@ -40,7 +40,6 @@ import {
   bookAt,
   layoutAlbum,
   layoutBigPicture,
-  keyInLockAt,
   layoutPicker,
   pickerArrowAt,
   previewAt,
@@ -48,12 +47,7 @@ import {
 } from '../logic/pickerLayout';
 import type { AlbumLayout, BigPictureLayout, PickerLayout } from '../logic/pickerLayout';
 import { PICKER_PLACES } from '../logic/pickerLayout';
-import { checkPaintedPicturesOnce } from '../logic/freeUnlockCheck';
-import { openPictureLocks } from '../logic/pictureLocks';
-import { afterRealTime } from '../logic/realTime';
-import { finishUnlock } from '../logic/unlockFinish';
 import { checkablePictures, prepareOutlinesInTurn } from '../logic/outlinePreparation';
-import type { PictureLocks } from '../logic/pictureLocks';
 import { loadPicturePreview, previewOfColors } from '../logic/picturePreview';
 import { COLORING_PICTURES } from '../logic/pictureSet';
 import type { PaintingOrigin, PictureIdentity } from '../logic/savedPicture';
@@ -61,7 +55,6 @@ import { ALBUM_ARROW_STYLE, ALBUM_PAGE_STYLE, BIG_PICTURE_STYLE } from '../logic
 import { AlbumArrowView } from './AlbumArrowView';
 import { ColoringScene, isGameArea } from './ColoringScene';
 import { IconButtonView } from './IconButtonView';
-import { KeyIndicatorView } from './KeyIndicatorView';
 import { loadOutlineImage, preparePicture } from './pictureCanvas';
 import type { PreparedPicture } from './pictureCanvas';
 import { PreviewTileView } from './PreviewTileView';
@@ -135,17 +128,11 @@ interface PictureAssets {
  * zhoupne s tónem domečku. Při otevření Omalovánek se nejdřív dokončí nebo
  * vrátí výměna odložená z minula (`settleAlbumSwap`), teprve pak se čte album.
  *
- * Od #140 jsou některé omalovánky zamčené (`pictureLocks.ts`): náhled je
- * ztlumený se zámkem a vedle knihy je ukazatel klíčů z Počítání
- * (`GameHost.keyRewards`). Po přečtení alba se jednou odemknou zdarma
- * rozmalované omalovánky a obrázky z alba (`unlockPaintedPictures`); do té
- * doby klíč odemyká jen omalovánky zkontrolované při dřívějším otevření
- * (#195), u ostatních se ťuknutí na zámek jen zhoupne a klíč se neutratí. Bez klíče se
- * zámek i ukazatel zhoupnou s tónem domečku, s klíčem se zámek otevře
- * a otevře se malování.
+ * Od #212 jsou všechny omalovánky odemčené od začátku: zámky na náhledech
+ * a ukazatel klíčů (#140, #159) nejsou.
  *
  * Od #141 jde rozmalovaný obrázek do alba sám (`pageToAlbum.ts`): po
- * odemčení zdarma při otevření Omalovánek a po návratu z malování
+ * prvním přečtení alba při otevření Omalovánek a po návratu z malování
  * domečkem. Náhled přesunuté omalovánky se překreslí na čistý obrys a jeho
  * kopie s barvami odletí do knihy, která poskočí (bez zvuku).
  *
@@ -167,13 +154,6 @@ interface PictureAssets {
  * (`pageCard` z `layoutAlbum`) a volná místa stránky jsou prázdná okénka
  * (`albumEmptyPlaces`). Ťuknutí na okénko ho jen zhoupne s tónem domečku,
  * při listování okénka odjíždějí s náhledy, karta zůstává.
- *
- * Od #159 odemyká zamčenou omalovánku až druhé ťuknutí: první pošle klíč
- * z ukazatele do zámku (`keyToLock`, `keyInLockAt`), scéna po letu hlásí
- * `keyLanded` a zámek se zhoupne. Druhé ťuknutí klíč v zámku otočí, pak
- * se zámek otevře. Když výběr klíč vrátí (`keyInLock` je `null`: ťuknutí
- * jinam, listování, 5 s bez ťuknutí), scéna v dalším snímku klíč pošle
- * zpátky do ukazatele.
  */
 export class PickerScene extends Phaser.Scene {
   private gameArea: GameArea = gameAreaFor(undefined, COLORING_GAME_AREA_FIT);
@@ -197,15 +177,6 @@ export class PickerScene extends Phaser.Scene {
     { readonly place: number | null; readonly tile: PreviewTileView | undefined }
   >();
   private readonly bookView = new IconButtonView(this, actionButtonLook('album'));
-  /** Zámky omalovánek a klíče aktivního profilu (#140). */
-  private locks: PictureLocks = openPictureLocks({
-    pictures: COLORING_PICTURES,
-    storage: undefined,
-    keyRewards: undefined,
-  });
-  /** Doběhlo odemčení zdarma (#140 AC2)? Do té doby se klíč neutratí. */
-  private locksReady = false;
-  private readonly keyIndicatorView = new KeyIndicatorView(this);
   /** Album, jak se naposledy přečetlo; `null`, dokud se čte (kniha se jen zhoupne). */
   private album: AlbumContents | null = null;
   /** Rozběhnuté čtení alba; malování ho počká. */
@@ -271,15 +242,7 @@ export class PickerScene extends Phaser.Scene {
     followCanvasResolution(this);
     this.gameArea = this.readGameArea();
     const host = this.readHost();
-    this.locks = openPictureLocks({
-      pictures: COLORING_PICTURES,
-      storage: host?.storage,
-      keyRewards: host?.keyRewards,
-      freeCheckDone: () => this.locksReady,
-    });
-    this.locksReady = false;
     this.choice = startPictureChoice(COLORING_PICTURES, {
-      locks: this.locks,
       records: host?.records,
       storage: host?.storage,
       albumPictures: () => this.albumPictures,
@@ -296,7 +259,7 @@ export class PickerScene extends Phaser.Scene {
     this.settling = this.settleSwap();
     this.album = null;
     this.readAlbumAgain();
-    this.unlockPaintedOnce(this.albumReading);
+    this.movePagesAfterReading(this.albumReading);
     this.listen();
     const screen = this.choice.screen();
     if (screen.kind === 'opening') {
@@ -308,46 +271,21 @@ export class PickerScene extends Phaser.Scene {
   }
 
   /**
-   * Odemčení zdarma po prvním přečtení alba (#140 AC2). Do té doby klíč
-   * odemkne jen omalovánky zkontrolované dřív (#195). Stránky omalovánek bez
-   * připraveného obrysu se zkontrolují jen bez uložené stránky (#211 AC1),
-   * rozmalované při dalším otevření a klíč je do té doby neodemkne.
+   * Rozmalované stránky jdou do alba po prvním přečtení alba při otevření
+   * Omalovánek (#141), i když čtení selže. Po konci scény se nic nestane.
    */
-  private unlockPaintedOnce(reading: Promise<AlbumContents>): void {
-    // Kontrola proběhne i po chybě čtení a klíč na ni nečeká déle než limit (#203).
-    checkPaintedPicturesOnce({
-      reading,
-      pictures: () => this.albumPictures,
-      withoutOutline: () =>
-        COLORING_PICTURES.filter(
-          (picture) => !this.albumPictures.some((each) => each.identity.id === picture.id),
-        ),
-      storage: this.readHost()?.storage,
-      isRunning: () => this.running,
-      after: afterRealTime,
-      onReady: () => this.onFreeCheckReady(),
-      onChecked: (late) => {
-        if (late && this.painting === null && this.choice.screen().kind === 'picker') {
-          // Dodatečná kontrola po limitu: zámky podle ní.
-          this.showLocks();
-        }
-        // Až po odemčení zdarma, aby se rozmalovaná stránka neschovala do alba nepřečtená (#141).
-        void this.showMoves(this.choice.movePagesToAlbum());
+  private movePagesAfterReading(reading: Promise<AlbumContents>): void {
+    const settled = reading.then(
+      () => undefined,
+      (error: unknown) => {
+        console.warn('Omalovánky: album před přesunem stránek nejde přečíst', error);
       },
+    );
+    void settled.then(() => {
+      if (this.running) {
+        void this.showMoves(this.choice.movePagesToAlbum());
+      }
     });
-  }
-
-  /** Odemčení zdarma proběhlo (nebo vypršel limit): klíč, který čekal, se utratí nebo vrátí. */
-  private onFreeCheckReady(): void {
-    this.locksReady = true;
-    if (this.painting === null && this.choice.screen().kind === 'picker') {
-      this.showLocks();
-    }
-    // Klíč, který čekal v zámku na kontrolu, odemkne zapamatované ťuknutí, nebo se vrátí (#195).
-    const waitedTap = this.choice.freeCheckFinished();
-    if (waitedTap !== null) {
-      this.onPreviewTap(waitedTap, waitedTap.index);
-    }
   }
 
   /** Rozložení výběru se šipkami, když má sada víc stránek (#150). */
@@ -389,7 +327,7 @@ export class PickerScene extends Phaser.Scene {
 
   /**
    * Nakreslí výběr: dlaždice jen pro omalovánky stránky, která je vidět
-   * (prázdná místa se nekreslí), knihu, šipky a ukazatel klíčů.
+   * (prázdná místa se nekreslí), knihu a šipky.
    */
   private drawTiles(): void {
     this.createPageTiles();
@@ -422,7 +360,7 @@ export class PickerScene extends Phaser.Scene {
     this.placePageTiles();
   }
 
-  /** Dlaždice stránky na místa a jejich obrázky znovu, zámky a ukazatel klíčů. */
+  /** Dlaždice stránky na místa a jejich obrázky znovu. */
   private placePageTiles(): void {
     this.tiles.forEach((tile, index) => {
       const rect = this.layout.previews[index];
@@ -436,7 +374,6 @@ export class PickerScene extends Phaser.Scene {
       });
       void this.showPreview(index);
     });
-    this.showLocks();
   }
 
   /** Šipky ◀ ▶ výběru, když má víc stránek (#150). */
@@ -446,54 +383,6 @@ export class PickerScene extends Phaser.Scene {
     }
     this.pickerPreviousArrow.place(this.layout.previousArrow, this.gameArea.scale);
     this.pickerNextArrow.place(this.layout.nextArrow, this.gameArea.scale);
-  }
-
-  /** Zámky na zamčených náhledech, ukazatel klíčů a klíč v zámku podle aktuálního stavu (#140, #159). */
-  private showLocks(): void {
-    const previews = this.choice.pagePreviews();
-    this.tiles.forEach((tile, index) => {
-      const picture = previews[index];
-      tile.setLocked(picture !== undefined && this.locks.isLocked(picture));
-    });
-    this.showKeyIndicator();
-    const key = this.choice.keyInLock();
-    if (key !== null) {
-      // Po změně okna nebo novém nakreslení výběru je klíč hned v zámku na novém místě.
-      this.keyIndicatorView.placeKey(keyInLockAt(this.layout, key.index), this.gameArea.scale, () =>
-        this.choice.keyLanded(),
-      );
-    }
-  }
-
-  /**
-   * Klíč, který výběr vrátil do ukazatele (ťuknutí jinam, listování, 5 s
-   * bez ťuknutí, #159 AC4), odletí zpátky; volá se v každém snímku.
-   */
-  private returnKeyIfBack(): void {
-    if (this.keyIndicatorView.hasKeyInPlay() && this.choice.keyInLock() === null) {
-      this.keyIndicatorView.returnKey();
-    }
-  }
-
-  /** Klíč letí do zámku náhledu na místě `place`; po doletu se zámek zhoupne (#159 AC2). */
-  private sendKey(place: number): void {
-    this.keyIndicatorView.sendKey(keyInLockAt(this.layout, place), this.gameArea.scale, () => {
-      if (!this.running) {
-        return;
-      }
-      this.choice.keyLanded();
-      this.tiles[place]?.wobbleLock();
-    });
-  }
-
-  /** Ukazatel klíčů vedle knihy; bez zamčených omalovánek zmizí (#140 AC3). */
-  private showKeyIndicator(): void {
-    this.keyIndicatorView.show(
-      this.locks.keyIndicator(),
-      this.layout.keyIndicator,
-      this.gameArea.scale,
-      BOOK_DEPTH,
-    );
   }
 
   /** Náhled na místě `index` stránky: hned s obrysem, s barvami dítěte, až je omalovánka připravená. */
@@ -1235,7 +1124,6 @@ export class PickerScene extends Phaser.Scene {
     }
     this.flights = [];
     this.bookView.destroy();
-    this.keyIndicatorView.destroy();
   }
 
   /** Domeček z alba: album zmizí a výběr se ukáže znovu s aktuálními náhledy. */
@@ -1279,7 +1167,6 @@ export class PickerScene extends Phaser.Scene {
     this.game.events.on(Phaser.Core.Events.HIDDEN, this.onTouchCancel);
     this.registry.events.on(`changedata-${GAME_AREA_KEY}`, this.onGameAreaChanged, this);
     this.events.on(Phaser.Scenes.Events.UPDATE, this.drawTrashRing, this);
-    this.events.on(Phaser.Scenes.Events.UPDATE, this.returnKeyIfBack, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.running = false;
       canvas.removeEventListener('pointercancel', this.onTouchCancel);
@@ -1289,7 +1176,6 @@ export class PickerScene extends Phaser.Scene {
       this.touches.clear();
       this.registry.events.off(`changedata-${GAME_AREA_KEY}`, this.onGameAreaChanged, this);
       this.events.off(Phaser.Scenes.Events.UPDATE, this.drawTrashRing, this);
-      this.events.off(Phaser.Scenes.Events.UPDATE, this.returnKeyIfBack, this);
       this.choice.trashButton.dispose();
       this.choice.broomButton.dispose();
       this.stop();
@@ -1420,12 +1306,6 @@ export class PickerScene extends Phaser.Scene {
     this.leavingTiles = [];
   }
 
-  /** Je omalovánka na místě `place` stránky výběru zamčená (#140)? */
-  private isLockedPlace(place: number): boolean {
-    const picture = this.choice.pagePreviews()[place];
-    return picture !== undefined && this.locks.isLocked(picture);
-  }
-
   /**
    * Ťuknutí na náhled na místě `place` (#124 AC1): hned tón a zhoupnutí,
    * po zhoupnutí se otevře malování. Mimo náhledy, druhý prst a dvojí
@@ -1436,37 +1316,8 @@ export class PickerScene extends Phaser.Scene {
     switch (tap.kind) {
       case 'wobble':
         this.sounds.play(tap.tones);
-        if (!this.locksReady && this.isLockedPlace(place)) {
-          // Odemčení zdarma ještě neproběhlo (#140 AC2): zamčená se zhoupne zámkem jako dřív.
-          tile?.wobbleLock();
-          this.keyIndicatorView.wobble();
-          return;
-        }
         // Stránka jde do alba (#141 AC4), nebo se výměna může vrátit (#131 AC5): náhled se zhoupne.
         tile?.wobble(() => undefined);
-        return;
-      case 'locked':
-        // Bez celého klíče nebo před odemčením zdarma (#140 AC2, AC4): zámek a ukazatel se zhoupnou.
-        this.sounds.play(tap.tones);
-        tile?.wobbleLock();
-        this.keyIndicatorView.wobble();
-        return;
-      case 'keyToLock':
-        // Klíč letí z ukazatele (nebo ze zámku jiné omalovánky) do zámku, nic se neutratí (#159 AC2).
-        this.sounds.play(tap.tones);
-        this.sendKey(tap.index);
-        return;
-      case 'keyWaits':
-        // Druhé ťuknutí během první kontroly (#195): klíč v zámku dál poskakuje,
-        // zámek ťuknutí potvrdí zhoupnutím a odemkne se, až kontrola doběhne.
-        this.sounds.play(tap.tones);
-        tile?.wobbleLock();
-        return;
-      case 'unlocked':
-        // Druhé ťuknutí (#159 AC3): klíč se v zámku otočí, ukazatel ubere klíč,
-        // zámek se otevře a pak malování.
-        this.sounds.play(tap.tones);
-        this.showUnlockAfterSpend(tap.picture, tile);
         return;
       case 'open':
         this.sounds.play(tap.tones);
@@ -1479,41 +1330,6 @@ export class PickerScene extends Phaser.Scene {
       case 'ignored':
         return;
     }
-  }
-
-  /**
-   * Po utraceném klíči (#140 AC5, #159 AC3): klíč se v zámku otočí,
-   * ukazatel ubere klíč, zámek se otevře a pak malování. Když animace
-   * v Safari selže (plátno nad limitem paměti) nebo nedoběhne, zámek se
-   * schová a malování se otevře i tak; herní smyčka se nezastaví (#203).
-   */
-  private showUnlockAfterSpend(picture: PictureIdentity, tile: PreviewTileView | undefined): void {
-    finishUnlock({
-      turnKey: (done) => this.keyIndicatorView.turnKey(done),
-      showSpentKey: () => {
-        this.showKeyIndicator();
-        this.keyIndicatorView.pulse();
-      },
-      openLock: (done) => {
-        if (tile === undefined) {
-          done();
-          return;
-        }
-        tile.openLock(done);
-      },
-      showUnlocked: () => {
-        this.keyIndicatorView.dropLooseKey();
-        tile?.setLocked(false);
-        this.showKeyIndicator();
-      },
-      openPainting: () => {
-        if (this.choice.screen().kind === 'opening' && this.painting === null) {
-          this.openPainting(picture);
-        }
-      },
-      isRunning: () => this.running,
-      after: afterRealTime,
-    });
   }
 
   /**

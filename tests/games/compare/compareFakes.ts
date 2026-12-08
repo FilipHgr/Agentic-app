@@ -12,7 +12,6 @@ import type {
   CompareProblem,
   CompareSign,
 } from '../../../src/games/compare/logic/compareProblems';
-import type { KeyRewards } from '../../../src/shared/logic/keyRewards';
 import type { MapProgressStore } from '../../../src/shared/logic/progressMap';
 import type { KeyValueStorage } from '../../../src/shared/storage/keyValueStorage';
 
@@ -228,9 +227,8 @@ export interface TestCompare {
 /**
  * Dítě otevře Porovnávání nad úložištěm `storage` (bez něj jen paměť).
  * S `rudy` hra ukazuje Rudyho po 10. hvězdičce (#181, #186), bez něj hraje bez něj.
- * `today` je dnešní den pro přehled pro rodiče (#192). `profile` jsou klíče
- * a mapa postupu aktivního profilu od stránky (#193); bez nich mapa jen
- * v paměti a bez klíčů.
+ * `today` je dnešní den pro přehled pro rodiče (#192). `profile` je mapa
+ * postupu aktivního profilu od stránky (#193); bez ní mapa jen v paměti.
  */
 export function openCompare(
   storage?: KeyValueStorage,
@@ -238,7 +236,6 @@ export function openCompare(
   rudy?: CompareRudy,
   today?: () => Date,
   profile?: {
-    readonly keyRewards?: KeyRewards | undefined;
     readonly mapProgress?: MapProgressStore | undefined;
   },
 ): TestCompare {
@@ -256,7 +253,6 @@ export function openCompare(
     onChange: (change) => changes.push(change),
     // Dnešní den pro přehled pro rodiče (#192); bez něj hodiny zařízení.
     today,
-    keyRewards: profile?.keyRewards,
     mapProgress: profile?.mapProgress,
   });
   return { session, timers, sounds, changes, gear };

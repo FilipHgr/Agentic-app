@@ -31,7 +31,7 @@ import {
  * Testy k #144 AC2 (upravené podle #146 AC7): stopy na cestě leží
  * v kartě (#145) ve všech oknech mapy z #133 AC7 a na 5 mapách na oblouku
  * cesty (#146), mají správnou velikost a rovnoměrné rozestupy po délce
- * oblouku a nepřekrývají místa, značku, cíl, klíč ani prostředí.
+ * oblouku a nepřekrývají místa, značku, cíl ani prostředí.
  *
  * Kroky 0–3: rozložení stop na kroku značky nezávisí (kreslí se celá
  * cesta, mění se jen, které svítí), proto se každá mapa měří jednou a
@@ -240,24 +240,6 @@ describe('#144 AC2: stopy leží na oblouku cesty v kartě, rovnoměrně a s ni�
             `${printLabel(testCase, each)} překrývá ${name}`,
           ).toBeLessThanOrEqual(tolerance(testCase));
         }
-      }
-    }
-  });
-
-  it('žádná stopa nepřekrývá místo klíče u cíle (#139 AC2)', () => {
-    for (const testCase of footprintCases()) {
-      const key = testCase.layout.goalKey;
-      const keyEdges = {
-        left: key.x - key.width / 2,
-        right: key.x + key.width / 2,
-        top: key.y - key.height / 2,
-        bottom: key.y + key.height / 2,
-      };
-      for (const each of printsOnArc(testCase.layout, testCase.footprints)) {
-        expect(
-          printBoxOverlap(each.print, keyEdges),
-          `${printLabel(testCase, each)} překrývá štítek klíče`,
-        ).toBeLessThanOrEqual(tolerance(testCase));
       }
     }
   });

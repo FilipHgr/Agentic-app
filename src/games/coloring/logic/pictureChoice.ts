@@ -38,22 +38,6 @@
  * - Náhled omalovánky, jejíž výměna se může ještě vrátit, se jen zhoupne
  *   s tónem domečku (#131 AC5), aby dítě nemalovalo do stránky, kterou by
  *   vrácení přepsalo.
- * - Zamčená omalovánka (#140, volba `locks`) se bez celého klíče neotevře:
- *   zámek a ukazatel klíčů se zhoupnou s tónem domečku a nic se nezmění
- *   (AC4). S celým klíčem (#159, nahrazuje odemčení jedním ťuknutím z #140
- *   AC5) první ťuknutí klíč nespotřebuje, jen ho pošle z ukazatele do
- *   zámku (`keyToLock`); scéna po letu hlásí `keyLanded`. Ťuknutí na
- *   stejnou omalovánku za letu nic neudělá; let skončí ohlášením doletu,
- *   nebo nejpozději po `KEY_FLIGHT_MS`, i když scéna na pomalém tabletu
- *   dolet ohlásí později (#198). Druhé ťuknutí po doletu klíč
- *   utratí, zámek se otevře a omalovánka se otevírá jako po ťuknutí na
- *   odemčenou. Během otevírání se další ťuknutí nepočítá, takže se utratí
- *   jen jeden klíč (#140 AC6). Ťuknutí na jinou zamčenou omalovánku pošle
- *   klíč k ní, cokoli jiného na výběru (odemčená omalovánka, prázdné místo,
- *   šipky, listování, kniha, domeček) klíč vrátí do ukazatele a proběhne
- *   jako dřív. Klíč se vrátí i 5 s po doletu bez ťuknutí (`keyInLock`
- *   pak vrátí `null`). Klíč v zámku se nikam neukládá, nový výběr (po
- *   obnovení stránky) ho má v ukazateli.
  * - Rozmalovaný obrázek jde do alba sám (#141, `pageToAlbum.ts`): scéna
  *   při otevření Omalovánek po `settleAlbumSwap` volá `movePagesToAlbum`
  *   a po podržení domečku v malování `paintingLeft`, který malování
@@ -108,8 +92,6 @@ import type { PageMove } from './pageToAlbum';
 import { createPageTurner, pageCountOf, pageItemsOf } from './pageTurner';
 import type { AlbumDirection, AlbumPoint, AlbumTurn } from './pageTurner';
 import { PICKER_PLACES } from './pickerLayout';
-import type { PictureLocks } from './pictureLocks';
-import { TOOL_PICK_TONES } from './toolPanel';
 import type { ChangedArea } from './coloring';
 import type { PictureIdentity, SavedColoring } from './savedPicture';
 
@@ -212,10 +194,8 @@ export type BroomFeedback =
 
 /**
  * Co udělá ťuknutí na náhled: otevře omalovánku s tónem, zhoupne se
- * s tónem domečku (výměna s albem, která se může vrátit, #131 AC5),
- * zhoupne zámek a ukazatel klíčů (zamčená bez klíče, #140 AC4), pošle
- * klíč do zámku zamčené (#159 AC2), odemkne zamčenou klíčem v zámku
- * a otevře ji (#140 AC5, #159 AC3), nebo nic.
+ * s tónem domečku (výměna s albem, která se může vrátit, #131 AC5), nebo
+ * nic. Všechny omalovánky jsou odemčené (#212).
  */
 export type PreviewTap =
   | {
@@ -225,37 +205,7 @@ export type PreviewTap =
       readonly tones: readonly Tone[];
     }
   | { readonly kind: 'wobble'; readonly tones: readonly Tone[] }
-  | { readonly kind: 'locked'; readonly index: number; readonly tones: readonly Tone[] }
-  /**
-   * Klíč letí do zámku omalovánky na místě `index` z ukazatele (`from`
-   * je `null`), nebo ze zámku náhledu na místě `from`; nic se nespotřebuje.
-   */
-  | {
-      readonly kind: 'keyToLock';
-      readonly index: number;
-      readonly from: number | null;
-      readonly tones: readonly Tone[];
-    }
-  | {
-      readonly kind: 'unlocked';
-      readonly index: number;
-      readonly picture: PictureIdentity;
-      readonly tones: readonly Tone[];
-    }
-  /**
-   * Druhé ťuknutí během první kontroly odemčení zdarma (#195): výběr si ho
-   * zapamatuje a klíč v zámku na místě `index` dál poskakuje. Rozhodne se,
-   * až kontrola doběhne (`freeCheckFinished`).
-   */
-  | { readonly kind: 'keyWaits'; readonly index: number; readonly tones: readonly Tone[] }
   | { readonly kind: 'ignored' };
-
-/**
- * Jak dopadlo ťuknutí na omalovánku s klíčem v zámku (#159 AC3), i to
- * zapamatované během první kontroly (#195): odemčená klíčem, otevřená
- * zdarma, nebo bez klíče jen zhoupnutá.
- */
-export type KeyInLockTap = Extract<PreviewTap, { readonly kind: 'unlocked' | 'open' | 'locked' }>;
 
 /** Jak skončila výměna po ťuknutí na štětec (#131). */
 export type ContinueResult =
@@ -277,13 +227,6 @@ export type ContinueTap =
   /** Ťuknutí se nepočítá. */
   | { readonly kind: 'ignored' };
 
-/** Kde je klíč, který dítě poslalo do zámku (#159): omalovánka, místo na stránce a jestli už doletěl. */
-export interface KeyInLock {
-  readonly picture: PictureIdentity;
-  readonly index: number;
-  readonly landed: boolean;
-}
-
 /** Kam vede podržení domečku: na výběr, do menu, do alba (#129), nebo nikam. */
 export type HomeHold = 'toPicker' | 'toMenu' | 'toAlbum' | 'ignored';
 
@@ -292,18 +235,6 @@ export const TRASH_HOLD_MS = 1000;
 
 /** Jak dlouho se drží koště, aby vrátilo stránku na začátek (#142 AC1, jako koš). */
 export const BROOM_HOLD_MS = TRASH_HOLD_MS;
-
-/** Jak dlouho letí klíč z ukazatele do zámku (#159 AC2). */
-export const KEY_FLIGHT_MS = 500;
-
-/** Jak dlouho klíč v zámku čeká na druhé ťuknutí, počítáno od doletu (#159 AC4). */
-export const KEY_WAIT_MS = 5000;
-
-/**
- * Tón prvního ťuknutí na zamčenou omalovánku, kdy klíč letí do zámku
- * (#159): krátký tón výběru nástroje, jiný než otevření omalovánky.
- */
-export const KEY_SEND_TONES: readonly Tone[] = TOOL_PICK_TONES;
 
 /** Tón ťuknutí na náhled: krátký vzestupný dvojtón. */
 export const PREVIEW_TAP_TONES: readonly Tone[] = [
@@ -336,19 +267,6 @@ export interface PictureChoice {
   pickerPageShown(): void;
   /** Scéna ukázala malování otevírané omalovánky. */
   paintingShown(): void;
-  /** Klíč doletěl do zámku (#159 AC2); do té doby ho druhé ťuknutí neutratí. */
-  keyLanded(): void;
-  /** Kde je klíč poslaný do zámku; `null`, když je v ukazateli (#159). */
-  keyInLock(): KeyInLock | null;
-  /**
-   * Scéna dokončila odemčení zdarma při otevření Omalovánek (#195). Klíč
-   * v zámku začne čekat 5 s až teď. Zapamatované druhé ťuknutí omalovánku
-   * odemkne klíčem (`unlocked`), nebo, když je omalovánka zdarma, ji otevře
-   * bez klíče (`open`) a klíč se vrátí; bez klíče (`locked`) se klíč vrátí.
-   * Klíč u omalovánky, která je zdarma nebo ji klíč neodemkne, se vrátí do
-   * ukazatele. Jinak (bez zapamatovaného ťuknutí) `null`.
-   */
-  freeCheckFinished(): KeyInLockTap | null;
   /** Domeček se držel 1 s. */
   holdHome(): HomeHold;
   /** Ťuknutí na knihu s albem, jak ho scéna přečetla; `null`, když ještě není přečtené. */
@@ -413,8 +331,6 @@ export interface PictureChoiceOptions {
    * obrysy připravuje postupně. Omalovánka bez obrysu se nevymění.
    */
   readonly albumPictures?: readonly AlbumPicture[] | (() => readonly AlbumPicture[]);
-  /** Zámky omalovánek (#140); bez nich jsou všechny omalovánky odemčené. */
-  readonly locks?: PictureLocks | undefined;
 }
 
 /** Co má stránka udělat po podržení domečku: do menu odejít, jinak zůstat ve hře. */
@@ -729,135 +645,6 @@ export function startPictureChoice(
     turnTones: PREVIEW_TAP_TONES,
   });
 
-  /**
-   * Klíč poslaný do zámku (#159): omalovánka, místo na stránce, kdy vyletěl
-   * a kdy doletěl (`null` za letu). V ukazateli je klíč, když je `null`.
-   */
-  let sentKey: {
-    readonly picture: PictureIdentity;
-    readonly index: number;
-    readonly sentAt: number;
-    readonly landedAt: number | null;
-    /** Vyletěl klíč během první kontroly odemčení zdarma, která ještě nedoběhla (#195)? */
-    readonly awaitingCheck: boolean;
-    /** Kdy výběr poznal, že kontrola, na kterou klíč čekal, doběhla (#195). */
-    readonly checkedAt: number | null;
-    /** Dítě ťuklo podruhé během kontroly; odemkne se, až doběhne (#195). */
-    readonly unlockRequested: boolean;
-  } | null = null;
-
-  /** Čeká omalovánka na první kontrolu odemčení zdarma (#195)? */
-  const awaitsFreeCheck = (picture: PictureIdentity): boolean =>
-    options.locks?.awaitsFreeCheck?.(picture) === true;
-
-  /**
-   * Klíč poslaný do zámku, nebo `null`. Po 5 s v zámku bez ťuknutí se
-   * vrátí do ukazatele (#159 AC4). 5 s se počítá až od doletu, který
-   * ohlásí scéna: na pomalém tabletu stránka při přípravě obrysů zamrzne
-   * i na několik sekund a klíč doletí až potom. Dřív se čekání počítalo od
-   * plánovaného doletu, klíč se vrátil dřív, než ho dítě vidělo v zámku,
-   * a druhé ťuknutí ho poslalo do zámku znovu místo odemčení (#198).
-   */
-  const currentKey = (): typeof sentKey => {
-    if (sentKey === null) {
-      return null;
-    }
-    if (awaitsFreeCheck(sentKey.picture)) {
-      // Během kontroly klíč v zámku čeká; 5 s začne až po ní (#195).
-      return sentKey;
-    }
-    if (sentKey.awaitingCheck) {
-      sentKey = { ...sentKey, awaitingCheck: false, checkedAt: now() };
-    }
-    if (sentKey.landedAt === null) {
-      // Scéna dolet ještě neohlásila: klíč je pořád na cestě nebo v zámku (#198).
-      return sentKey;
-    }
-    const arrivedAt = sentKey.landedAt;
-    const returnsAt = Math.max(arrivedAt, sentKey.checkedAt ?? arrivedAt) + KEY_WAIT_MS;
-    if (now() >= returnsAt) {
-      sentKey = null;
-    }
-    return sentKey;
-  };
-
-  /**
-   * Je klíč v zámku? Doletěl, když to scéna ohlásila, nebo když od
-   * vyletění uběhla doba letu (`KEY_FLIGHT_MS`). Na pomalém tabletu jde čas
-   * animací pomaleji než hodiny a scéna dolet ohlásí i o sekundy později;
-   * druhé ťuknutí dítěte se tím nesmí zahodit jako ťuknutí za letu (#198).
-   */
-  const keyArrived = (key: NonNullable<typeof sentKey>): boolean =>
-    key.landedAt !== null || now() >= key.sentAt + KEY_FLIGHT_MS;
-
-  /** Klíč se vrátí do ukazatele (ťuknutí jinam, listování, kniha, domeček, #159 AC4). */
-  const returnKey = (): void => {
-    sentKey = null;
-  };
-
-  /**
-   * Ťuknutí na zamčenou omalovánku `picture` na místě `place` (#140, #159):
-   * bez celého klíče se zhoupne, s klíčem v jejím zámku se odemkne, jinak
-   * k ní klíč vyletí.
-   */
-  const tapLocked = (picture: PictureIdentity, place: number): PreviewTap => {
-    const key = currentKey();
-    const keyHere = key !== null && pictureKey(key.picture) === pictureKey(picture);
-    if (keyHere && !keyArrived(key)) {
-      // Ťuknutí za letu klíče nic nespotřebuje (#159 AC3).
-      return { kind: 'ignored' };
-    }
-    if (!keyHere) {
-      // Klíč vyletí, jen když ho druhé ťuknutí může utratit (#159 AC5, #140 AC2),
-      // nebo když omalovánka čeká na první kontrolu odemčení zdarma (#195).
-      if (options.locks?.canUnlock(picture) !== true && !awaitsFreeCheck(picture)) {
-        returnKey();
-        return { kind: 'locked', index: place, tones: HOME_WOBBLE_TONES };
-      }
-      sentKey = {
-        picture,
-        index: place,
-        sentAt: now(),
-        landedAt: null,
-        awaitingCheck: awaitsFreeCheck(picture),
-        checkedAt: null,
-        unlockRequested: false,
-      };
-      return {
-        kind: 'keyToLock',
-        index: place,
-        from: key?.index ?? null,
-        tones: KEY_SEND_TONES,
-      };
-    }
-    if (awaitsFreeCheck(picture)) {
-      // Druhé ťuknutí během kontroly se zapamatuje, klíč zůstane v zámku (#195).
-      sentKey = { ...key, unlockRequested: true };
-      return { kind: 'keyWaits', index: place, tones: KEY_SEND_TONES };
-    }
-    return unlockWithKeyInLock(picture, place);
-  };
-
-  /**
-   * Druhé ťuknutí na omalovánku s klíčem v zámku (#159 AC3): klíč se
-   * vrátí, nebo utratí; omalovánka zdarma se otevře bez klíče.
-   */
-  const unlockWithKeyInLock = (picture: PictureIdentity, place: number): KeyInLockTap => {
-    returnKey();
-    const unlock = options.locks?.unlock(picture) ?? 'alreadyUnlocked';
-    if (unlock === 'noKey') {
-      // Celý klíč mezitím utratil jiný panel (#140 AC6), nebo jde odemknout jen
-      // později (#140 AC2): klíč se vrátí do ukazatele a zámek se jen zhoupne (AC4).
-      return { kind: 'locked', index: place, tones: HOME_WOBBLE_TONES };
-    }
-    screen = { kind: 'opening', picture };
-    pickerPages.forgetPointers();
-    if (unlock === 'unlocked') {
-      return { kind: 'unlocked', index: place, picture, tones: PREVIEW_TAP_TONES };
-    }
-    return { kind: 'open', index: place, picture, tones: PREVIEW_TAP_TONES };
-  };
-
   /** Ťuknutí na místo `place` na stránce výběru, která je vidět (#124, #150). */
   const tapPreview = (place: number): PreviewTap => {
     const onPage = Number.isInteger(place) && place >= 0 && place < PICKER_PAGE_SIZE;
@@ -867,32 +654,11 @@ export function startPictureChoice(
     }
     if (pageMoves.isMoving(picture) || previewBlocked(picture)) {
       // Stránka jde do alba (#141 AC4), nebo se výměna může vrátit (#131 AC5).
-      returnKey();
       return { kind: 'wobble', tones: HOME_WOBBLE_TONES };
     }
-    if (options.locks?.isLocked(picture) === true) {
-      return tapLocked(picture, place);
-    }
-    returnKey();
     screen = { kind: 'opening', picture };
     pickerPages.forgetPointers();
     return { kind: 'open', index: place, picture, tones: PREVIEW_TAP_TONES };
-  };
-
-  /**
-   * Zvednutí prstu na výběru: ťuknutí na náhled je `tapPreview`, cokoli
-   * jiného (tah, ťuknutí na prázdné místo) vrátí klíč do ukazatele (#159 AC4).
-   */
-  const pickerPointerUp = (pointerId: number, point: AlbumPoint): PickerPointerResult => {
-    let tappedPreview = false;
-    const result = pickerPages.pointerUp(pointerId, point, (place) => {
-      tappedPreview = true;
-      return tapPreview(place);
-    });
-    if (!tappedPreview && screen.kind === 'picker') {
-      returnKey();
-    }
-    return result;
   };
 
   return {
@@ -901,15 +667,10 @@ export function startPictureChoice(
     pagePreviews: () => pageItemsOf(pickerPictures, pickerPage, PICKER_PAGE_SIZE),
     screen: () => screen,
     tapPreview,
-    tapPickerArrow: (direction) => {
-      if (screen.kind === 'picker') {
-        returnKey();
-      }
-      return pickerPages.arrow(direction);
-    },
+    tapPickerArrow: (direction) => pickerPages.arrow(direction),
     pickerPointerDown: (pointerId, point, place) =>
       pickerPages.pointerDown(pointerId, point, place),
-    pickerPointerUp,
+    pickerPointerUp: (pointerId, point) => pickerPages.pointerUp(pointerId, point, tapPreview),
     pickerPointerCancel: (pointerId) => pickerPages.pointerCancel(pointerId),
     pickerPageShown: () => pickerPages.pageShown(),
     paintingShown: () => {
@@ -920,39 +681,11 @@ export function startPictureChoice(
       paintingEnded = false;
       shownAt = now();
     },
-    keyLanded: () => {
-      if (sentKey !== null && sentKey.landedAt === null) {
-        sentKey = { ...sentKey, landedAt: now() };
-      }
-    },
-    freeCheckFinished: () => {
-      const key = currentKey();
-      if (key === null) {
-        return null;
-      }
-      const stillLocked = options.locks?.isLocked(key.picture) === true;
-      if (key.unlockRequested && screen.kind === 'picker') {
-        // Zapamatované druhé ťuknutí: klíčem, nebo zdarma bez klíče (#195).
-        return unlockWithKeyInLock(key.picture, key.index);
-      }
-      if (!stillLocked || options.locks?.canUnlock(key.picture) !== true) {
-        // Omalovánka je zdarma, nebo ji klíč neodemkne: klíč se vrátí nespotřebovaný.
-        returnKey();
-      }
-      return null;
-    },
-    keyInLock: () => {
-      const key = currentKey();
-      return key === null
-        ? null
-        : { picture: key.picture, index: key.index, landed: key.landedAt !== null };
-    },
     tapBook: (album) => {
       // Během listování výběru ťuknutí nic neotevře (#150 AC4).
       if (screen.kind !== 'picker' || pickerPages.isTurning()) {
         return { kind: 'ignored' };
       }
-      returnKey();
       if (album === null || album.status !== 'read' || album.entries.length === 0) {
         return { kind: 'wobble', tones: HOME_WOBBLE_TONES };
       }
@@ -1006,7 +739,6 @@ export function startPictureChoice(
           screen = { kind: 'picker' };
           return 'toPicker';
         case 'picker':
-          returnKey();
           return 'toMenu';
         case 'opening':
         case 'openingBigPicture':

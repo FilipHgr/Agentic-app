@@ -50,7 +50,6 @@
 
 import type { AnswerOutcome, StarProgress } from '../../../shared/logic/stars';
 import { STARS_PER_SET, createStarProgress, starsAfterTap } from '../../../shared/logic/stars';
-import type { KeyReward, KeyRewards } from '../../../shared/logic/keyRewards';
 import { CELEBRATION_TO_MAP_MS, createMapCardFlow } from '../../../shared/logic/mapCardFlow';
 import type { MapTapOutcome } from '../../../shared/logic/mapCardFlow';
 import type { MapMove, MapProgress, MapProgressStore } from '../../../shared/logic/progressMap';
@@ -138,8 +137,6 @@ export interface BusSessionOptions {
   readonly timers: BusTimers;
   /** Panda Rudy; bez ní oslava začne hned po 10. hvězdičce. */
   readonly rudy?: BusRudy | undefined;
-  /** Klíče aktivního profilu od stránky (#193); bez nich mapa klíč nedává. */
-  readonly keyRewards?: KeyRewards | undefined;
   /** Mapa postupu aktivního profilu, společná všem hrám (#193); bez ní jen v paměti. */
   readonly mapProgress?: MapProgressStore | undefined;
   readonly onChange?: ((change: BusChange) => void) | undefined;
@@ -191,7 +188,6 @@ export interface BusSession {
   starCount(): number;
   mapProgress(): MapProgress;
   shownMap(): MapMove | null;
-  goalKeyReward(): KeyReward | null;
   /** Je číselník i štítek s počtem lidí schovaný kvůli kartě s mapou? */
   keypadHidden(): boolean;
   /** Ťuknutí kamkoli, když je vidět karta s mapou (#145 AC4). */
@@ -345,7 +341,6 @@ export function createBusSession(options: BusSessionOptions): BusSession {
 
   const mapCard = createMapCardFlow({
     mapProgress: options.mapProgress ?? openMapProgress(undefined),
-    keyRewards: options.keyRewards,
     timers,
     playSound: (name) => sounds.play(name),
     events: {
@@ -558,7 +553,6 @@ export function createBusSession(options: BusSessionOptions): BusSession {
     starCount: () => progress.earned,
     mapProgress: () => mapCard.mapProgress(),
     shownMap: () => mapCard.shownMove(),
-    goalKeyReward: () => mapCard.goalKeyReward(),
     keypadHidden: () => mapCard.shownMove() !== null,
     tapMap: () => (choice === null ? mapCard.tap() : 'ignored'),
     homeAvailable: () => phase !== 'left' && choice === null && !guideOpen,

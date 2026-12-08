@@ -7,8 +7,7 @@ import type { TapOutcome } from './answerRound';
 import type { Tone } from '../../../shared/audio/tonePlayer';
 import { MAP_SOUNDS, soundLengthSeconds } from '../../../shared/logic/mapSounds';
 
-export type SoundName =
-  'correct' | 'wrong' | 'celebration' | 'hint' | 'mapStep' | 'mapGoal' | 'keyReward';
+export type SoundName = 'correct' | 'wrong' | 'celebration' | 'hint' | 'mapStep' | 'mapGoal';
 
 /** Veselá stoupající melodie C5, E5, G5. */
 const CORRECT_TONES: readonly Tone[] = [

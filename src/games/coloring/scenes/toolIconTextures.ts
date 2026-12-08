@@ -1,6 +1,6 @@
 /**
  * Ikony nástrojů (#106): hotová SVG z Google Noto Emoji ze složky
- * `src/games/coloring/icons/`, klíč (#139/#140) a ikony tlačítek alba a malování (#153) jako
+ * `src/games/coloring/icons/` a ikony tlačítek alba a malování (#153) jako
  * obrázky WebP. Vite je přibalí ke hře jako samostatné
  * soubory (`?no-inline`, nikdy ne z cizího serveru) a scéna je načte
  * v `preload`. Pro každou zobrazenou velikost se SVG vykreslí do vlastní
@@ -26,7 +26,7 @@ const ICON_URLS: Readonly<Record<string, string>> = Object.fromEntries(
   ).map(([path, url]) => [path.replace('../icons/', ''), url]),
 );
 
-/** Adresy obrázků WebP (klíč z #139/#140, tlačítka z #153) podle jména souboru. */
+/** Adresy obrázků WebP (tlačítka z #153) podle jména souboru. */
 const BITMAP_ICON_URLS: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(
     import.meta.glob<string>('../icons/*.webp', {
@@ -208,88 +208,5 @@ function drawWithOutline(
     }
   }
   context.drawImage(source, width, width);
-  releaseCanvas(silhouette);
-}
-
-/** Jak se ikona překreslí: jen obrys tvaru (#140 ukazatel s 0 klíči, #159 obrys celého klíče). */
-export type IconVariant = 'outline';
-
-/** Tloušťka obrysu jako díl strany ikony a kolik posunů ho skládá. */
-const OUTLINE_WIDTH_SHARE = 0.05;
-const OUTLINE_STEPS = 16;
-
-/**
- * Naposledy vytvořená textura každé podoby ikony (soubor, podoba, barva):
- * po změně velikosti (otočení) se stará smaže, aby se textury nehromadily.
- * Volající ji musí přestat používat dřív, než si vyžádá novou velikost.
- */
-const latestVariantKeys = new Map<string, string>();
-
-/**
- * Klíč ostré textury ikony `file` překreslené jako `variant` pro čtverec
- * o straně `sideCss` CSS px, nebo `null`, když se SVG nenačetlo:
- * `'outline'` jen obrys tvaru ikony v barvě `color` (ukazatel klíčů).
- */
-export function iconVariantTexture(
-  scene: Phaser.Scene,
-  file: string,
-  sideCss: number,
-  variant: IconVariant,
-  color: string,
-): string | null {
-  const plain = iconFileTexture(scene, file, sideCss);
-  if (plain === null) {
-    return null;
-  }
-  const key = `${plain}:${variant}:${color}`;
-  if (scene.textures.exists(key)) {
-    return key;
-  }
-  const family = `${file}:${variant}:${color}`;
-  const previous = latestVariantKeys.get(family);
-  if (previous !== undefined && scene.textures.exists(previous)) {
-    scene.textures.remove(previous);
-  }
-  const source = scene.textures.get(plain).getSourceImage();
-  if (!(source instanceof HTMLCanvasElement)) {
-    return null;
-  }
-  const pixels = source.width;
-  const texture = scene.textures.createCanvas(key, pixels, pixels);
-  if (texture === null) {
-    return null;
-  }
-  drawOutline(texture.context, source, color);
-  texture.refresh();
-  latestVariantKeys.set(family, key);
-  return key;
-}
-
-/** Obrys tvaru: silueta posunutá dokola a vnitřek vyříznutý. */
-function drawOutline(
-  context: CanvasRenderingContext2D,
-  source: HTMLCanvasElement,
-  color: string,
-): void {
-  const pixels = source.width;
-  const silhouette = document.createElement('canvas');
-  silhouette.width = pixels;
-  silhouette.height = pixels;
-  const shape = silhouette.getContext('2d');
-  if (shape === null) {
-    return;
-  }
-  shape.drawImage(source, 0, 0);
-  shape.globalCompositeOperation = 'source-in';
-  shape.fillStyle = color;
-  shape.fillRect(0, 0, pixels, pixels);
-  const width = Math.max(1, pixels * OUTLINE_WIDTH_SHARE);
-  for (let step = 0; step < OUTLINE_STEPS; step += 1) {
-    const angle = (step / OUTLINE_STEPS) * 2 * Math.PI;
-    context.drawImage(silhouette, Math.cos(angle) * width, Math.sin(angle) * width);
-  }
-  context.globalCompositeOperation = 'destination-out';
-  context.drawImage(silhouette, 0, 0);
-  context.globalCompositeOperation = 'source-over';
   releaseCanvas(silhouette);
 }

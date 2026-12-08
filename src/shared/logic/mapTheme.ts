@@ -183,7 +183,7 @@ export const PROGRESS_MAP_SHAPE = {
   goalGlowShare: 0.3,
   /**
    * Podložka místa (#147 AC2): největší vnější rozměr jako násobek
-   * průměru místa. Klíč u cíle drží odstup od celé podložky.
+   * průměru místa.
    */
   placePadMaxShare: 1.5,
 } as const;

@@ -88,7 +88,6 @@ export class CompareScene extends Phaser.Scene {
     host: () => this.host,
     source: () => ({
       shownMove: () => this.session.shownMap(),
-      goalKeyReward: () => this.session.goalKeyReward(),
       mapProgress: () => this.session.mapProgress(),
       tap: () => this.session.tapMap(),
     }),
@@ -100,7 +99,7 @@ export class CompareScene extends Phaser.Scene {
     super('compare');
   }
 
-  /** Symboly cíle map a půlky klíče jsou malé, načtou se hned se scénou (#134 AC2). */
+  /** Symboly cíle map jsou malé, načtou se hned se scénou (#134 AC2). */
   preload(): void {
     this.progressMap.preload();
   }
@@ -138,8 +137,7 @@ export class CompareScene extends Phaser.Scene {
       // Podržení kolečka stránky otevře nastavení (#179 AC1); bez stránky kolečko není.
       attachSettingsGear: host ? (open) => host.attachSettingsGear(open) : undefined,
       rudy: this.sessionRudy(compareRudyLines(host?.storage)),
-      // Klíče a mapa postupu aktivního profilu, společné všem hrám (#193).
-      keyRewards: host?.keyRewards,
+      // Mapa postupu aktivního profilu, společná všem hrám (#193).
       mapProgress: host?.mapProgress,
       onChange: (change) => this.onSessionChange(change),
     });
