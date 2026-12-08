@@ -75,7 +75,8 @@ const ENGLISH = 'en' as string as Language;
  * #171): ty nejsou nahrávky průvodce a hlídá je `rudyVoiceFiles.test.ts`.
  * Zbloudilý `rudy-*.mp3` jinde kontrola dál najde. Otázky Porovnávání
  * (#182) zrušil #187. Nahrávky průvodce Autobusu (`public/voice/<jazyk>/bus/guide/`,
- * #207) se počítají do limitů jazyka; jejich seznam vět hlídá test Autobusu.
+ * #207) a hlas Ježka (`public/voice/<jazyk>/hedgehog/`, #213) se počítají do
+ * limitů jazyka; jejich seznam vět hlídají testy Autobusu a Ježka.
  */
 const RECORDINGS: Record<string, Uint8Array> = Object.fromEntries(
   Object.entries(
@@ -100,6 +101,11 @@ const FINGERPRINTS = JSON.parse(fingerprintsJson) as Record<string, unknown>;
 /** Nahrávka průvodce Autobusu (#207); seznam jejích vět hlídá `tests/games/bus/busGuideRecordings.test.ts`. */
 function isBusGuideRecording(path: string): boolean {
   return /^public\/voice\/[a-z]+\/bus\/guide\/[a-zA-Z]+\.mp3$/.test(path);
+}
+
+/** Hlas Ježka (#213); seznam jeho vět hlídá `tests/games/hedgehog/hedgehogAssets.test.ts`. */
+function isHedgehogRecording(path: string): boolean {
+  return /^public\/voice\/[a-z]+\/hedgehog\/[a-z0-9-]+\.mp3$/.test(path);
 }
 
 function bytesOfDataUrl(dataUrl: string): Uint8Array {
@@ -309,7 +315,7 @@ describe('#138 AC4: každá anglická věta má nahrávku a žádná není naví
     expect(voiceDir('en')).toBe('public/voice/en/counting/guide');
     expect(
       Object.keys(recordingsOf('en'))
-        .filter((path) => !isBusGuideRecording(path))
+        .filter((path) => !isBusGuideRecording(path) && !isHedgehogRecording(path))
         .sort(),
     ).toEqual(ALL_IDS.map((id) => recordingPath('en', id)).sort());
   });

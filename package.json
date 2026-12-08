@@ -15,6 +15,7 @@
     "test:recognition": "vitest run tests/games/counting/ --exclude '**/!(*.slow).test.ts'",
     "test:compare": "vitest run tests/games/compare/ tests/shared/boundaries.test.ts --exclude '**/*.slow.test.ts'",
     "test:bus": "vitest run tests/games/bus/ tests/shared/boundaries.test.ts --exclude '**/*.slow.test.ts'",
+    "test:hedgehog": "vitest run tests/games/hedgehog/ tests/shared/boundaries.test.ts --exclude '**/*.slow.test.ts'",
     "test:menu": "vitest run tests/menu/ tests/shared/boundaries.test.ts",
     "test:whole": "vitest run tests/shared/boundaries.test.ts tests/shared/hardcodedTexts.test.ts tests/menu/tileImageFiles.test.ts",
     "test:changed": "node tools/test/runChangedTests.ts",

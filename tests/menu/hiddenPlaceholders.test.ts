@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { GAMES } from '../../src/gameList';
 import { menuLayoutFor } from '../../src/menu/logic/menuLayout';
 import type { MenuBox, MenuLayout } from '../../src/menu/logic/menuLayout';
 import { createMenuTouch } from '../../src/menu/logic/menuTouch';
@@ -622,13 +621,20 @@ describe('#157 AC2: místo v liště zůstává, profil se neposune, jazyk je ú
   /** Počet kategorií v době #157: Vše, Sčítání a odčítání, Kreslení. */
   const CATEGORIES_AT_157 = 3;
 
+  /**
+   * Počet her v době #157 (Počítání, Omalovánky). Lišta na počtu her
+   * nezávisí; s víc hrami se mřížka na nízkém telefonu posouvá (#69) a její
+   * viditelná plocha začíná jinde, to hlídá menuLayout.test.ts.
+   */
+  const GAMES_AT_157 = 2;
+
   // Kategorie jako v době #157 (bez Čísel z #178): čtvrtá kategorie
   // nahradí na nízkém telefonu na šířku sloupec výběrem, to s lištou nesouvisí.
   it('lišta se neposunula: kategorie, výběr kategorie a mřížka začínají na stejném místě', () => {
     const problems = BAR_BEFORE_157.flatMap((row) => {
       const layout = menuLayoutFor(viewportOf(windowOf(row)), {
         categoryTitles: todayCategoryTitles().slice(0, CATEGORIES_AT_157),
-        tileCount: GAMES.length,
+        tileCount: GAMES_AT_157,
       });
       const pickerTop = layout.categoryPicker?.button.top ?? null;
       const tops: Array<[string, number | null, number | null]> = [

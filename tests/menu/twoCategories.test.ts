@@ -88,10 +88,15 @@ describe('#199 AC2: hry jsou v nových kategoriích', () => {
     expect(categoryOf('coloring')).toBe('create');
   });
 
-  it('po ťuknutí na Matematiku jsou v mřížce Počítání, Znaménka a Autobus (#202), po ťuknutí na Tvoření Omalovánky', () => {
+  it('po ťuknutí na Matematiku jsou v mřížce Počítání, Znaménka, Autobus (#202) a Ježek (#213), po ťuknutí na Tvoření Omalovánky', () => {
     const menu = czechMenu();
     menu.tapCategory('math');
-    expect(menu.tiles().map((tile) => tile.gameId)).toEqual(['counting', 'compare', 'bus']);
+    expect(menu.tiles().map((tile) => tile.gameId)).toEqual([
+      'counting',
+      'compare',
+      'bus',
+      'hedgehog',
+    ]);
     menu.tapCategory('create');
     expect(menu.tiles().map((tile) => tile.gameId)).toEqual(['coloring']);
   });

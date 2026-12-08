@@ -550,38 +550,69 @@ function todayCategoryOffsets(layout: MenuLayout, titles: readonly string[]): Of
   return [...listed, ...reach];
 }
 
+/**
+ * Dnešní menu se skutečným seznamem her. Když se dlaždice vejdou, jsou to
+ * celé plochy a platí pro ně všechna pravidla bez výjimky. Když se
+ * nevejdou (s přibývajícími hrami na nízkých telefonech, #213), mřížka se
+ * posouvá (#69, #156 AC2) a měří se viditelná část v ořezu mřížky stejně
+ * jako u pár her (`fewGamesScene`, #82): při zkoušených posunech mřížky
+ * a při posunech, po kterých je každá dlaždice celá vidět.
+ */
 export function gridScenes(windows: readonly TestWindow[] = MENU_WINDOWS): LayoutScene[] {
   return LANGUAGES.flatMap((language) =>
     windows.flatMap((window): LayoutScene[] => {
       const layout = todayLayout(window, language);
       const titles = todayCategoryTitles(language);
-      const scrolls = layout.categoryScroll.maxOffset > 0;
-      const tiles = layout.tiles.map((tile, index): LayoutItem => {
-        const game = GAMES[index];
-        return {
-          name: `dlaždice ${game?.id ?? index + 1}`,
-          box: tile,
-          tappable: true,
-          texts: [
+      const categoriesScroll = layout.categoryScroll.maxOffset > 0;
+      const gridScrolls = layout.gridScroll.maxOffset > 0;
+      const tilesAt = (gridOffset: number): LayoutItem[] =>
+        layout.tiles.flatMap((tile, index): LayoutItem[] => {
+          const game = GAMES[index];
+          const name = `dlaždice ${game?.id ?? index + 1}`;
+          const texts: LayoutText[] = [
             {
               text: menuText(game?.titleKey ?? '', language) ?? '',
               fontSize: layout.tileTitleFontSize,
             },
-          ],
-        };
-      });
-      return todayCategoryOffsets(layout, titles).map((offset): LayoutScene => ({
+          ];
+          if (!gridScrolls) {
+            return [{ name, box: tile, tappable: true, texts }];
+          }
+          return scrolledItem(name, shiftY(tile, gridOffset), layout.gridScroll.clip, texts);
+        });
+      const scene = (gridOffset: Offset, categoryOffset: Offset): LayoutScene => ({
         label:
           `mřížka her a kategorie, ${window.name}, ${language}` +
-          (scrolls ? `, kategorie ${offset.name}` : ''),
+          (categoriesScroll ? `, kategorie ${categoryOffset.name}` : '') +
+          (gridScrolls ? `, mřížka ${gridOffset.name}` : ''),
         free: freeAreaOf(window),
         items: [
           ...barItems(layout, LANGUAGES),
           ...pickerButtonItems(layout, titles),
-          ...todayCategoryItems(layout, titles, offset.value),
-          ...tiles,
+          ...todayCategoryItems(layout, titles, categoryOffset.value),
+          ...tilesAt(gridOffset.value),
         ],
-      }));
+        ...(gridScrolls ? { minGap: scrolledGap } : {}),
+      });
+      const gridOffsets = offsetsOf(layout.gridScroll.maxOffset, GRID_OFFSET_FRACTIONS);
+      const gridStart = gridOffsets[0] as Offset;
+      const tileReach = reachOffsets(
+        layout.gridScroll.maxOffset,
+        layout.tiles.map((tile, index) => ({
+          name: `dlaždice ${GAMES[index]?.id ?? index + 1}`,
+          end: tile.bottom,
+        })),
+        layout.gridScroll.viewport.bottom,
+        gridOffsets,
+      );
+      return [
+        ...todayCategoryOffsets(layout, titles).map((categoryOffset) =>
+          scene(gridStart, categoryOffset),
+        ),
+        ...[...gridOffsets.slice(1), ...tileReach].map((gridOffset) =>
+          scene(gridOffset, { name: 'na začátku', value: 0 }),
+        ),
+      ];
     }),
   );
 }

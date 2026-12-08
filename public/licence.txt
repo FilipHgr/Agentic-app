@@ -27,6 +27,15 @@ QO0oVNZhy40CU65P8dib, UrjIzftjZVbuRTS97h0U). Použito v rámci komerčního
 tarifu vlastníka hry. Nahrávky vznikly přes napojení ElevenLabs s výchozím
 nastavením hlasu a jsou převedené na mono 44,1 kHz 64 kb/s.
 
+Hlas ježka ve hře Ježek (public/voice/cs/hedgehog/ a
+public/voice/en/hedgehog/) je vytvořený službou ElevenLabs
+(https://elevenlabs.io) stejnými hlasy jako průvodce Počítání: česky hlas ID
+7JbZPqJGWUfXXBim0T8U (generace gb4UqjBpidaypNH3xCtx), anglicky hlas Alice,
+ID Xb7hH8MSUJpSbSDYk0k2 (generace gOFS6y9lVRYvCp9TPGnW), model
+eleven_multilingual_v2, flow vdqeooJEGfaHVseLF9cS. Použito v rámci
+komerčního tarifu vlastníka hry. Úprava: jedna nahrávka na jazyk rozstříhaná
+na jednotlivé věty a převedená na mono 44,1 kHz 64 kb/s.
+
 Hlas pandy Rudyho (repliky v public/voice/<jazyk>/counting/rudy-*.mp3 a
 public/voice/<jazyk>/compare/rudy-*.mp3, čeština i angličtina) je
 vytvořený službou ElevenLabs (https://elevenlabs.io), hlas Peanut, ID
@@ -58,6 +67,19 @@ hry, stejně jako dlaždice her. Úprava: u autobusu a cestujících bílé poza
 převedeno na průhlednost, okna autobusu průsvitná (sklo s krytím 70 z 255),
 oříznuto, zmenšeno a převedeno na WebP; dlaždice (512 px, bílé pozadí) je
 složená z autobusu a cestujících.
+
+Obrázky hry Ježek (src/games/hedgehog/images/: ježek ve třech pózách
+hedgehog-wait.webp, hedgehog-eat.webp, hedgehog-happy.webp, jablko
+apple.webp, košík basket.webp s přední stěnou basket-front.webp, miska
+bowl.webp s přední stěnou bowl-front.webp a louka meadow.webp)
+a dlaždice src/games/hedgehog/tile.webp jsou vytvořené službou ElevenLabs
+(https://elevenlabs.io), model GPT Image 2.5 (gpt-image-2.5-sunburst;
+generace ježka 2ZGoCHt7vgX3kRc7nN17, jablka, košíku a misky
+upHCpY6TfW3b8m136FxG a louky QBNMxAFzZYJ9CKV9x2pr, flow
+vdqeooJEGfaHVseLF9cS). Použito v rámci komerčního tarifu vlastníka hry,
+stejně jako dlaždice her. Úprava: bílé pozadí převedeno na průhlednost,
+pózy a předměty rozříznuté, oříznuté, zmenšené a převedené na WebP, z košíku
+a misky vyříznutá přední stěna jako samostatný obrázek; dlaždice (512 px, bílé pozadí) je složená z ježka a jablka.
 
 Testovací omalovánka (src/games/coloring/pictures/house.svg, domeček, strom
 a slunce) je vlastní dílo vytvořené pro tuto hru, bez cizích zdrojů.

@@ -195,11 +195,21 @@ describe('#122 AC4: obrázek a název na dlaždici', () => {
     }
   });
 
-  it('na iPadu 1180 × 820 má obrázek v dnešním menu (2 hry) 256 px (#156)', () => {
-    const today = tileCases().filter((c) => c.label.startsWith('iPad 1180×820, dnešní menu'));
-    expect(today.length).toBeGreaterThan(0);
-    for (const { label, image } of today) {
-      expect(width(image), label).toBeCloseTo(MAX_IMAGE, 5);
+  // Pravidlo #156 se 2 hrami jako v době #156; s víc hrami (#213) jsou
+  // dlaždice menší, největší, jaké se vejdou (hlídá fewGamesLayout.test.ts).
+  it('na iPadu 1180 × 820 má obrázek v menu se 2 hrami 256 px (#156)', () => {
+    const window = WINDOWS.find((candidate) => candidate.name.startsWith('iPad 1180×820'));
+    if (window === undefined) {
+      throw new Error('chybí okno iPad 1180×820');
+    }
+    const layout = menuLayoutFor(viewportOf(window), {
+      categoryTitles: todayCategoryTitles('cs'),
+      tileCount: 2,
+      allTileCount: 2,
+    });
+    expect(layout.tileImages).toHaveLength(2);
+    for (const [index, face] of layout.tileImages.entries()) {
+      expect(width(face.image), `dlaždice ${index + 1}`).toBeCloseTo(MAX_IMAGE, 5);
     }
   });
 

@@ -46,7 +46,8 @@ function menuIn(
 describe('#202 AC1: v menu je dlaždice Autobusu v kategorii Matematika', () => {
   it('seznam her obsahuje Autobus a ostatní hry zůstávají', () => {
     const ids = GAMES.map((game) => game.id);
-    expect(ids).toEqual(['counting', 'coloring', 'compare', BUS_ID]);
+    // Od #213 je za Autobusem Ježek.
+    expect(ids).toEqual(['counting', 'coloring', 'compare', BUS_ID, 'hedgehog']);
     expect(GAME_METAS).toContain(BUS_META);
   });
 
@@ -61,7 +62,12 @@ describe('#202 AC1: v menu je dlaždice Autobusu v kategorii Matematika', () => 
     expect(findGame(GAMES, BUS_ID)?.categoryId).toBe('math');
     const menu = menuIn('cs');
     menu.tapCategory('math');
-    expect(menu.tiles().map((tile) => tile.gameId)).toEqual(['counting', 'compare', BUS_ID]);
+    expect(menu.tiles().map((tile) => tile.gameId)).toEqual([
+      'counting',
+      'compare',
+      BUS_ID,
+      'hedgehog',
+    ]);
   });
 
   it('dlaždice má obrázek ze stejné stránky a symbol bez emoji varianty', () => {

@@ -164,15 +164,27 @@ function todayFits(window: TestWindow): boolean {
   return !categoryAxis(todayLayout(window)).overflowing;
 }
 
-describe('#69 AC1: dnes (jedna hra) se nic neposouvá, když se kategorie vejdou, a menu vypadá stejně', () => {
-  it('mřížka nemá kam posunout a dnešní dlaždice jsou celé vidět', () => {
+describe('#69 AC1: dnes se nic neposouvá, když se kategorie vejdou, a menu vypadá stejně', () => {
+  // Pravidlo platí pro libovolný počet her (#213): mřížka se posouvá, jen
+  // když se dnešní dlaždice nevejdou, a jen o tolik, aby šla vidět celá
+  // poslední řada.
+  it('když se dnešní dlaždice vejdou, mřížka nemá kam posunout a jsou celé vidět', () => {
+    let fitting = 0;
     for (const window of MENU_WINDOWS) {
       const layout = todayLayout(window);
-      expect(layout.gridScroll.maxOffset, window.name).toBe(0);
-      for (const tile of layout.tiles) {
-        expect(isInside(tile, layout.gridScroll.viewport), window.name).toBe(true);
+      const allInside = layout.tiles.every((tile) => isInside(tile, layout.gridScroll.viewport));
+      if (layout.gridScroll.maxOffset === 0) {
+        expect(allInside, window.name).toBe(true);
+        fitting += 1;
+        continue;
       }
+      expect(allInside, `${window.name}: posouvá se, i když se vše vejde`).toBe(false);
+      const lastBottom = Math.max(...layout.tiles.map((tile) => tile.bottom));
+      expect(lastBottom - layout.gridScroll.maxOffset, window.name).toBeLessThanOrEqual(
+        layout.gridScroll.viewport.bottom + 0.01,
+      );
     }
+    expect(fitting, 'aspoň v jednom okně se dnešní dlaždice vejdou').toBeGreaterThan(0);
   });
 
   it('když se dnešní kategorie vejdou, nemají kam posunout a jsou celé vidět', () => {
