@@ -375,3 +375,5 @@ změní starší, napiš nové a u starého doplň „(nahrazeno)“.
 - 2026-11-29 Autobus: místo „−1“/„+1“ po jednom jedno trvalé číslo za zastávku („−3“, „+2“, u smíšené obě), vidět až do odjezdu; nástup a výstup asi dvakrát pomaleji (#209, nahrazuje #205 AC2–AC4).
 - 2026-11-29 Autobus: zastávka podle #209 je moc pomalá, časy asi 1,4× první verze (5 + 5 asi 14 s). Nad autobusem je vidět počet lidí při příjezdu, během zastávky se nemění, po správné odpovědi se přepíše na nový (#210, nahrazuje 2× z #209).
 - 2026-11-30 Autobus do 20 s číselníkem na nejmenších telefonech (744×296, 800×300, 844×340, 360×620): výjimka z 64 px, tlačítka číselníku asi 50–57 px, aby okna autobusu měla aspoň 34 px (#206, podobně jako 48 px u teček z #54).
+- 2026-12-08 Odemykání omalovánek klíčem se ruší, i po opravě #211 na iPadu nefungovalo. Všechny omalovánky jsou otevřené od začátku a klíče se ruší ve všech hrách, mapa postupu zůstává bez klíče u cíle (#212, nahrazuje #140, #159, #193 klíče, #195, #211).
+- 2026-12-08 Nové hry: Ježek pro 3–4leté (#213) a Písmenka (#214), vlastník nechal návrh na Claude a schválil kredity ElevenLabs na obrázky a hlas (Ježek strop 2 500, Písmenka asi 1 050).
