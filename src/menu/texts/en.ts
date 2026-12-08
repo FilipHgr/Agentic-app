@@ -7,6 +7,7 @@ export default {
     all: { title: 'All' },
     math: { title: 'Math' },
     create: { title: 'Create' },
+    letters: { title: 'Letters' },
   },
   profiles: {
     nicknameTitle: 'Nickname',

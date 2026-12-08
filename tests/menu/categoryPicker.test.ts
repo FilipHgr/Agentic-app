@@ -275,10 +275,10 @@ describe('#95 AC5: symboly kategorií', () => {
     expect(symbolProblems([...ALL_MENU_CATEGORIES, sameSymbol])).toHaveLength(1);
   });
 
-  it('dnešní kategorie mají schválené symboly: „Vše“ ▦, „Matematika“ + −, „Tvoření“ ✎ (#199)', () => {
+  it('dnešní kategorie mají schválené symboly: „Vše“ ▦, „Matematika“ + −, „Tvoření“ ✎ (#199), „Písmena“ A B (#214)', () => {
     expect(
       Object.fromEntries(ALL_MENU_CATEGORIES.map((category) => [category.id, category.symbol])),
-    ).toEqual({ all: '▦', math: '+ −', create: '✎' });
+    ).toEqual({ all: '▦', math: '+ −', create: '✎', letters: 'A B' });
   });
 
   it('zkušební kategorie v testech mají také různé symboly', () => {

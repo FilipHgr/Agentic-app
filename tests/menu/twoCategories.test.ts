@@ -10,9 +10,11 @@ import type { Language } from '../../src/shared/texts/languages';
 import { TestLanguages, watchedLocalStorage } from './menuFixtures';
 
 /**
- * Testy k #199: v menu jsou jen dvě kategorie, Matematika (Počítání
- * a Znaménka) a Tvoření (Omalovánky), před nimi „Vše“. Staré kategorie
- * (Sčítání a odčítání, Kreslení, Čísla) zmizely i s texty a symboly.
+ * Testy k #199: v menu jsou kategorie Matematika (Počítání a Znaménka)
+ * a Tvoření (Omalovánky), před nimi „Vše“. Staré kategorie (Sčítání
+ * a odčítání, Kreslení, Čísla) zmizely i s texty a symboly. Od #214
+ * (Písmenka) přibyla třetí kategorie Písmena / Letters se symbolem „A B“;
+ * jiné kategorie ani staré nepřibyly.
  *
  * Výběr kategorie se dnes neukládá (menu si ho drží jen v paměti stránky
  * a po načtení začíná na „Vše“), takže stará hodnota nikde nezůstane.
@@ -49,32 +51,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('#199 AC1: v menu jsou jen Matematika a Tvoření', () => {
-  it('seznam kategorií má jen Matematiku (math) a Tvoření (create) v tomto pořadí', () => {
-    expect(GAME_CATEGORIES.map((category) => category.id)).toEqual(['math', 'create']);
+describe('#199 AC1, #214 AC6: v menu jsou Matematika, Tvoření a Písmena', () => {
+  it('seznam kategorií má Matematiku (math), Tvoření (create) a Písmena (letters, #214) v tomto pořadí', () => {
+    expect(GAME_CATEGORIES.map((category) => category.id)).toEqual(['math', 'create', 'letters']);
   });
 
-  it('dítě v menu vidí „Vše“, „Matematika“ a „Tvoření“', () => {
+  it('dítě v menu vidí „Vše“, „Matematika“, „Tvoření“ a „Písmena“', () => {
     expect(
       czechMenu()
         .categories()
         .map((category) => category.title),
-    ).toEqual(['Vše', 'Matematika', 'Tvoření']);
+    ).toEqual(['Vše', 'Matematika', 'Tvoření', 'Písmena']);
   });
 
-  it('česky se kategorie jmenují „Matematika“ a „Tvoření“, anglicky „Math“ a „Create“', () => {
+  it('česky se kategorie jmenují „Matematika“, „Tvoření“ a „Písmena“, anglicky „Math“, „Create“ a „Letters“', () => {
     const titles = (language: Language): Array<string | undefined> =>
       GAME_CATEGORIES.map((category) => menuText(category.titleKey, language));
-    expect(titles('cs')).toEqual(['Matematika', 'Tvoření']);
-    expect(titles('en')).toEqual(['Math', 'Create']);
+    expect(titles('cs')).toEqual(['Matematika', 'Tvoření', 'Písmena']);
+    expect(titles('en')).toEqual(['Math', 'Create', 'Letters']);
   });
 
-  it('Matematika má symbol „+ −“ a Tvoření ✎, „Vše“ dál ▦', () => {
+  it('Matematika má symbol „+ −“, Tvoření ✎ a Písmena „A B“, „Vše“ dál ▦', () => {
     expect(
       czechMenu()
         .categories()
         .map((category) => category.symbol),
-    ).toEqual(['▦', '+ −', '✎']);
+    ).toEqual(['▦', '+ −', '✎', 'A B']);
   });
 });
 
@@ -88,7 +90,7 @@ describe('#199 AC2: hry jsou v nových kategoriích', () => {
     expect(categoryOf('coloring')).toBe('create');
   });
 
-  it('po ťuknutí na Matematiku jsou v mřížce Počítání, Znaménka, Autobus (#202) a Ježek (#213), po ťuknutí na Tvoření Omalovánky', () => {
+  it('po ťuknutí na Matematiku jsou v mřížce Počítání, Znaménka, Autobus (#202) a Ježek (#213), po ťuknutí na Tvoření Omalovánky, po ťuknutí na Písmena Písmenka (#214)', () => {
     const menu = czechMenu();
     menu.tapCategory('math');
     expect(menu.tiles().map((tile) => tile.gameId)).toEqual([
@@ -99,6 +101,8 @@ describe('#199 AC2: hry jsou v nových kategoriích', () => {
     ]);
     menu.tapCategory('create');
     expect(menu.tiles().map((tile) => tile.gameId)).toEqual(['coloring']);
+    menu.tapCategory('letters');
+    expect(menu.tiles().map((tile) => tile.gameId)).toEqual(['letters']);
   });
 
   it('staré kategorie v menu nejsou a nemají žádnou hru', () => {
@@ -129,6 +133,7 @@ describe('#199 AC3: starý výběr kategorie se změní na „Vše“', () => {
     const menu = czechMenu();
     menu.tapCategory('math');
     menu.tapCategory('create');
+    menu.tapCategory('letters');
     expect(storage.writes).toEqual([]);
   });
 

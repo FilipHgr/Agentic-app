@@ -12,6 +12,7 @@ export interface MenuTexts {
     readonly all: { readonly title: string };
     readonly math: { readonly title: string };
     readonly create: { readonly title: string };
+    readonly letters: { readonly title: string };
   };
   /**
    * Formulář profilu (#72): nadpisy 1. a 2. kroku; potvrzení smazání

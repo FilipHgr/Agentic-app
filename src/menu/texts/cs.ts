@@ -7,6 +7,7 @@ export default {
     all: { title: 'Vše' },
     math: { title: 'Matematika' },
     create: { title: 'Tvoření' },
+    letters: { title: 'Písmena' },
   },
   profiles: {
     nicknameTitle: 'Přezdívka',

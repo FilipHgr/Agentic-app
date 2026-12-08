@@ -81,6 +81,22 @@ stejně jako dlaždice her. Úprava: bílé pozadí převedeno na průhlednost,
 pózy a předměty rozříznuté, oříznuté, zmenšené a převedené na WebP, z košíku
 a misky vyříznutá přední stěna jako samostatný obrázek; dlaždice (512 px, bílé pozadí) je složená z ježka a jablka.
 
+Hlas hry Písmenka (public/voice/cs/letters/ a public/voice/en/letters/)
+je vytvořený službou ElevenLabs (https://elevenlabs.io) stejnými hlasy jako
+hlas Ježka: česky hlas ID 7JbZPqJGWUfXXBim0T8U (generace
+4QLczgmioWEE9SteyQDf), anglicky hlas Alice, ID Xb7hH8MSUJpSbSDYk0k2
+(generace QrPqed6K2dxdMMNgNNw1), model eleven_multilingual_v2, flow
+Q5V10dOAx7Zg4wBmgogQ. Použito v rámci komerčního tarifu vlastníka hry.
+Úprava: jedna nahrávka na jazyk rozstříhaná na jednotlivé věty a převedená
+na mono 64 kb/s.
+
+Dlaždice hry Písmenka (src/games/letters/tile.webp) je vytvořená službou
+ElevenLabs (https://elevenlabs.io), model GPT Image 2.5
+(gpt-image-2.5-sunburst; generace návrhů tW5D7RapTzoDhU5jXrQq
+a 2jYhi3hAqJFUWH77XoSt, flow Q5V10dOAx7Zg4wBmgogQ). Použito v rámci komerčního tarifu vlastníka hry,
+stejně jako dlaždice her. Úprava: zmenšená na 512 px s bílým pozadím
+a převedená na WebP.
+
 Testovací omalovánka (src/games/coloring/pictures/house.svg, domeček, strom
 a slunce) je vlastní dílo vytvořené pro tuto hru, bez cizích zdrojů.
 

@@ -14,7 +14,7 @@ import { testMenu, watchedLocalStorage } from './menuFixtures';
  * MenuTexts`), od #138 i v `MENU_TEXTS` v `menuTexts.ts`.
  *
  * Kategorie podle #199: „Math“ a „Create“ (dřív „Plus and minus“,
- * „Drawing“ a „Numbers“).
+ * „Drawing“ a „Numbers“), od #214 i „Letters“.
  */
 
 const MENU_FILES = dictionariesByLanguage(
@@ -24,9 +24,10 @@ const MENU_FILES = dictionariesByLanguage(
 const ENGLISH_MENU = {
   categories: {
     all: { title: 'All' },
-    // #199: jen Matematika a Tvoření.
+    // #199: Matematika a Tvoření, od #214 i Písmena.
     math: { title: 'Math' },
     create: { title: 'Create' },
+    letters: { title: 'Letters' },
   },
   profiles: {
     nicknameTitle: 'Nickname',
@@ -81,7 +82,7 @@ describe('#137 AC1: anglické texty menu', () => {
     expect(Object.keys(MENU_FILES)).toContain('en');
   });
 
-  it('kategorie jsou „All“, „Math“ a „Create“ (#199)', () => {
+  it('kategorie jsou „All“, „Math“, „Create“ (#199) a „Letters“ (#214)', () => {
     expect(englishMenu()['categories']).toEqual(ENGLISH_MENU.categories);
   });
 

@@ -244,11 +244,13 @@ const MENU_FILES = dictionariesByLanguage(
 
 /**
  * Klíče textů menu před #161 (commit 8572b72). Kategorie Sčítání a odčítání
- * a Kreslení nahradily v #199 Matematika a Tvoření, s kolečkem to nesouvisí.
+ * a Kreslení nahradily v #199 Matematika a Tvoření a v #214 přibyla
+ * Písmena, s kolečkem to nesouvisí.
  */
 const TEXT_KEYS_BEFORE_161: readonly string[] = [
   'categories.all.title',
   'categories.create.title',
+  'categories.letters.title',
   'categories.math.title',
   'profiles.colorTitle',
   'profiles.deleteCancel',

@@ -171,7 +171,8 @@ describe('#95 AC1: zavřený výběr jen na telefonu na výšku', () => {
   });
 
   it('na iPadu, ve zmenšeném zobrazení a na telefonu na šířku výběr není a sloupec zůstává, když se kategorie do sloupce vejdou', () => {
-    const fitting = COLUMN_WINDOWS.filter(todayColumnFits);
+    // Bez šipky: `filter` by jinak předal pořadí okna jako počet kategorií.
+    const fitting = COLUMN_WINDOWS.filter((window) => todayColumnFits(window));
     expect(fitting.length).toBeGreaterThan(0);
     for (const window of fitting) {
       const layout = todayLayout(window);
@@ -181,17 +182,41 @@ describe('#95 AC1: zavřený výběr jen na telefonu na výšku', () => {
     }
   });
 
-  // #199: dnešní tři kategorie (Vše, Matematika, Tvoření) se do sloupce
-  // vejdou v každém okně na šířku, výběr v liště tam proto není.
-  it('na šířku se dnešní kategorie vejdou do sloupce v každém okně, i na nízkém telefonu (#199)', () => {
-    expect(COLUMN_WINDOWS.filter((window) => !todayColumnFits(window))).toEqual([]);
+  // #199, #214: dnešní čtyři kategorie (Vše, Matematika, Tvoření, Písmena)
+  // se na iPadu vždy vejdou do sloupce. Na šířku je v každém okně buď
+  // sloupec se všemi kategoriemi, nebo (kde se nevejdou, #178) výběr
+  // v liště se všemi kategoriemi, nikdy posouvaný sloupec.
+  it('na iPadu se dnešní kategorie vejdou do sloupce (#199, #214)', () => {
+    const tablets = COLUMN_WINDOWS.filter(
+      (window) => chooseLayoutMode(viewportOf(window)) === 'tablet',
+    );
+    expect(tablets.length).toBeGreaterThan(0);
+    expect(tablets.filter((window) => !todayColumnFits(window))).toEqual([]);
+  });
+
+  it('na šířku je v každém okně sloupec se všemi dnešními kategoriemi, nebo výběr v liště (#214)', () => {
+    const count = todayCategoryTitles().length;
+    expect(count, 'Vše a tři kategorie').toBe(4);
+    for (const window of COLUMN_WINDOWS) {
+      const layout = todayLayout(window);
+      if (todayColumnFits(window)) {
+        expect(layout.categoryPicker ?? null, window.name).toBeNull();
+        expect(layout.categories, window.name).toHaveLength(count);
+      } else {
+        expect(layout.categoryPicker ?? null, window.name).not.toBeNull();
+        expect(layout.categories, window.name).toHaveLength(0);
+        expect(layout.categoryPicker?.rows, window.name).toHaveLength(count);
+      }
+    }
   });
 
   // #178: čtvrtá kategorie se na nízkém telefonu na šířku do sloupce
   // nevejde; místo posouvaného sloupce je tam výběr kategorie v liště.
-  // Od #199 jsou dnes kategorie jen tři, pravidlo hlídá menu se čtyřmi.
+  // Od #214 jsou čtyři kategorie dnešní (s Písmeny), pravidlo hlídá dnešní
+  // menu. Při dvou a víc chybějících kategoriích se sloupec dál posouvá (#69).
   it('na šířku, kde se kategorie do sloupce nevejdou, je místo sloupce jedno tlačítko výběru (#178)', () => {
-    const titles = [...todayCategoryTitles(), 'Čtvrtá'];
+    const titles = todayCategoryTitles();
+    expect(titles).toHaveLength(4);
     const notFitting = COLUMN_WINDOWS.filter((window) => !todayColumnFits(window, titles.length));
     expect(notFitting.length).toBeGreaterThan(0);
     for (const window of notFitting) {

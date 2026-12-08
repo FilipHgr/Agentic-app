@@ -29,6 +29,8 @@ export const GAME_CATEGORIES: readonly GameCategory[] = [
   // #199: jen dvě kategorie, Matematika (Počítání, Znaménka) a Tvoření (Omalovánky).
   { id: 'math', titleKey: 'categories.math.title', symbol: '+ −' },
   { id: 'create', titleKey: 'categories.create.title', symbol: '✎' },
+  // #214: třetí kategorie Písmena (Písmenka).
+  { id: 'letters', titleKey: 'categories.letters.title', symbol: 'A B' },
 ];
 
 /**

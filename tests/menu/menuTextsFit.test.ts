@@ -372,17 +372,13 @@ describe('#137 AC2: kontrola menu opravdu zachytí příliš dlouhý text (uměl
     expect(problem).toContain('kategorie ve sloupci vlevo');
   });
 
-  // #199: dnešní tři kategorie se na 844 × 340 do sloupce vejdou, výběr
-  // v liště tam je jen se čtyřmi kategoriemi (#178), proto čtvrtá navíc.
+  // #214: dnešní čtyři kategorie (s Písmeny) se na 844 × 340 do sloupce
+  // nevejdou, výběr v liště tam je (#178).
   it('dlouhou kategorii na tlačítku výběru v liště zachytí na nízkém telefonu na šířku (#178)', () => {
     const long = 'Sčítání, odčítání a porovnávání čísel do sta';
+    expect(czech.categoryTitles).toHaveLength(4);
     const texts = longLanguage({
-      categoryTitles: [
-        czech.categoryTitles[0] ?? '',
-        long,
-        ...czech.categoryTitles.slice(2),
-        'Čtvrtá',
-      ],
+      categoryTitles: [czech.categoryTitles[0] ?? '', long, ...czech.categoryTitles.slice(2)],
     });
     const problems = overflowsIn('xx', texts, phoneLandscape).filter((problem) =>
       problem.includes(long),

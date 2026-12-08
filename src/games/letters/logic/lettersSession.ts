@@ -1,0 +1,287 @@
+/**
+ * Sezení hry Písmenka (#214), bez Phaseru: kola s hledaným písmenem,
+ * vyhodnocení ťuknutí, hlas, hvězdičky, konfety po 10. hvězdičce
+ * a uložení postupu. Scéna jen kreslí, co sezení ohlásí (`onChange`),
+ * a předává dotyky: kterou plochu prst trefil, rozhoduje scéna podle
+ * rozložení.
+ *
+ * Kolo (AC1): 3 různá písmena, hlas řekne hledané s klíčovým slovem. Při
+ * otevření hry nejdřív zazní úvodní věta.
+ *
+ * Správné písmeno (AC3): ve stejném okamžiku oslava (tón, animace)
+ * a hvězdička, další kolo za `NEXT_ROUND_MS`. Po 10. hvězdičce konfety
+ * a prázdná řada.
+ *
+ * Špatné písmeno (AC4): hlas řekne, které písmeno to je, pak znovu
+ * hledané. Písmeno zešedne a už na ně nejde ťuknout; nic se nebere.
+ *
+ * Okrajové případy (AC5): reproduktor znovu řekne hledané písmeno, každé
+ * ťuknutí přeruší hlas, který zrovna mluví, takže se hlasy nepřekrývají.
+ * Během oslavy a konfet ťuknutí nic nedělá. Při dotyku víc prsty naráz
+ * se počítá jen první. Zamčený zvuk ani nenačtená nahrávka hru nezastaví.
+ */
+
+import { createStarProgress, starsAfterTap } from '../../../shared/logic/stars';
+import type { StarProgress } from '../../../shared/logic/stars';
+import type { KeyValueStorage } from '../../../shared/storage/keyValueStorage';
+import { loadProgress, saveProgress } from '../storage/progressStorage';
+import { createLetterCycle, pickChoices } from './letterSet';
+import type { Letter } from './letterSet';
+import { letterLine } from './lettersLines';
+import type { LettersLineId } from './lettersLines';
+import type { LettersSoundName } from './lettersSounds';
+
+export type { LettersSoundName } from './lettersSounds';
+
+/** Za kolik ms po ťuknutí na správné písmeno začne další kolo (AC3: nejvýš 2 s). */
+export const NEXT_ROUND_MS = 1500;
+/** Za kolik ms po 10. hvězdičce začnou konfety (správné písmeno se nejdřív ukáže). */
+export const CONFETTI_AFTER_MS = 900;
+/** Jak dlouho trvají konfety se slavnostní melodií. */
+export const CONFETTI_MS = 3000;
+
+/** Stav písmena v kole: jde na něj ťuknout, zešedlo po chybě, nebo je nalezené. */
+export type ChoiceState = 'open' | 'dimmed' | 'found';
+
+/** Co hra právě dělá: čeká na ťuknutí, oslava správného písmene, konfety, nebo skončila. */
+export type LettersPhase = 'waiting' | 'celebrating' | 'confetti' | 'left';
+
+/** Kam prst ťukl. */
+export type TapTarget =
+  { readonly kind: 'letter'; readonly index: number } | { readonly kind: 'speaker' };
+
+/** Jak hra ťuknutí vyhodnotila. */
+export type TapOutcome = 'correct' | 'wrong' | 'repeated' | 'ignored';
+
+/** Co se ve hře změnilo; scéna to nakreslí. */
+export type LettersChange =
+  | {
+      readonly kind: 'roundStarted';
+      readonly target: Letter;
+      readonly choices: readonly Letter[];
+    }
+  | { readonly kind: 'targetSpoken' }
+  | { readonly kind: 'letterFound'; readonly index: number }
+  | { readonly kind: 'letterWrong'; readonly index: number }
+  | { readonly kind: 'starAdded' }
+  | { readonly kind: 'confettiStarted' }
+  | { readonly kind: 'confettiEnded' };
+
+/**
+ * Hlas hry. `play` vrátí `false`, když věta nezazněla (Safari ještě
+ * nepovolil zvuk); jinak zavolá `onEnded`, až věta dohraje (i když se
+ * nahrávka nenačte). Přerušená věta `onEnded` volat nemusí.
+ */
+export interface LettersVoice {
+  play(line: LettersLineId, onEnded: () => void): boolean;
+  stop(): void;
+}
+
+export interface LettersSounds {
+  play(name: LettersSoundName): void;
+  stopAll(): void;
+}
+
+export interface LettersTimers {
+  /** Zavolá `callback` za `ms`; vrátí zrušení. */
+  after(ms: number, callback: () => void): () => void;
+}
+
+export interface LettersSessionOptions {
+  /** Úložiště hry aktivního profilu; bez něj se hvězdičky pamatují jen v paměti. */
+  readonly storage?: KeyValueStorage | undefined;
+  readonly random: () => number;
+  readonly voice: LettersVoice;
+  readonly sounds: LettersSounds;
+  readonly timers: LettersTimers;
+  readonly onChange?: ((change: LettersChange) => void) | undefined;
+}
+
+export interface LettersSession {
+  /** Začne první kolo (úvodní věta, pak hledané písmeno). */
+  start(): void;
+  /** Hledané písmeno kola. */
+  target(): Letter;
+  /** Písmena kola zleva. */
+  choices(): readonly Letter[];
+  /** Stav písmen kola zleva. */
+  choiceStates(): readonly ChoiceState[];
+  starCount(): number;
+  phase(): LettersPhase;
+  /** Prst se dotkl plochy `target`; ťuknutí se vyhodnotí hned. */
+  pointerDown(pointer: number, target: TapTarget): TapOutcome;
+  /** Prst se zvedl (nebo dotyk zrušil systém). */
+  pointerUp(pointer: number): void;
+  /** Odchod z hry: zruší naplánované akce a ztiší hlas i zvuky. */
+  leave(): void;
+}
+
+export function createLettersSession(options: LettersSessionOptions): LettersSession {
+  const { storage, random, voice, sounds, timers } = options;
+  const cycle = createLetterCycle(random);
+  let progress: StarProgress = loadProgress(storage);
+  let phase: LettersPhase = 'waiting';
+  let started = false;
+  let target: Letter = cycle.next();
+  let choices: Letter[] = pickChoices(target, random);
+  let states: ChoiceState[] = choices.map((): ChoiceState => 'open');
+
+  /** Prsty, které se právě dotýkají obrazovky (počítá se jen první). */
+  const pointers = new Set<number>();
+  /** Naplánované akce (další kolo, konfety). */
+  let pending: Array<() => void> = [];
+
+  /** Číslo poslední spuštěné věty; konec starší (přerušené) věty se nepočítá. */
+  let lineToken = 0;
+  let speaking = false;
+
+  const notify = (change: LettersChange): void => options.onChange?.(change);
+
+  const schedule = (ms: number, callback: () => void): void => {
+    pending.push(timers.after(ms, callback));
+  };
+
+  const clearPending = (): void => {
+    const cancels = pending;
+    pending = [];
+    for (const cancel of cancels) {
+      cancel();
+    }
+  };
+
+  /** Přeruší hlas, který zrovna mluví; jeho konec už nic nespustí. */
+  const silence = (): void => {
+    lineToken += 1;
+    if (speaking) {
+      speaking = false;
+      voice.stop();
+    }
+  };
+
+  /** Spustí větu (předchozí přeruší); `onEnd` se zavolá, až dohraje. */
+  const speak = (line: LettersLineId, onEnd?: () => void): boolean => {
+    silence();
+    const token = lineToken;
+    speaking = true;
+    const played = voice.play(line, () => {
+      if (token !== lineToken || phase === 'left') {
+        return;
+      }
+      speaking = false;
+      onEnd?.();
+    });
+    if (!played) {
+      speaking = false;
+    }
+    return played;
+  };
+
+  const speakTarget = (): void => {
+    if (speak(letterLine(target))) {
+      notify({ kind: 'targetSpoken' });
+    }
+  };
+
+  const startRound = (): void => {
+    clearPending();
+    if (started) {
+      target = cycle.next();
+      choices = pickChoices(target, random);
+    }
+    states = choices.map((): ChoiceState => 'open');
+    // Pojistka: prst, jehož zvednutí se ztratilo, nesmí zablokovat nové kolo.
+    pointers.clear();
+    phase = 'waiting';
+    notify({ kind: 'roundStarted', target, choices: [...choices] });
+    if (started) {
+      speakTarget();
+    } else {
+      started = true;
+      speak('intro', speakTarget);
+    }
+  };
+
+  const startConfetti = (): void => {
+    phase = 'confetti';
+    sounds.play('celebration');
+    notify({ kind: 'confettiStarted' });
+    schedule(CONFETTI_MS, () => {
+      progress = createStarProgress();
+      saveProgress(storage, progress);
+      notify({ kind: 'confettiEnded' });
+      startRound();
+    });
+  };
+
+  const found = (index: number): TapOutcome => {
+    silence();
+    phase = 'celebrating';
+    states[index] = 'found';
+    const result = starsAfterTap(progress, 'correct');
+    progress = result.progress;
+    // Plná řada se uloží taky: po zavření během konfet začne prázdná řada.
+    saveProgress(storage, progress);
+    sounds.play('correct');
+    notify({ kind: 'letterFound', index });
+    notify({ kind: 'starAdded' });
+    if (result.setCompleted) {
+      schedule(CONFETTI_AFTER_MS, startConfetti);
+    } else {
+      schedule(NEXT_ROUND_MS, startRound);
+    }
+    return 'correct';
+  };
+
+  const wrong = (index: number, letter: Letter): TapOutcome => {
+    states[index] = 'dimmed';
+    notify({ kind: 'letterWrong', index });
+    speak(letterLine(letter), speakTarget);
+    return 'wrong';
+  };
+
+  const tapLetter = (index: number): TapOutcome => {
+    const letter = choices[index];
+    if (letter === undefined || states[index] !== 'open') {
+      return 'ignored';
+    }
+    return letter === target ? found(index) : wrong(index, letter);
+  };
+
+  return {
+    start: () => {
+      if (!started && phase !== 'left') {
+        startRound();
+      }
+    },
+    target: () => target,
+    choices: () => choices,
+    choiceStates: () => states,
+    starCount: () => progress.earned,
+    phase: () => phase,
+    pointerDown: (pointer, tapped) => {
+      const first = pointers.size === 0;
+      pointers.add(pointer);
+      if (!first || phase !== 'waiting') {
+        return 'ignored';
+      }
+      if (tapped.kind === 'speaker') {
+        speakTarget();
+        return 'repeated';
+      }
+      return tapLetter(tapped.index);
+    },
+    pointerUp: (pointer) => {
+      pointers.delete(pointer);
+    },
+    leave: () => {
+      if (phase === 'left') {
+        return;
+      }
+      phase = 'left';
+      clearPending();
+      silence();
+      voice.stop();
+      sounds.stopAll();
+    },
+  };
+}

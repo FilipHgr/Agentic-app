@@ -189,6 +189,40 @@ function tilePairs(tiles: readonly MenuBox[]): Array<[MenuBox, MenuBox]> {
   );
 }
 
+/** Dnes nejvíc her v menu před #214; od dalšího počtu smí být dlaždice vedle jazyka menší. */
+const FIRST_GAME_COUNT_AFTER_214 = 6;
+/** O kolik smí být dlaždice vedle jazyka nejvýš menší než dnes (#214). */
+const MIN_SHRINK_214 = 0.85;
+
+/**
+ * Menší dlaždice vedle jazyka (#214): od 6 her, blok bez posouvání menší
+ * než dnes a končí u pravého okraje jazyka.
+ */
+function endsAtLanguage(item: FewCase): boolean {
+  const [tile] = item.layout.tiles;
+  if (tile === undefined || item.before.maxOffset > 0) {
+    return false;
+  }
+  const smaller = widthOf(tile) < item.before.width - ROUNDING;
+  const right = Math.max(...item.layout.tiles.map((box) => box.right));
+  return smaller && right <= item.layout.languageSlot.right + ROUNDING;
+}
+
+/**
+ * Nejmenší odstup bloku od okraje vodorovně: podle zařízení. Jen u bloku
+ * zmenšeného kvůli jazyku (od 6 her, `endsAtLanguage`) jako jazyk od
+ * pravého okraje, je-li to víc: blok končí nejvýš u jazyka, aby jazyk
+ * zůstal úplně vpravo (#67, #214). Pro 1 až 5 her platí okraj jako dřív.
+ */
+function tightMarginAcross(item: FewCase): number {
+  const byDevice = TIGHT_MARGIN_ACROSS[item.layout.mode];
+  if (!endsAtLanguage(item)) {
+    return byDevice;
+  }
+  const languageMargin = freeAreaOf(item.window).right - item.layout.languageSlot.right;
+  return Math.max(byDevice, languageMargin);
+}
+
 function expectCentered(item: FewCase): void {
   const margins = marginsOf(item);
   expect(Math.abs(margins.left - margins.right), `${item.label}: vodorovně`).toBeLessThanOrEqual(
@@ -217,7 +251,7 @@ describe('#156 AC1: při pár hrách jsou dlaždice velké a uprostřed', () => 
     for (const item of FITTING.filter(isAll)) {
       const margins = marginsOf(item);
       const tightAcross =
-        Math.max(margins.left, margins.right) <= TIGHT_MARGIN_ACROSS[item.layout.mode] + ROUNDING;
+        Math.max(margins.left, margins.right) <= tightMarginAcross(item) + ROUNDING;
       const tightDown = Math.max(margins.top, margins.bottom) <= TIGHT_MARGIN_DOWN + ROUNDING;
       const imageAtMost = Math.abs(imageSide(item.layout) - MAX_IMAGE) <= ROUNDING;
       const message = `${item.label}: okraje ${JSON.stringify(margins)}, obrázek ${imageSide(item.layout)} px`;
@@ -262,10 +296,42 @@ describe('#156 AC1: při pár hrách jsou dlaždice velké a uprostřed', () => 
 
   it('dlaždice nikdy není užší ani nižší než dnes (pevná tabulka před #156)', () => {
     for (const item of CASES) {
+      // #214: od 6 her smí být dlaždice vedle jazyka menší (viz další test).
+      if (endsAtLanguage(item)) {
+        continue;
+      }
       item.layout.tiles.forEach((tile, index) => {
         const label = `${item.label}, dlaždice ${index + 1}`;
         expect(widthOf(tile), label).toBeGreaterThanOrEqual(item.before.width - ROUNDING);
         expect(heightOf(tile), label).toBeGreaterThanOrEqual(item.before.height - ROUNDING);
+      });
+    }
+  });
+
+  // #214: od 6 her (dnes je her 6, víc zatím ne) by blok dnešních dlaždic
+  // přesáhl jazyk v liště a jazyk by nebyl úplně vpravo (#67). Tam smí
+  // být dlaždice menší, nejvýš o 15 %, s dnešní mezerou (aspoň 20 px na
+  // iPadu). Že se vejde název i obrázek, hlídají testy textů menu
+  // a tileImageLayout.test.ts. Pro 1 až 5 her platí předchozí test beze změny.
+  it('od 6 her smí být dlaždice vedle jazyka menší než dnes, nejvýš o 15 % a s dnešní mezerou (#214)', () => {
+    const shrunk = CASES.filter(endsAtLanguage);
+    // Případ opravdu nastane (6 her ve zmenšeném zobrazení 820 × 1180).
+    expect(shrunk.length).toBeGreaterThan(0);
+    for (const item of shrunk) {
+      expect(item.gameCount, item.label).toBeGreaterThanOrEqual(FIRST_GAME_COUNT_AFTER_214);
+      const [first, second] = item.layout.tiles;
+      if (first !== undefined && second !== undefined && second.top === first.top) {
+        const gap = second.left - first.right;
+        expect(gap, item.label).toBeGreaterThanOrEqual((item.before.gap ?? 0) - ROUNDING);
+      }
+      item.layout.tiles.forEach((tile, index) => {
+        const label = `${item.label}, dlaždice ${index + 1}`;
+        expect(widthOf(tile), label).toBeGreaterThanOrEqual(
+          MIN_SHRINK_214 * item.before.width - ROUNDING,
+        );
+        expect(heightOf(tile), label).toBeGreaterThanOrEqual(
+          MIN_SHRINK_214 * item.before.height - ROUNDING,
+        );
       });
     }
   });

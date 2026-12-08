@@ -954,6 +954,7 @@ function bestGridWithGap(
   sizes: TileSizes,
   room: Size,
   gap: number,
+  minScale = 1,
 ): CenteredGrid | undefined {
   const { today, largest } = sizes;
   const largestScale = Math.max(largest.width / today.width, largest.height / today.height);
@@ -964,7 +965,7 @@ function bestGridWithGap(
       scaleToFit(today.width, largest.width, room.width, columns, gap),
       scaleToFit(today.height, largest.height, room.height, rows, gap),
     );
-    if (fitScale < 1) {
+    if (fitScale < minScale) {
       continue;
     }
     const scale = Math.min(largestScale, fitScale);
@@ -1031,7 +1032,8 @@ function centeredBlockMargin(isRow: boolean, metrics: MenuMetrics): number {
  * v liště, vybere se nejlepší mřížka v užším místě, kde ho nepřesáhne
  * (#178). Dlaždice tam nejsou menší než dnes, mezera ne užší a blok zůstává
  * uprostřed (#156), proto může mít jiný počet sloupců. Když se tam dnešní
- * dlaždice nevejdou, zůstane blok jako dřív.
+ * dlaždice nevejdou, jsou o kousek menší (`smallerBesideLanguage`, #214),
+ * a teprve když se nevejdou ani tak, zůstane blok jako dřív.
  */
 function centeredGridIn(input: TileGridInput, today: TodayTiles): CenteredGrid | undefined {
   const find = (room: Size): CenteredGrid | undefined =>
@@ -1046,7 +1048,33 @@ function centeredGridIn(input: TileGridInput, today: TodayTiles): CenteredGrid |
   if (anywhere === undefined || !reachesPastLanguage(input, anywhere)) {
     return anywhere;
   }
-  return find(centeredRoom(input, true)) ?? anywhere;
+  const besideLanguage = centeredRoom(input, true);
+  return find(besideLanguage) ?? smallerBesideLanguage(input, today, besideLanguage) ?? anywhere;
+}
+
+/**
+ * Dlaždice nejvýš o tolik menší než dnes, aby blok vedle jazyka nepřesáhl
+ * jazyk (#214). Při ní se vejde název i obrázek dlaždice.
+ */
+const MIN_BESIDE_LANGUAGE_SCALE = 0.85;
+
+/**
+ * Když se dnešní dlaždice do místa vedle jazyka nevejdou (od 6 her ve
+ * zmenšeném zobrazení 820 × 1180 a od 7 her na iPadu), jsou o kousek
+ * menší než dnes, s dnešní mezerou a uprostřed, aby blok končil nejvýš
+ * u jazyka a jazyk zůstal úplně vpravo (#67, #214).
+ */
+function smallerBesideLanguage(
+  input: TileGridInput,
+  today: TodayTiles,
+  room: Size,
+): CenteredGrid | undefined {
+  const size: Size = { width: today.width, height: today.height };
+  const sizes: TileSizes = {
+    today: size,
+    largest: largestUsefulTile(size, input.metrics.tileTitleFontSize),
+  };
+  return bestGridWithGap(input.allTileCount, sizes, room, today.gap, MIN_BESIDE_LANGUAGE_SCALE);
 }
 
 /** Přesáhl by vystředěný blok pravý okraj jazyka v liště (#178)? */

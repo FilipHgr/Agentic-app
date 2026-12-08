@@ -10,6 +10,7 @@ import { COLORING_META } from './games/coloring/meta';
 import { COMPARE_META } from './games/compare/meta';
 import { COUNTING_META } from './games/counting/meta';
 import { HEDGEHOG_META } from './games/hedgehog/meta';
+import { LETTERS_META } from './games/letters/meta';
 import { gameEntry } from './shared/logic/gameRegistry';
 import type { GameEntry, GameMeta } from './shared/logic/gameRegistry';
 
@@ -20,6 +21,7 @@ export const GAME_METAS: readonly GameMeta[] = [
   COMPARE_META,
   BUS_META,
   HEDGEHOG_META,
+  LETTERS_META,
 ];
 
 export const GAMES: readonly GameEntry[] = [
@@ -28,4 +30,5 @@ export const GAMES: readonly GameEntry[] = [
   gameEntry(COMPARE_META, () => import('./games/compare')),
   gameEntry(BUS_META, () => import('./games/bus')),
   gameEntry(HEDGEHOG_META, () => import('./games/hedgehog')),
+  gameEntry(LETTERS_META, () => import('./games/letters')),
 ];
