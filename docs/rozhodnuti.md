@@ -377,3 +377,4 @@ změní starší, napiš nové a u starého doplň „(nahrazeno)“.
 - 2026-11-30 Autobus do 20 s číselníkem na nejmenších telefonech (744×296, 800×300, 844×340, 360×620): výjimka z 64 px, tlačítka číselníku asi 50–57 px, aby okna autobusu měla aspoň 34 px (#206, podobně jako 48 px u teček z #54).
 - 2026-12-08 Odemykání omalovánek klíčem se ruší, i po opravě #211 na iPadu nefungovalo. Všechny omalovánky jsou otevřené od začátku a klíče se ruší ve všech hrách, mapa postupu zůstává bez klíče u cíle (#212, nahrazuje #140, #159, #193 klíče, #195, #211).
 - 2026-12-08 Nové hry: Ježek pro 3–4leté (#213) a Písmenka (#214), vlastník nechal návrh na Claude a schválil kredity ElevenLabs na obrázky a hlas (Ježek strop 2 500, Písmenka asi 1 050).
+- 2026-12-08 Ježek (#213): na nejmenších telefonech (360×620, 375×667, 390×664, 744×296, 800×300, 844×340) smí být jablka menší, aspoň 80 px, jinde 120 px (vlastník „Menší jablka“).
