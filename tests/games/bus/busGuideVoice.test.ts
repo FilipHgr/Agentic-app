@@ -208,3 +208,83 @@ describe('#207 AC3: nahrávky jsou vlastní soubory hry v jazyce průvodce', () 
     }
   });
 });
+
+/**
+ * Testy k #216 AC2 a AC3: Safari odemkne zvuk až chvíli po otevření
+ * průvodce. Scéna pak ohlásí `audioUnlocked` a věta aktuálního kroku
+ * zazní sama, bez ťuknutí; nic se neopakuje.
+ */
+describe('#216 AC2: průvodce Autobusu promluví sám po pozdním odemčení', () => {
+  it('když se zvuk odemkne až po otevření průvodce, věta 1. kroku zazní sama', () => {
+    const voice = new Voice(false);
+    voice.send({ kind: 'opened' });
+    voice.finishLoads();
+    voice.send({ kind: 'audioUnlocked' });
+    voice.finishLoads();
+    expect(voice.plays).toEqual(['maxNumber']);
+  });
+
+  it('odemčení před doběhnutím stahování: věta zazní, až se nahrávka stáhne', () => {
+    const voice = new Voice(false);
+    voice.send({ kind: 'opened' });
+    voice.send({ kind: 'audioUnlocked' });
+    expect(voice.plays).toEqual([]);
+    voice.finishLoads();
+    expect(voice.plays).toEqual(['maxNumber']);
+  });
+
+  it('opakované ohlášení odemčení větu nezopakuje', () => {
+    const voice = new Voice(false);
+    voice.send({ kind: 'opened' });
+    voice.finishLoads();
+    voice.send({ kind: 'audioUnlocked' });
+    voice.send({ kind: 'audioUnlocked' });
+    voice.finishLoads();
+    voice.send({ kind: 'audioUnlocked' });
+    expect(voice.plays).toEqual(['maxNumber']);
+  });
+
+  it('když už věta zazněla po ťuknutí, odemčení ji nezopakuje', () => {
+    const voice = new Voice(false);
+    voice.send({ kind: 'opened' });
+    voice.finishLoads();
+    voice.next();
+    voice.finishLoads();
+    voice.send({ kind: 'audioUnlocked' });
+    expect(voice.plays).toEqual(['answerInput']);
+  });
+
+  it('odemčení před otevřením průvodce: věta 1. kroku zazní při otevření jednou', () => {
+    const voice = new Voice(false);
+    voice.send({ kind: 'audioUnlocked' });
+    voice.send({ kind: 'opened' });
+    voice.finishLoads();
+    voice.send({ kind: 'audioUnlocked' });
+    expect(voice.plays).toEqual(['maxNumber']);
+  });
+
+  it('se stránkou v pozadí odemčení nic nepřehraje a po zavření průvodce taky ne', () => {
+    const hidden = new Voice(false);
+    hidden.send({ kind: 'opened' });
+    hidden.finishLoads();
+    hidden.send({ kind: 'hidden' });
+    hidden.send({ kind: 'audioUnlocked' });
+    expect(hidden.plays).toEqual([]);
+    const closed = new Voice(false);
+    closed.send({ kind: 'opened' });
+    closed.finishLoads();
+    closed.send({ kind: 'closed' });
+    closed.send({ kind: 'audioUnlocked' });
+    expect(closed.plays).toEqual([]);
+  });
+});
+
+describe('#216 AC3: průvodce Autobusu se zvukem odemčeným už při otevření', () => {
+  it('ohlášení odemčení nic nezopakuje', () => {
+    const voice = new Voice(true);
+    voice.send({ kind: 'opened' });
+    voice.finishLoads();
+    voice.send({ kind: 'audioUnlocked' });
+    expect(voice.plays).toEqual(['maxNumber']);
+  });
+});

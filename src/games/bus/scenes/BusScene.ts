@@ -155,9 +155,13 @@ export class BusScene extends Phaser.Scene {
     this.progressMap.prepare();
   }
 
-  /** Plocha na psaní se posouvá v čase každý snímek (rozpoznání 1 s po zvednutí prstu). */
+  /**
+   * Plocha na psaní se posouvá v čase každý snímek (rozpoznání 1 s po zvednutí
+   * prstu) a průvodce hlídá pozdní odemčení zvuku (#216).
+   */
   override update(time: number): void {
     this.writingPad?.update(time);
+    this.setupGuide?.checkAudioUnlocked();
   }
 
   /** Rudy oslaví po 10. hvězdičce přímo na obrazovce (#186), zatím bez hlasu (limit 250 KB). */

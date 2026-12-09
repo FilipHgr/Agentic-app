@@ -17,7 +17,7 @@
  * na jablka čeká (po posledním jablku už ne). Po 10 s bez
  * dotyku (od konce věty nebo posledního dotyku, co bylo později) ho ježek
  * jednou zopakuje sám; dokud dítě drží jablko, odpočet neběží. Přání,
- * které Safari kvůli zamčenému zvuku nepřehrál, zazní po prvním dotyku.
+ * které Safari kvůli zamčenému zvuku nepřehrál, zazní po odemčení zvuku nebo po dotyku (#216).
  *
  * Oslava (AC6): po 10. hvězdičce nejdřív Rudy, po jeho odchodu melodie
  * a konfety, pak prázdná řada a nové kolo. Mapa postupu ani klíče nejsou.
@@ -141,6 +141,12 @@ export interface HedgehogSession {
   tapHedgehog(): void;
   /** Dítě se dotklo obrazovky (kdekoli): odpočet nečinnosti začne znovu. */
   touch(): void;
+  /**
+   * Zvuk se odemkl (Safari ho pustí až chvíli po ťuknutí v menu, #216).
+   * Přání, které se kvůli zamčenému zvuku nepřehrálo, zazní hned; jinak
+   * nic. Scéna ho volá v každém snímku, je to jen kontrola stavu.
+   */
+  audioReady(): void;
   /** Odchod z hry: zruší naplánované akce a ztiší hlas i zvuky. */
   leave(): void;
 }
@@ -163,7 +169,7 @@ export function createHedgehogSession(options: HedgehogSessionOptions): Hedgehog
   let speaking = false;
   /** Zaznělo v kole přání aspoň jednou? Teprve pak běží odpočet nečinnosti. */
   let wishPlayed = false;
-  /** Přání nezaznělo kvůli zamčenému zvuku; zazní po prvním dotyku. */
+  /** Přání nezaznělo kvůli zamčenému zvuku; zazní po odemčení zvuku nebo po dotyku (#216). */
   let wishPending = false;
   /** Zopakoval už ježek v tomto kole přání sám? */
   let autoRepeated = false;
@@ -458,6 +464,11 @@ export function createHedgehogSession(options: HedgehogSessionOptions): Hedgehog
     tapHedgehog: () => {
       // Po posledním jablku (číslo, papání, pauza) přání nezazní, nic se neutne.
       if (phase === 'waiting') {
+        speakWish();
+      }
+    },
+    audioReady: () => {
+      if (wishPending && phase === 'waiting') {
         speakWish();
       }
     },

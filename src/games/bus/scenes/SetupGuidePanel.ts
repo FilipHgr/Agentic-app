@@ -124,6 +124,16 @@ export class SetupGuidePanel {
     scene.tweens.add({ targets: this.container, alpha: 1, duration: PANEL_FADE_MS });
   }
 
+  /**
+   * Volá scéna v každém snímku (#216): když Safari odemkl zvuk až po
+   * otevření průvodce, věta aktuálního kroku zazní sama. Jen kontrola stavu.
+   */
+  checkAudioUnlocked(): void {
+    if (this.voice.phase === 'open' && !this.voice.unlocked && isSharedAudioUnlocked()) {
+      this.sendVoice({ kind: 'audioUnlocked' });
+    }
+  }
+
   /** Po otočení zařízení se průvodce nakreslí znovu; krok, volby i hlas zůstanou. */
   fitTo(area: GameArea): void {
     this.area = area;

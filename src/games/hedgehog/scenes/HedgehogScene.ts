@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 
-import { sharedToneContext } from '../../../shared/audio/sharedAudio';
+import { isSharedAudioUnlocked, sharedToneContext } from '../../../shared/audio/sharedAudio';
 import { createTonePlayer } from '../../../shared/audio/tonePlayer';
 import { GAME_HOST_KEY, isGameHost } from '../../../shared/logic/gameHost';
 import type { GameHost } from '../../../shared/logic/gameHost';
@@ -138,6 +138,16 @@ export class HedgehogScene extends Phaser.Scene {
     host?.setHomeAvailable(true);
     this.starRow.paint();
     this.session.start();
+  }
+
+  /**
+   * Safari odemkne zvuk až chvíli po ťuknutí v menu, kdy už hra běží (#216).
+   * Jakmile je odemčený, sezení přehraje přání, které se nepovedlo pustit.
+   */
+  override update(): void {
+    if (isSharedAudioUnlocked()) {
+      this.session.audioReady();
+    }
   }
 
   /** Rudy oslaví po 10. hvězdičce přímo na obrazovce (#186), bez hlasu jako v Autobusu. */

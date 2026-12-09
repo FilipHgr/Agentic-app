@@ -3,7 +3,7 @@
  * (`sharedAudio.ts`), který odemklo ťuknutí v menu. Všech 12 krátkých
  * nahrávek v jazyce zvoleném v menu se stáhne po otevření hry. Věta
  * nezazní a `play` vrátí `false`, dokud Safari zvuk nepovolil; sezení ji
- * pak zopakuje po prvním dotyku. Nahrávka, která se nestáhla, je ticho
+ * pak zopakuje po odemčení zvuku nebo po dotyku (#216). Nahrávka, která se nestáhla, je ticho
  * a `onEnded` přijde hned. Dvě věty nikdy nehrají přes sebe.
  */
 

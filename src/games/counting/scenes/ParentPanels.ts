@@ -54,6 +54,11 @@ export class ParentPanels {
     this.setupGuide?.fitTo(area);
   }
 
+  /** Každý snímek: průvodce pustí větu, když Safari odemkl zvuk až po otevření (#216). */
+  checkAudioUnlocked(): void {
+    this.setupGuide?.checkAudioUnlocked();
+  }
+
   /** Ztiší větu průvodce, pokud nějaká hraje (odchod z hry, #68). */
   stopVoice(): void {
     this.setupGuide?.stopVoice();

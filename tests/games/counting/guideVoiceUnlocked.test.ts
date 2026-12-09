@@ -131,3 +131,78 @@ describe('#67 AC6: bez odemčení je chování stejné jako dnes', () => {
     );
   });
 });
+
+/**
+ * Testy k #216 AC2 a AC3: Safari odemkne zvuk až chvíli po otevření
+ * průvodce Počítání. Scéna pak ohlásí `audioUnlocked` a věta aktuálního
+ * kroku zazní sama, bez ťuknutí; nic se neopakuje.
+ */
+describe('#216 AC2: průvodce Počítání promluví sám po pozdním odemčení', () => {
+  it('když se zvuk odemkne až po otevření průvodce, věta 1. kroku zazní sama', () => {
+    const { commands, state } = run(createGuideVoice({ audioUnlocked: false }), [
+      { kind: 'opened' },
+      { kind: 'loaded', id: STEP_1 },
+      { kind: 'audioUnlocked' },
+    ]);
+    expect(played(commands)).toEqual([STEP_1]);
+    expect(state.unlocked).toBe(true);
+  });
+
+  it('odemčení před doběhnutím stahování: věta zazní, až se nahrávka stáhne', () => {
+    const { commands } = run(createGuideVoice({ audioUnlocked: false }), [
+      { kind: 'opened' },
+      { kind: 'audioUnlocked' },
+      { kind: 'loaded', id: STEP_1 },
+    ]);
+    expect(played(commands)).toEqual([STEP_1]);
+  });
+
+  it('opakované ohlášení odemčení větu nezopakuje', () => {
+    const { commands } = run(createGuideVoice({ audioUnlocked: false }), [
+      { kind: 'opened' },
+      { kind: 'loaded', id: STEP_1 },
+      { kind: 'audioUnlocked' },
+      { kind: 'audioUnlocked' },
+      { kind: 'audioUnlocked' },
+    ]);
+    expect(played(commands)).toEqual([STEP_1]);
+  });
+
+  it('když už věta zazněla po ťuknutí, odemčení ji nezopakuje', () => {
+    const { commands } = run(createGuideVoice({ audioUnlocked: false }), [
+      { kind: 'opened' },
+      { kind: 'loaded', id: STEP_1 },
+      { kind: 'tapped', target: 'speaker', step: 1 },
+      { kind: 'audioUnlocked' },
+    ]);
+    expect(played(commands)).toEqual([STEP_1]);
+  });
+
+  it('se stránkou v pozadí nebo po zavření průvodce odemčení nic nepřehraje', () => {
+    const hidden = run(createGuideVoice({ audioUnlocked: false }), [
+      { kind: 'opened' },
+      { kind: 'loaded', id: STEP_1 },
+      { kind: 'hidden' },
+      { kind: 'audioUnlocked' },
+    ]);
+    expect(played(hidden.commands)).toEqual([]);
+    const closed = run(createGuideVoice({ audioUnlocked: false }), [
+      { kind: 'opened' },
+      { kind: 'loaded', id: STEP_1 },
+      { kind: 'closed' },
+      { kind: 'audioUnlocked' },
+    ]);
+    expect(played(closed.commands)).toEqual([]);
+  });
+});
+
+describe('#216 AC3: průvodce Počítání se zvukem odemčeným už při otevření', () => {
+  it('ohlášení odemčení nic nezopakuje', () => {
+    const { commands } = run(createGuideVoice({ audioUnlocked: true }), [
+      { kind: 'opened' },
+      { kind: 'loaded', id: STEP_1 },
+      { kind: 'audioUnlocked' },
+    ]);
+    expect(played(commands)).toEqual([STEP_1]);
+  });
+});

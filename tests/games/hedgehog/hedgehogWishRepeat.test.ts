@@ -178,3 +178,75 @@ describe('#213 AC5: zvuk, který Safari ještě nepovolil', () => {
     expect(test.voice.wishCount()).toBe(2);
   });
 });
+
+/**
+ * Testy k #216 AC1 a AC3: Safari odemkne zvuk až chvíli po ťuknutí v menu,
+ * kdy už hra běží. Scéna pak v každém snímku volá `audioReady()`; přání
+ * zazní samo, bez dotyku dítěte, a nic se neopakuje ani nehraje přes sebe.
+ */
+describe('#216 AC1: přání zazní samo, když se zvuk odemkne až po otevření', () => {
+  it('když se zvuk odemkne až po otevření hry, přání kola zazní samo bez dotyku', () => {
+    const test = openHedgehog({ lineMs: LINE_MS, audioUnlocked: false });
+    const wish = test.session.wish();
+    test.timers.advance(300);
+    test.voice.unlocked = true;
+    test.session.audioReady();
+    expect(test.voice.lines()).toEqual([`wish-${wish}`]);
+  });
+
+  it('scéna volá odemčení v každém snímku, přání přesto zazní jen jednou', () => {
+    const test = openHedgehog({ lineMs: LINE_MS, audioUnlocked: false });
+    test.voice.unlocked = true;
+    for (let frame = 0; frame < 3 * 60; frame += 1) {
+      test.session.audioReady();
+      test.timers.advance(16);
+    }
+    expect(test.voice.wishCount()).toBe(1);
+  });
+
+  it('po odemčení a pak dotyku dítěte přání nezazní znovu', () => {
+    const test = openHedgehog({ lineMs: LINE_MS, audioUnlocked: false });
+    test.voice.unlocked = true;
+    test.session.audioReady();
+    test.timers.advance(LINE_MS / 2);
+    test.session.touch();
+    test.session.audioReady();
+    expect(test.voice.wishCount()).toBe(1);
+  });
+
+  it('odpočet 10 s po odemčení začne až po přehrání přání a zopakuje ho jednou', () => {
+    const test = openHedgehog({ lineMs: LINE_MS, audioUnlocked: false });
+    test.voice.unlocked = true;
+    test.session.audioReady();
+    test.timers.advance(LINE_MS + 9_999);
+    test.session.audioReady();
+    expect(test.voice.wishCount()).toBe(1);
+    test.timers.advance(1);
+    expect(test.voice.wishCount()).toBe(2);
+    test.session.audioReady();
+    test.timers.advance(60_000);
+    expect(test.voice.wishCount()).toBe(2);
+  });
+});
+
+describe('#216 AC3: zvuk běží už při otevření', () => {
+  it('když přání už zaznělo, odemčení nic nezopakuje', () => {
+    const test = openHedgehog({ lineMs: LINE_MS });
+    const wish = test.session.wish();
+    test.session.audioReady();
+    test.timers.advance(LINE_MS / 2);
+    test.session.audioReady();
+    expect(test.voice.lines()).toEqual([`wish-${wish}`]);
+  });
+
+  it('se zvukem odemčeným od začátku nic navíc nezazní ani v pauze po posledním jablku', () => {
+    const test = openHedgehog({ lineMs: LINE_MS });
+    test.timers.advance(LINE_MS);
+    while (test.session.fed() < test.session.wish()) {
+      feedOne(test);
+    }
+    const heard = test.voice.lines().length;
+    test.session.audioReady();
+    expect(test.voice.lines()).toHaveLength(heard);
+  });
+});

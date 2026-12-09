@@ -341,6 +341,7 @@ export class GameScene extends Phaser.Scene {
   override update(time: number): void {
     this.view.writingPad?.update(time);
     this.view.update(this.time.now);
+    this.panels.checkAudioUnlocked();
   }
 
   private currentProgress(): GameProgress {

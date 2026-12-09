@@ -272,6 +272,16 @@ export class SetupGuidePanel {
     this.tapHandled = false;
   }
 
+  /**
+   * Volá scéna v každém snímku (#216): když Safari odemkl zvuk až po
+   * otevření průvodce, věta aktuálního kroku zazní sama. Jen kontrola stavu.
+   */
+  checkAudioUnlocked(): void {
+    if (this.voice.phase === 'open' && !this.voice.unlocked && isSharedAudioUnlocked()) {
+      this.sendVoice({ kind: 'audioUnlocked' });
+    }
+  }
+
   /** Předá událost hlasu a provede jeho příkazy. */
   private sendVoice(event: GuideVoiceEvent): void {
     const result = handleGuideVoice(this.voice, event);

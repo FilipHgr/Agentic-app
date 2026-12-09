@@ -29,6 +29,11 @@ export type GuideVoiceEvent =
   | { readonly kind: 'closed' }
   | { readonly kind: 'loaded'; readonly id: BusGuideLineId }
   | { readonly kind: 'loadFailed'; readonly id: BusGuideLineId }
+  /**
+   * Zvuk se odemkl bez ťuknutí do průvodce (Safari ho pustí až chvíli po
+   * ťuknutí v menu). Scéna ho hlásí, dokud hlas nemá zvuk za odemčený.
+   */
+  | { readonly kind: 'audioUnlocked' }
   | { readonly kind: 'hidden' }
   | { readonly kind: 'shown' };
 
@@ -81,6 +86,9 @@ export function handleGuideVoice(state: GuideVoiceState, event: GuideVoiceEvent)
   if (state.phase === 'closed') {
     return unchanged(state);
   }
+  if (event.kind === 'audioUnlocked') {
+    return handleAudioUnlocked(state);
+  }
   if (event.kind === 'opened') {
     return state.phase === 'beforeOpen'
       ? arriveAtStep({ ...state, phase: 'open' }, 1, state.unlocked)
@@ -109,6 +117,24 @@ export function handleGuideVoice(state: GuideVoiceState, event: GuideVoiceEvent)
     case 'shown':
       return unchanged({ ...state, hidden: false });
   }
+}
+
+/**
+ * Pozdní odemčení zvuku (#216): v otevřeném průvodci zazní věta aktuálního
+ * kroku, jako by rodič ťukl na reproduktor. Když už byl zvuk odemčený
+ * (věta zazněla nebo zazní sama), nic se nezopakuje. Stránka v pozadí
+ * odemčení nepřijme, aby věta zazněla až po návratu.
+ */
+function handleAudioUnlocked(state: GuideVoiceState): GuideVoiceResult {
+  if (state.unlocked || state.hidden) {
+    return unchanged(state);
+  }
+  const unlocked: GuideVoiceState = { ...state, unlocked: true };
+  if (unlocked.phase !== 'open') {
+    return unchanged(unlocked);
+  }
+  const speaking = requestLine(unlocked, lineOfStep(unlocked.step));
+  return { state: speaking.state, commands: speaking.commands };
 }
 
 function handleTap(
