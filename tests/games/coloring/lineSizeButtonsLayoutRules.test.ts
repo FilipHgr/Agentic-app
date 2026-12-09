@@ -279,21 +279,24 @@ describe('#112 AC1: tlačítka tloušťky v hlavičce kroku nástrojů', () => {
   });
 
   // Upraveno k #118 AC1: 4 tlačítka na všech 4 místech hlavičky.
-  it('tlačítka stojí na místech hlavičky nad sloupci (vedle řádků) nástrojů', () => {
+  // Upraveno k #219 AC3: tělo má na telefonu na šířku 4 sloupce, 10 nástrojů
+  // tak zabere jen 3 řádky; 4. řádek těla vyplní barvy, proto se tlačítka
+  // měří proti místům těla (místa barev), ne proti nástrojům.
+  it('tlačítka stojí na místech hlavičky nad sloupci (vedle řádků) těla panelu', () => {
     for (const testCase of toolStepCases()) {
       const { layout } = testCase;
-      const columns = new Set(layout.toolSlots.map((slot) => slot.left)).size;
+      const columns = new Set(layout.paletteColors.map((slot) => slot.left)).size;
       layout.sizeButtons.forEach((button, index) => {
         const name = `${testCase.scene.label}: tlačítko ${index + 1}`;
         const aligned =
           headerKind(testCase) === 'row'
-            ? layout.toolSlots[index]
-            : layout.toolSlots[index * columns];
+            ? layout.paletteColors[index]
+            : layout.paletteColors[index * columns];
         expect(aligned, `${name}: místo v těle`).toBeDefined();
         if (aligned === undefined) {
           return;
         }
-        expect(sideOf(button), `${name}: strana jako nástroj`).toBeCloseTo(sideOf(aligned), 6);
+        expect(sideOf(button), `${name}: strana jako místo těla`).toBeCloseTo(sideOf(aligned), 6);
         if (headerKind(testCase) === 'row') {
           expect(button.left, `${name}: nad sloupcem ${index + 1}`).toBeCloseTo(aligned.left, 6);
         } else {

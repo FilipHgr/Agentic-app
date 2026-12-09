@@ -215,7 +215,8 @@ describe('#116 AC6, zpřísněno #119 AC2: nejhorší vzory se střídáním př
       for (const tool of COLOR_TOOLS) {
         for (let place = 0; place < SET_SIZE; place += 1) {
           giveToolPlace(game, tool, place);
-          const y = 4 + row * 8;
+          // Od #219 má sada 14 míst (112 tahů), řádky po 6 px, aby se vešly do výšky 768.
+          const y = 4 + row * 6;
           paint(game, [at(10, y), at(1010, y + 4), at(30, y + 6)]);
           row += 1;
         }

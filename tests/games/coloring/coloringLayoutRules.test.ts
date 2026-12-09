@@ -81,7 +81,8 @@ describe('#88 AC1, #127 AC1: plocha omalovánky je celá vidět a dost velká', 
 });
 
 describe('#88 AC4, #96 AC3: v panelu je každá barva palety', () => {
-  it('ve všech oknech má panel místo pro 12 barev a každá barva palety má své tlačítko', () => {
+  // Upraveno k #219 AC1: 14 míst pro barvy (12 a zlatá a stříbrná).
+  it('ve všech oknech má panel místo pro 14 barev a každá barva palety má své tlačítko', () => {
     for (const testCase of cases()) {
       expect(testCase.colors.length, testCase.scene.label).toBe(PLANNED_COLORS);
       expect(testCase.colors.length, testCase.scene.label).toBeGreaterThanOrEqual(PALETTE.length);

@@ -40,7 +40,8 @@ const RAINBOW_COLOR_TOOL: ColorToolId = 'brush';
  * Výchozí barvy nástrojů v novém profilu jako místo v sadě nástroje
  * (#116 nahrazuje tabulku z #110 AC5): štětec #FF3B30, fix #0040DD,
  * pastelka #5E9E3A, razítkový #FF7E1A, puntíkový #FF039F (tabulka v2),
- * proužkový #2E8FD8, třpytky #C9A227, sprej #9933FF.
+ * proužkový #2E8FD8, třpytky #C9A227, sprej #9933FF. Zlatá třpytek je
+ * od #219 na 13. místě (AC4).
  */
 const DEFAULT_COLOR_PLACES: Readonly<Record<ColorToolId, number>> = {
   brush: 0,
@@ -49,7 +50,7 @@ const DEFAULT_COLOR_PLACES: Readonly<Record<ColorToolId, number>> = {
   stamp: 1,
   dots: 8,
   stripes: 11,
-  glitter: 2,
+  glitter: 12,
   spray: 5,
 };
 

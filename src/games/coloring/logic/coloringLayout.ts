@@ -13,8 +13,8 @@
  *
  * Panel je od #105 ve dvou krocích se stejným rozměrem: hlavička
  * (v kroku nástrojů tlačítka tloušťky od #112, od #118 čtyři, v kroku barev vybraný
- * nástroj na místě prvního z nich), čára a tělo (10 nástrojů, nebo 12 barev na stejných
- * místech). Na iPadu a na výšku je hlavička řada nahoře, na telefonu na
+ * nástroj na místě prvního z nich), čára a tělo (10 nástrojů, nebo od #219 14 barev
+ * na stejných místech, tělo 4 × 4). Na iPadu a na výšku je hlavička řada nahoře, na telefonu na
  * šířku sloupec vlevo (schválené obrázky k #105). Jedno rozložení platí
  * pro zavřený panel i oba kroky, obrázek se tedy nikdy neposune. Kam
  * patří dotyk, rozhoduje `touchTargetAt` podle kroku panelu.
@@ -71,7 +71,7 @@ export interface ColoringLayout {
   readonly broomButton: LayoutRect;
   /** Pozadí otevřeného panelu. */
   readonly panel: LayoutRect;
-  /** 12 míst pro barvy v těle kroku barev, barvy `PALETTE` na prvních místech. */
+  /** 14 míst pro barvy v těle kroku barev (#219), na místě k barva k sady nástroje. */
   readonly paletteColors: readonly LayoutRect[];
   /** 10 míst pro nástroje v těle kroku nástrojů, štětec na prvním. */
   readonly toolSlots: readonly LayoutRect[];
@@ -119,8 +119,8 @@ export type TouchTarget =
 /** Poměr stran obrázku a vrstvy barev (1024 × 768). */
 export const PICTURE_ASPECT = 4 / 3;
 
-/** Obsah panelu (#96 AC3): barvy v kroku barev, nástroje v kroku nástrojů (#105). */
-export const PANEL_COLOR_PLACES = 12;
+/** Obsah panelu (#96 AC3): barvy v kroku barev (od #219 14), nástroje v kroku nástrojů (#105). */
+export const PANEL_COLOR_PLACES = COLOR_STEP_SIZE;
 export const PANEL_TOOL_PLACES = 10;
 /** Tlačítka rychlého přepínání v pruhu: kreslicí nástroj a guma (#148). */
 const QUICK_TOOL_PLACES = 2;
@@ -160,13 +160,14 @@ const DIVIDER_CSS = 2;
 const BODY_PLACES = Math.max(PANEL_COLOR_PLACES, PANEL_TOOL_PLACES);
 
 /**
- * Sloupce těla panelu (#105, #118 AC4): na iPadu na šířku i na výšku 4,
- * aby se nad tělo vešla řada 4 tlačítek tloušťky; na telefonu na šířku 3
- * (4 řady stejně vysoké jako sloupec 4 tlačítek tloušťky vlevo).
+ * Sloupce těla panelu (#105, #118 AC4, #219 AC3): všude 4, tělo má
+ * 4 × 4 místa pro 14 barev. Na iPadu a na výšku se nad tělo vejde řada
+ * 4 tlačítek tloušťky, na telefonu na šířku jsou 4 řady stejně vysoké jako
+ * sloupec 4 tlačítek tloušťky vlevo (do #219 3 sloupce).
  */
 const LANDSCAPE_BODY_COLUMNS = 4;
 const PORTRAIT_BODY_COLUMNS = 4;
-const PHONE_LANDSCAPE_BODY_COLUMNS = 3;
+const PHONE_LANDSCAPE_BODY_COLUMNS = 4;
 
 /** Ve výpočtu se pracuje v CSS px od levého horního rohu herní plochy. */
 interface Box {
@@ -416,8 +417,8 @@ function pictureBeside(picture: LayoutRect, stripRight: number, right: number): 
 }
 
 /**
- * Panel vedle pruhu na středu výšky: na telefonu na šířku hlavička vlevo
- * a tělo 3 × 4, jinde hlavička nahoře a tělo 4 × 3 (#118 AC4).
+ * Panel vedle pruhu na středu výšky: na telefonu na šířku hlavička vlevo,
+ * jinde hlavička nahoře, tělo 4 × 4 (#118 AC4, #219 AC3).
  */
 function landscapePanel(left: number, height: number, side: number, phone: boolean): PanelPlaces {
   const space = height - 2 * MIN_EDGE_CSS;
@@ -633,9 +634,11 @@ function toolStepTarget(layout: ColoringLayout, x: number, y: number): TouchTarg
 
 /** Dotyk v kroku barev: barva, vybraný nástroj (návrat), nebo jen panel. */
 function colorStepTarget(layout: ColoringLayout, x: number, y: number): TouchTarget {
+  // Míst pro barvy je právě tolik jako barev v kroku (14), prázdné 15. a 16.
+  // místo těla mezi nimi není a dotyk tam patří jen panelu (#219 AC3).
   const color = indexContaining(layout.paletteColors, x, y);
   if (color >= 0) {
-    return color < COLOR_STEP_SIZE ? { kind: 'color', index: color } : { kind: 'panel' };
+    return { kind: 'color', index: color };
   }
   return contains(layout.colorStepTool, x, y) ? { kind: 'backToTools' } : { kind: 'panel' };
 }

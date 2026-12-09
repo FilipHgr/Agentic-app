@@ -13,8 +13,9 @@
  *
  * Od #105 je panel ve dvou krocích se stejným rozměrem panelu: krok
  * nástrojů (od #112 tlačítka tloušťky v hlavičce, od #118 čtyři, a 10 nástrojů v těle)
- * a krok barev (vybraný nástroj na 1. místě hlavičky a 12 barev v těle),
- * každý nejvýš 14 ploch (#118). Každé okno se zkouší se zavřeným panelem a v obou
+ * a krok barev (vybraný nástroj na 1. místě hlavičky a 12 barev v těle,
+ * od #219 14 barev), krok nástrojů nejvýš 14 ploch (#118), krok barev
+ * od #219 15 ploch. Každé okno se zkouší se zavřeným panelem a v obou
  * krocích. Otevřený panel leží přes obrázek, proto se s ním smí překrývat
  * (a plochy kroku s pozadím panelu). Plochy druhého kroku na obrazovce
  * nejsou, proto se s plochami zobrazeného kroku nesrovnávají.
@@ -136,16 +137,25 @@ export function isOpen(testCase: { readonly panel: PanelState }): boolean {
   return testCase.panel !== 'closed';
 }
 
-/** Obsah panelu (#96 AC3, #112, #118 AC1): 12 barev, 10 nástrojů a 4 tlačítka tloušťky. */
-export const PLANNED_COLORS = 12;
+/**
+ * Obsah panelu (#96 AC3, #112, #118 AC1): barvy (od #219 AC1 14: 12 a za
+ * nimi zlatá a stříbrná), 10 nástrojů a 4 tlačítka tloušťky.
+ */
+export const PLANNED_COLORS = 14;
 export const PLANNED_TOOLS = 10;
 export const PLANNED_LINE_SIZES = 4;
 
 /**
- * Krok panelu má nejvýš tolik ploch: 13 podle schválených obrázků #105,
- * od #118 krok nástrojů 4 tlačítka tloušťky a 10 nástrojů.
+ * Krok nástrojů má nejvýš tolik ploch: 13 podle schválených obrázků #105,
+ * od #118 4 tlačítka tloušťky a 10 nástrojů.
  */
-export const MAX_STEP_PLACES = 14;
+export const MAX_TOOL_STEP_PLACES = 14;
+
+/**
+ * Krok barev má od #219 AC3 právě tolik ploch: vybraný nástroj a 14 barev
+ * (limit 14 z #118 se pro krok barev zvýšil na 15, rozhodnutí v #219).
+ */
+export const COLOR_STEP_PLACES = 1 + PLANNED_COLORS;
 
 /** Tlačítka v pruhu místo 2 nedávných barev (#96 AC1): kreslicí nástroj a guma (#148). */
 export const QUICK_TOOL_PLACES = 2;
@@ -315,7 +325,7 @@ function toolStepItems(sizeButtons: readonly Box[], tools: readonly Box[]): Layo
   ];
 }
 
-/** Krok barev: vybraný nástroj a 12 barev (#105 AC2). */
+/** Krok barev: vybraný nástroj a barvy (#105 AC2, od #219 14 barev). */
 function colorStepItems(colorStepTool: Box, colors: readonly Box[]): LayoutItem[] {
   return [
     { name: COLOR_STEP_TOOL_NAME, box: colorStepTool, tappable: true },

@@ -5,10 +5,12 @@ import {
   ALL_COLOR_COUNT,
   BRUSH_COLOR_COUNT,
   BRUSH_SET,
+  GOLD,
   MAX_COLOR_COUNT,
   NEW_COLOR_COUNT,
   PLACE_NAMES,
-  SET_SIZE,
+  SILVER,
+  TABLE_PLACES,
   TOOL_SETS,
   allTableHexes,
   contrastRatio,
@@ -26,6 +28,12 @@ import { TOOL_NAMES } from './lineSizeHelpers';
  *
  * Kontrola pomůcky: dnešní nejpodobnější dvojice štětce, hnědá a tělová,
  * má podle zadání ΔE76 21,1.
+ *
+ * Upraveno k #219: pravidla platí pro místa 1 až 12 tabulky z #116. Zlatá
+ * a stříbrná na 13. a 14. místě jsou od #219 u všech nástrojů stejné
+ * (odstíny z třpytek) a pravidla #116 AC2 pro ně zadání nežádá (stříbrná
+ * a šedá mají ΔE76 asi 19). Že v kroku barev nejsou dvě stejné barvy,
+ * hlídá `goldSilver.test.ts`.
  */
 
 /** Nejmenší rozdíl dvou barev v jedné sadě (AC2 a). */
@@ -58,7 +66,8 @@ describe('#116 AC2: tabulka sad barev splňuje pravidla zadání', () => {
     expect(contrastRatio(WHITE, WHITE), 'bílá proti bílé').toBe(1);
   });
 
-  it('tabulka má 12 barev štětce a 34 nových, dohromady 46 barev', () => {
+  // Upraveno k #219: zlatá a stříbrná jsou u všech nástrojů, mezi nové barvy tabulky nepatří.
+  it('tabulka má na místech 1 až 12 12 barev štětce a 32 nových, se zlatou a stříbrnou dohromady 46 barev', () => {
     expect(new Set(BRUSH_SET).size, 'barvy štětce').toBe(BRUSH_COLOR_COUNT);
     expect(new Set(newColors().map((color) => color.hex)).size, 'nové barvy').toBe(NEW_COLOR_COUNT);
     expect(newColors().length, 'každá nová barva je v tabulce jen jednou').toBe(NEW_COLOR_COUNT);
@@ -68,11 +77,11 @@ describe('#116 AC2: tabulka sad barev splňuje pravidla zadání', () => {
     }
   });
 
-  it('a) každá sada má 12 různých barev a každé dvě se liší aspoň o ΔE76 21', () => {
+  it('a) každá sada má na místech 1 až 12 různé barvy a každé dvě se liší aspoň o ΔE76 21', () => {
     for (const tool of COLOR_TOOLS) {
-      const set = TOOL_SETS[tool];
-      expect(set.length, `${TOOL_NAMES[tool]}: počet barev`).toBe(SET_SIZE);
-      expect(new Set(set).size, `${TOOL_NAMES[tool]}: různé barvy`).toBe(SET_SIZE);
+      const set = TOOL_SETS[tool].slice(0, TABLE_PLACES);
+      expect(set.length, `${TOOL_NAMES[tool]}: počet barev`).toBe(TABLE_PLACES);
+      expect(new Set(set).size, `${TOOL_NAMES[tool]}: různé barvy`).toBe(TABLE_PLACES);
       for (let first = 0; first < set.length; first += 1) {
         for (let second = first + 1; second < set.length; second += 1) {
           const delta = deltaE76(set[first] ?? '', set[second] ?? '');
@@ -87,7 +96,7 @@ describe('#116 AC2: tabulka sad barev splňuje pravidla zadání', () => {
 
   it('b) barva na místě k je ze všech 12 barev štětce nejblíž barvě štětce na místě k', () => {
     for (const tool of COLOR_TOOLS) {
-      TOOL_SETS[tool].forEach((hex, place) => {
+      TOOL_SETS[tool].slice(0, TABLE_PLACES).forEach((hex, place) => {
         const own = deltaE76(hex, BRUSH_SET[place] ?? '');
         BRUSH_SET.forEach((brushHex, brushPlace) => {
           if (brushPlace === place) {
@@ -111,7 +120,8 @@ describe('#116 AC2: tabulka sad barev splňuje pravidla zadání', () => {
     }
   });
 
-  it('c) barvy štětce zůstávají, jak jsou', () => {
+  // Upraveno k #219 AC1: za 12 barvami štětce je zlatá a stříbrná.
+  it('c) barvy štětce zůstávají, jak jsou, a za nimi je zlatá a stříbrná', () => {
     expect(TOOL_SETS.brush).toEqual([
       '#FF3B30',
       '#FF9500',
@@ -125,6 +135,8 @@ describe('#116 AC2: tabulka sad barev splňuje pravidla zadání', () => {
       '#DE9670',
       '#8E8E93',
       '#44B6EC',
+      '#C9A227',
+      '#8D9FC3',
     ]);
   });
 
@@ -155,17 +167,47 @@ describe('#116 AC2: tabulka sad barev splňuje pravidla zadání', () => {
     }
   });
 
-  it('d) každý nástroj kromě štětce má aspoň 4 vlastní barvy', () => {
+  // Upraveno k #219 AC1: třpytky daly zlatou a stříbrnou všem nástrojům
+  // a na jejich místa dostaly žlutou a šedou štětce, vlastní barvy mají
+  // tři (fialová, bronzová, růžová). Zadání #219 to vědomě mění.
+  it('d) každý nástroj kromě štětce a třpytek má aspoň 4 vlastní barvy, třpytky 3', () => {
     for (const tool of COLOR_TOOLS) {
       if (tool === 'brush') {
         continue;
       }
       const own = newColors().filter((color) => color.tool === tool).length;
+      if (tool === 'glitter') {
+        expect(own, TOOL_NAMES[tool]).toBe(3);
+        continue;
+      }
       expect(own, TOOL_NAMES[tool]).toBeGreaterThanOrEqual(MIN_OWN_COLORS);
     }
   });
 
   it('d) všech barev je nejvýš 64', () => {
     expect(allTableHexes().length).toBeLessThanOrEqual(MAX_COLOR_COUNT);
+  });
+});
+
+/**
+ * Pojistka k #219: zlatá a stříbrná nejsou v pravidlech #116 AC2, dnes se
+ * od nejbližší barvy sady (stříbrná #8D9FC3 od šedé #8E8E93) liší o ΔE76
+ * 18,98. Rozdíl se nesmí dál zmenšit, aby je dítě v kroku barev rozeznalo.
+ */
+const MIN_METAL_DELTA = 18.9;
+
+describe('#219 AC1: zlatá a stříbrná se liší od ostatních barev sady', () => {
+  it('zlatá a stříbrná se od každé jiné barvy sady každého nástroje liší aspoň o ΔE76 18,9', () => {
+    for (const tool of COLOR_TOOLS) {
+      const set = TOOL_SETS[tool];
+      for (const metal of [GOLD, SILVER]) {
+        for (const other of set.filter((hex) => hex !== metal)) {
+          expect(
+            deltaE76(metal, other),
+            `${TOOL_NAMES[tool]}: ${metal} a ${other}`,
+          ).toBeGreaterThanOrEqual(MIN_METAL_DELTA);
+        }
+      }
+    }
   });
 });

@@ -11,7 +11,7 @@
  */
 
 import { PALETTE, RAINBOW_COLORS } from './palette';
-import { colorHex } from './toolColorSets';
+import { colorHex, isMetalColor } from './toolColorSets';
 import type { HandleView, ToolId } from './toolPanel';
 
 /** Jména použitých emoji v sadě Noto. */
@@ -103,4 +103,24 @@ export function handleColorDotFill(view: HandleView): HandleColorDotFill {
     return { kind: 'eraser' };
   }
   return { kind: 'color', hex };
+}
+
+/**
+ * Čím je vyplněné tlačítko barvy v kroku barev (#219 AC6): běžná barva
+ * plochým kolečkem, zlatá a stříbrná kolečkem s lesklým odleskem, aby je
+ * dítě poznalo jako kov. Kolečko barvy u nástroje a v rychlém přepínání
+ * zůstává ploché (`handleColorDotFill`).
+ */
+export interface ColorButtonFill {
+  readonly kind: 'flat' | 'metal';
+  readonly hex: string;
+}
+
+/** Výplň tlačítka barvy číslo `color` v kroku barev; `undefined` u barvy, kterou hra nezná. */
+export function colorButtonFill(color: number): ColorButtonFill | undefined {
+  const hex = colorHex(color);
+  if (hex === undefined) {
+    return undefined;
+  }
+  return { kind: isMetalColor(color) ? 'metal' : 'flat', hex };
 }

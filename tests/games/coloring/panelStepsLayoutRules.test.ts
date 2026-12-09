@@ -18,8 +18,9 @@ import {
 import type { Box, TestWindow } from '../../shared/viewportFixtures';
 import {
   COLORING_WINDOWS,
+  COLOR_STEP_PLACES,
   COLOR_STEP_TOOL_NAME,
-  MAX_STEP_PLACES,
+  MAX_TOOL_STEP_PLACES,
   PLANNED_COLORS,
   PLANNED_LINE_SIZES,
   PLANNED_TOOLS,
@@ -52,6 +53,11 @@ import type { ColoringCase } from './coloringLayoutScenes';
  * popsaný ve zprávě `expect`. Společná pravidla (64 px, 8 px, nic se
  * nepřekrývá, vejde se) běží na stejných obrazovkách i v
  * `coloringLayoutRules.test.ts` pro zavřený panel a oba kroky.
+ *
+ * Upraveno k #219 AC3: krok barev má 14 barev (15 ploch, krok nástrojů dál
+ * nejvýš 14), tělo je všude 4 × 4 a panel je o řadu barev větší (na
+ * telefonu na šířku o sloupec). Panel má v obou krocích stejný rozměr,
+ * plochy kroku nástrojů ale tělo celé nevyplní (10 nástrojů ve 4 sloupcích).
  *
  * Navržené rozhraní (`coloringLayout.ts`, `toolPanel.ts`):
  * - `PanelView = 'closed' | 'tools' | 'colors'` (`toolPanel.ts`),
@@ -86,12 +92,16 @@ const IPHONE_LANDSCAPE_MOCKUP: TestWindow = {
  * Upraveno k #118 AC4 (4 tlačítka tloušťky): iPad z 268 × 444 na 352 × 360
  * (tělo 4 × 3), telefon na šířku z 384 × 232 na 312 × 304 (tělo 3 × 4),
  * v okně 744×296 296 × 288; na výšku beze změny.
+ * Upraveno k #219 AC3 (tělo 4 × 4, plochy 76 a 64 px, mezery 8 px): iPad
+ * 352 × 444 (o řadu 76 + 8 px vyšší), telefon na šířku 384 × 304 (o sloupec
+ * 64 + 8 px širší), v okně 744×296 368 × 288, na výšku 304 × 384 (o řadu
+ * 64 + 8 px vyšší).
  */
 const APPROVED_PANELS: ReadonlyArray<{ window: TestWindow; width: number; height: number }> = [
-  { window: IPAD_WINDOWS[0] as TestWindow, width: 352, height: 360 },
-  { window: IPHONE_LANDSCAPE_MOCKUP, width: 312, height: 304 },
-  { window: SMALLEST_PHONE, width: 296, height: 288 },
-  { window: PHONE_PORTRAIT_WINDOWS[0] as TestWindow, width: 304, height: 312 },
+  { window: IPAD_WINDOWS[0] as TestWindow, width: 352, height: 444 },
+  { window: IPHONE_LANDSCAPE_MOCKUP, width: 384, height: 304 },
+  { window: SMALLEST_PHONE, width: 368, height: 288 },
+  { window: PHONE_PORTRAIT_WINDOWS[0] as TestWindow, width: 304, height: 384 },
 ];
 
 let cached: ColoringCase[] | undefined;
@@ -114,7 +124,7 @@ function headerOf(testCase: ColoringCase): Box {
   return testCase.panel === 'tools' ? boundsOf(testCase.sizeButtons) : testCase.colorStepTool;
 }
 
-/** Tělo kroku: 10 nástrojů, nebo 12 barev (CSS px). */
+/** Tělo kroku: 10 nástrojů, nebo 14 barev (CSS px). */
 function bodyOf(testCase: ColoringCase): readonly Box[] {
   return testCase.panel === 'tools' ? testCase.tools : testCase.colors;
 }
@@ -213,7 +223,8 @@ describe('#105 AC1, AC2: co je v kterém kroku panelu', () => {
     }
   });
 
-  it('krok barev ukazuje na prvním místě vybraný nástroj a za ním 12 barev palety', () => {
+  // Upraveno k #219 AC1: 14 barev (12 a za nimi zlatá a stříbrná).
+  it('krok barev ukazuje na prvním místě vybraný nástroj a za ním 14 barev', () => {
     const expected = [
       COLOR_STEP_TOOL_NAME,
       ...Array.from({ length: PLANNED_COLORS }, (_, index) => colorName(index)),
@@ -227,15 +238,21 @@ describe('#105 AC1, AC2: co je v kterém kroku panelu', () => {
   });
 
   // Upraveno k #118 AC1: krok nástrojů má 4 tlačítka tloušťky a 10 nástrojů.
-  it('každý krok má ve všech oknech nejvýš 14 ploch', () => {
-    for (const testCase of stepCases()) {
+  // Upraveno k #219 AC3: limit 14 platí pro krok nástrojů, krok barev má 15 ploch.
+  it('krok nástrojů má ve všech oknech nejvýš 14 ploch a krok barev 15', () => {
+    for (const testCase of casesIn('tools')) {
       expect(testCase.stepPlaces.length, `${testCase.scene.label}: plochy kroku`).toBeGreaterThan(
         0,
       );
       expect(
         testCase.stepPlaces.length,
         `${testCase.scene.label}: plochy kroku`,
-      ).toBeLessThanOrEqual(MAX_STEP_PLACES);
+      ).toBeLessThanOrEqual(MAX_TOOL_STEP_PLACES);
+    }
+    for (const testCase of casesIn('colors')) {
+      expect(testCase.stepPlaces.length, `${testCase.scene.label}: plochy kroku`).toBe(
+        COLOR_STEP_PLACES,
+      );
     }
   });
 });
@@ -287,6 +304,8 @@ describe('#105 AC6: pravidla rozložení z #96 platí pro oba kroky ve všech ok
     }
   });
 
+  // Upraveno k #219 AC3: plochy kroku nástrojů tělo 4 × 4 celé nevyplní,
+  // proto se místo stejného obdélníku ploch hlídá stejný začátek těla.
   it('panel má v kroku nástrojů i v kroku barev stejný rozměr a stejné místo', () => {
     for (const window of COLORING_WINDOWS) {
       const tools = coloringCase(window, 'tools');
@@ -295,15 +314,20 @@ describe('#105 AC6: pravidla rozložení z #96 platí pro oba kroky ve všech ok
         tools.panelBox,
       );
       expect(
-        boundsOf(colors.stepPlaces),
-        `${window.name}: plochy kroku barev zabírají stejný obdélník jako krok nástrojů`,
-      ).toEqual(boundsOf(tools.stepPlaces));
+        colors.colors[0],
+        `${window.name}: 1. barva je na místě 1. nástroje (tělo začíná na stejném místě)`,
+      ).toEqual(tools.tools[0]);
+      expect(
+        colors.colorStepTool,
+        `${window.name}: vybraný nástroj je na místě nejtenčí tloušťky`,
+      ).toEqual(tools.sizeButtons[0]);
     }
   });
 
-  it('panel není větší, než krok potřebuje: kolem ploch kroku je okraj nejvýš 12 px', () => {
+  // Upraveno k #219 AC3: panel se měří proti plochám většího kroku (krok barev).
+  it('panel není větší, než krok barev potřebuje: kolem jeho ploch je okraj nejvýš 12 px', () => {
     for (const testCase of stepCases()) {
-      const places = boundsOf(testCase.stepPlaces);
+      const places = boundsOf(coloringCase(testCase.window, 'colors').stepPlaces);
       const panel = testCase.panelBox;
       const margins: Array<[string, number]> = [
         ['vlevo', places.left - panel.left],
@@ -319,7 +343,7 @@ describe('#105 AC6: pravidla rozložení z #96 platí pro oba kroky ve všech ok
     }
   });
 
-  it('panel má rozměr ze schválených obrázků: iPad 352 × 360, telefon na šířku 312 × 304 (v okně 744×296 296 × 288), na výšku 304 × 312 px', () => {
+  it('panel má rozměr ze schválených obrázků upravený k #219: iPad 352 × 444, telefon na šířku 384 × 304 (v okně 744×296 368 × 288), na výšku 304 × 384 px', () => {
     for (const { window, width, height } of APPROVED_PANELS) {
       for (const panel of ['tools', 'colors'] as const) {
         const testCase = coloringCase(window, panel);

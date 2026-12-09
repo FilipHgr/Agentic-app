@@ -43,6 +43,11 @@ import { ALL_SIZES, SIZE_NAMES } from './lineSizeHelpers';
  * rozměry panelu z doporučení reviewera (iPad 352 × 360, telefon 312 × 304,
  * v okně 744×296 296 × 288).
  *
+ * Upraveno k #219 AC3: tělo panelu je všude 4 × 4 (14 barev), panel je
+ * o řadu barev vyšší (na telefonu na šířku o sloupec širší): iPad
+ * 352 × 444, telefon na šířku 384 × 304, v okně 744×296 368 × 288, na
+ * výšku 304 × 384 se stejným levým a spodním okrajem jako dnes.
+ *
  * Navržené rozhraní: žádné nové, jen `ColoringLayout.sizeButtons` má
  * 4 obdélníky v pořadí `LINE_SIZES` (nejtenčí, malá, střední, velká),
  * `lineSizeWave(button, 'tiny')`, `quickToolColorDot(slot, 'tiny')` (#164)
@@ -60,14 +65,17 @@ const MIN_TINY_WAVE_CSS = 1.5;
 
 /** Rozměry panelu z AC4 (CSS px) a tolerance zaokrouhlení. */
 const MOCKUP_TOLERANCE = 0.5;
-const IPAD_PANEL = { width: 352, height: 360 };
-const PHONE_LANDSCAPE_PANEL = { width: 312, height: 304 };
-const SMALLEST_PHONE_PANEL = { width: 296, height: 288 };
+const IPAD_PANEL = { width: 352, height: 444 };
+const PHONE_LANDSCAPE_PANEL = { width: 384, height: 304 };
+const SMALLEST_PHONE_PANEL = { width: 368, height: 288 };
 
-/** Tvar těla panelu (sloupce × řady barev) podle AC4. */
-const IPAD_BODY = { columns: 4, rows: 3 };
-const PHONE_LANDSCAPE_BODY = { columns: 3, rows: 4 };
-const PORTRAIT_BODY = { columns: 4, rows: 3 };
+/** Tvar těla panelu (sloupce × řady barev) podle AC4, od #219 AC3 všude 4 × 4. */
+const IPAD_BODY = { columns: 4, rows: 4 };
+const PHONE_LANDSCAPE_BODY = { columns: 4, rows: 4 };
+const PORTRAIT_BODY = { columns: 4, rows: 4 };
+
+/** Na výšku je panel od #219 AC3 o řadu barev (64 + 8 px) vyšší. */
+const PORTRAIT_PANEL_HEIGHT_219 = 312 + 64 + 8;
 
 /**
  * Panel na výšku před #118 (CSS px okna), změřený na dnešním rozložení před
@@ -287,7 +295,8 @@ describe('#118 AC4: rozměr a tvar panelu', () => {
     }
   });
 
-  it('na iPadu na šířku má panel v obou krocích 352 × 360 px', () => {
+  // Upraveno k #219 AC3: o řadu barev vyšší.
+  it('na iPadu na šířku má panel v obou krocích 352 × 444 px', () => {
     const ipad = stepCases().filter(
       (testCase) => testCase.area.mode === 'tablet' && isLandscapeArea(testCase.area),
     );
@@ -297,7 +306,8 @@ describe('#118 AC4: rozměr a tvar panelu', () => {
     }
   });
 
-  it('na telefonu na šířku má panel 312 × 304 px, v okně 744×296 296 × 288 px', () => {
+  // Upraveno k #219 AC3: o sloupec barev širší.
+  it('na telefonu na šířku má panel 384 × 304 px, v okně 744×296 368 × 288 px', () => {
     for (const panel of ['tools', 'colors'] as const) {
       expectPanelSize(coloringCase(IPHONE_LANDSCAPE_MOCKUP, panel), PHONE_LANDSCAPE_PANEL);
       expectPanelSize(coloringCase(SMALLEST_PHONE, panel), SMALLEST_PHONE_PANEL);
@@ -313,7 +323,8 @@ describe('#118 AC4: rozměr a tvar panelu', () => {
     }
   });
 
-  it('tělo panelu je na iPadu na šířku 4 × 3, na telefonu na šířku 3 × 4 a na výšku 4 × 3', () => {
+  // Upraveno k #219 AC3: 14 barev ve 4 sloupcích a 4 řadách.
+  it('tělo panelu s barvami je na iPadu, na telefonu na šířku i na výšku 4 × 4', () => {
     for (const testCase of casesIn('colors')) {
       const expected = !isLandscapeArea(testCase.area)
         ? PORTRAIT_BODY
@@ -345,7 +356,9 @@ describe('#118 AC4: rozměr a tvar panelu', () => {
     }
   });
 
-  it('na výšku je panel ve všech oknech na stejném místě a stejně velký jako dnes', () => {
+  // Upraveno k #219 AC3: panel je o řadu barev vyšší, šířka, levý a spodní
+  // okraj (nad úchytem) zůstávají jako dnes.
+  it('na výšku je panel ve všech oknech stejně široký a na stejném místě vlevo i dole jako dnes, o řadu barev vyšší', () => {
     const portrait = COLORING_WINDOWS.filter(
       (window) => !isLandscapeArea(coloringCase(window, 'tools').area),
     );
@@ -359,14 +372,20 @@ describe('#118 AC4: rozměr a tvar panelu', () => {
         const { panelBox, scene } = coloringCase(window, panel);
         const actual = {
           left: panelBox.left,
-          top: panelBox.top,
+          bottom: panelBox.bottom,
           width: widthOf(panelBox),
           height: heightOf(panelBox),
         };
-        for (const key of ['left', 'top', 'width', 'height'] as const) {
+        const expected = {
+          left: today?.left ?? Number.NaN,
+          bottom: (today?.top ?? Number.NaN) + (today?.height ?? Number.NaN),
+          width: today?.width ?? Number.NaN,
+          height: PORTRAIT_PANEL_HEIGHT_219,
+        };
+        for (const key of ['left', 'bottom', 'width', 'height'] as const) {
           expect(
-            Math.abs(actual[key] - (today?.[key] ?? Number.NaN)),
-            `${scene.label}: ${key} ${actual[key]} místo ${String(today?.[key])} px`,
+            Math.abs(actual[key] - expected[key]),
+            `${scene.label}: ${key} ${actual[key]} místo ${expected[key]} px`,
           ).toBeLessThanOrEqual(MOCKUP_TOLERANCE);
         }
       }

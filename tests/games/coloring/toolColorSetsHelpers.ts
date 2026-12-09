@@ -23,18 +23,35 @@ import { handleColorDotFill } from '../../../src/games/coloring/logic/toolIcons'
 import { COLOR_TOOLS, pickTool } from './toolColorsHelpers';
 import type { ColorTool } from './toolColorsHelpers';
 
-/** Kolik barev má krok barev každého nástroje (#100, #116 AC1). */
-export const SET_SIZE = 12;
+/**
+ * Kolik barev má krok barev každého nástroje (#100, #116 AC1). Od #219
+ * AC1 14: 12 míst tabulky z #116 a za nimi zlatá a stříbrná.
+ */
+export const SET_SIZE = 14;
 
-/** Kolik je barev štětce, nových barev a všech barev podle zadání. */
+/** Místa tabulky sad z #116 (místa 1 až 12, druhy barev štětce). */
+export const TABLE_PLACES = 12;
+
+/** Zlatá a stříbrná na 13. a 14. místě u všech nástrojů (#219 AC1), odstíny z třpytek. */
+export const GOLD_PLACE = 12;
+export const SILVER_PLACE = 13;
+export const GOLD = '#C9A227';
+export const SILVER = '#8D9FC3';
+
+/**
+ * Kolik je barev štětce na místech 1 až 12, nových barev tabulky na
+ * místech 1 až 12 a všech barev. Od #219 jsou zlatá a stříbrná u všech
+ * nástrojů na 13. a 14. místě a mezi nové barvy tabulky už nepatří
+ * (dřív 34 nových včetně nich); všech barev je dál 46, žádná nepřibyla.
+ */
 export const BRUSH_COLOR_COUNT = 12;
-export const NEW_COLOR_COUNT = 34;
+export const NEW_COLOR_COUNT = 32;
 export const ALL_COLOR_COUNT = 46;
 
 /** Nejvíc barev, které zná formát obrázku (#115) a které dovoluje AC2 d). */
 export const MAX_COLOR_COUNT = 64;
 
-/** Názvy míst 1 až 12 podle druhu barvy štětce (sloupec „místo“ v zadání). */
+/** Názvy míst 1 až 12 podle druhu barvy štětce (sloupec „místo“ v zadání), 13 a 14 od #219. */
 export const PLACE_NAMES: readonly string[] = [
   'červená',
   'oranžová',
@@ -48,6 +65,8 @@ export const PLACE_NAMES: readonly string[] = [
   'tělová',
   'šedá',
   'světle modrá',
+  'zlatá',
+  'stříbrná',
 ];
 
 /** Sloupec štětce (barvy štětce zůstávají, jak jsou). */
@@ -69,7 +88,12 @@ const BRUSH_COLUMN: readonly string[] = [
 /** Stejná barva jako štětec na stejném místě (znak „=“ v tabulce zadání). */
 const SAME = '=';
 
-/** Sloupce ostatních nástrojů přesně podle schválené tabulky v2 (komentář „Schválené odstíny v2“ v #116). */
+/**
+ * Sloupce ostatních nástrojů přesně podle schválené tabulky v2 (komentář
+ * „Schválené odstíny v2“ v #116), místa 1 až 12. Upraveno k #219 AC1:
+ * u třpytek je na 3. místě žlutá a na 11. šedá jako u štětce, zlatá
+ * a stříbrná se přesunuly na 13. a 14. místo (`GOLD_PLACE`, `SILVER_PLACE`).
+ */
 const OTHER_COLUMNS: Readonly<Record<Exclude<ColorTool, 'brush'>, readonly string[]>> = {
   marker: [
     '#A8000C',
@@ -141,20 +165,7 @@ const OTHER_COLUMNS: Readonly<Record<Exclude<ColorTool, 'brush'>, readonly strin
     SAME,
     '#2E8FD8',
   ],
-  glitter: [
-    SAME,
-    SAME,
-    '#C9A227',
-    SAME,
-    SAME,
-    '#8E44AD',
-    '#9C6B30',
-    SAME,
-    '#D4708F',
-    SAME,
-    '#8D9FC3',
-    SAME,
-  ],
+  glitter: [SAME, SAME, SAME, SAME, SAME, '#8E44AD', '#9C6B30', SAME, '#D4708F', SAME, SAME, SAME],
   spray: [
     '#FF1F4B',
     '#FF6A00',
@@ -171,17 +182,27 @@ const OTHER_COLUMNS: Readonly<Record<Exclude<ColorTool, 'brush'>, readonly strin
   ],
 };
 
-/** Barvy štětce na místech 1 až 12. */
+/** Barvy štětce na místech 1 až 12 (druhy barev tabulky, bez zlaté a stříbrné). */
 export const BRUSH_SET: readonly string[] = BRUSH_COLUMN;
 
-/** Sloupec nástroje s „=“ nahrazeným barvou štětce na stejném místě. */
+/**
+ * Sloupec nástroje s „=“ nahrazeným barvou štětce na stejném místě a se
+ * zlatou a stříbrnou na 13. a 14. místě (#219 AC1).
+ */
 function resolved(column: readonly string[]): readonly string[] {
-  return column.map((hex, place) => (hex === SAME ? (BRUSH_COLUMN[place] ?? '') : hex));
+  return [
+    ...column.map((hex, place) => (hex === SAME ? (BRUSH_COLUMN[place] ?? '') : hex)),
+    GOLD,
+    SILVER,
+  ];
 }
 
-/** Sada každého malovacího nástroje: 12 odstínů v pořadí míst, „=“ nahrazené barvou štětce. */
+/**
+ * Sada každého malovacího nástroje: 14 odstínů v pořadí míst, „=“ nahrazené
+ * barvou štětce, na 13. a 14. místě zlatá a stříbrná (#219 AC1).
+ */
 export const TOOL_SETS: Readonly<Record<ColorTool, readonly string[]>> = {
-  brush: BRUSH_COLUMN,
+  brush: resolved(BRUSH_COLUMN),
   marker: resolved(OTHER_COLUMNS.marker),
   crayon: resolved(OTHER_COLUMNS.crayon),
   stamp: resolved(OTHER_COLUMNS.stamp),
@@ -206,18 +227,22 @@ export const DEFAULT_HEXES: Readonly<Record<ColorTool, string>> = {
 /** Barvy duhy (#97): prvních 6 barev štětce, duha se nemění. */
 export const RAINBOW_HEXES: readonly string[] = BRUSH_COLUMN.slice(0, 6);
 
-/** Nová barva sady: odstín, nástroj a místo (0 až 11). */
+/** Nová barva sady: odstín, nástroj a místo (0 až 11, jen místa tabulky z #116). */
 export interface NewColor {
   readonly hex: string;
   readonly tool: ColorTool;
   readonly place: number;
 }
 
-/** Všechny nové barvy tabulky (místa, kde se nástroj liší od štětce), po sloupcích. */
+/**
+ * Všechny nové barvy tabulky (místa 1 až 12, kde se nástroj liší od
+ * štětce), po sloupcích. Zlatá a stříbrná na 13. a 14. místě jsou od #219
+ * u všech nástrojů stejné, mezi nové barvy tabulky nepatří.
+ */
 export function newColors(): NewColor[] {
   const found: NewColor[] = [];
   for (const tool of COLOR_TOOLS) {
-    TOOL_SETS[tool].forEach((hex, place) => {
+    TOOL_SETS[tool].slice(0, TABLE_PLACES).forEach((hex, place) => {
       if (hex !== BRUSH_COLUMN[place]) {
         found.push({ hex, tool, place });
       }
@@ -308,7 +333,7 @@ export function stepHexes(game: SavedColoring): Array<string | null> {
 }
 
 /**
- * Dítě ťukne v kroku barev na místo `place` (0 až 11). Scéna ťuknutí na
+ * Dítě ťukne v kroku barev na místo `place` (0 až 13). Scéna ťuknutí na
  * místo hlásí jako `tapColor` s barvou, kterou místo ukazuje.
  */
 export function tapPlace(game: SavedColoring, place: number): void {

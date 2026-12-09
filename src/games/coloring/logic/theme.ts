@@ -29,6 +29,27 @@ export const COLOR_BUTTON_STYLE = {
   swatchShare: 0.64,
 } as const;
 
+/**
+ * Lesklý odlesk tlačítka zlaté a stříbrné v kroku barev (#219 AC6): přes
+ * kolečko barvy světlá skvrna vlevo nahoře, dole vpravo tmavší srpek a po
+ * okraji jemný světlý obrys. Šikmý pruh se nepoužívá, vypadal jako
+ * přeškrtnutí (UX kontrola). Délky jsou díly poloměru kolečka.
+ */
+export const METAL_SHEEN_STYLE = {
+  highlightColor: '#FFFFFF',
+  /** Světlá skvrna: poloměr, posun středu vlevo nahoru a krytí. */
+  glowRadiusShare: 0.55,
+  glowOffsetShare: 0.25,
+  glowAlpha: 0.3,
+  /** Stín vpravo dole: tmavý srpek u okraje kolečka. */
+  shadeColor: '#000000',
+  shadeFromShare: 0.6,
+  shadeAlpha: 0.18,
+  /** Světlý obrys po okraji kolečka: tloušťka a krytí. */
+  rimWidthShare: 0.1,
+  rimAlpha: 0.55,
+} as const;
+
 /** '#RRGGBB' → [červená, zelená, modrá] 0 až 255. */
 export function rgbOf(hex: string): readonly [number, number, number] {
   const value = Number.parseInt(hex.replace('#', ''), 16);

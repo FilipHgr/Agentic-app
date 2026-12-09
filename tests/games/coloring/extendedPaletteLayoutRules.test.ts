@@ -4,7 +4,7 @@ import { touchTargetAt } from '../../../src/games/coloring/logic/coloringLayout'
 import { PALETTE } from '../../../src/games/coloring/logic/palette';
 import { LAYOUT_RULES } from '../../shared/layoutRules';
 import { heightOf, widthOf } from '../../shared/viewportFixtures';
-import { coloringCases } from './coloringLayoutScenes';
+import { PLANNED_COLORS, coloringCases } from './coloringLayoutScenes';
 import type { ColoringCase } from './coloringLayoutScenes';
 import { COLOR_COUNT } from './extendedPaletteHelpers';
 
@@ -18,6 +18,9 @@ import { COLOR_COUNT } from './extendedPaletteHelpers';
  *
  * Že je každá barva v panelu na první pohled odlišná od sousedních i od
  * bílého pozadí omalovánky, je ruční kontrola (AC6 druhá část).
+ *
+ * Upraveno k #219 AC1: míst pro barvy je 14 (12 barev palety štětce a za
+ * nimi zlatá a stříbrná), všechna jsou obsazená.
  */
 
 /** Nejmenší ťukací plocha podle CLAUDE.md. */
@@ -36,10 +39,10 @@ function openCases(): ColoringCase[] {
 }
 
 describe('#100 AC6: pravidla rozložení platí s 12 barvami ve všech oknech', () => {
-  it('paleta má 12 barev, tolik, kolik je v panelu míst pro barvy', () => {
+  it('paleta má 12 barev a v panelu je pro ně místo, od #219 se zlatou a stříbrnou 14 míst', () => {
     expect(PALETTE.length).toBe(COLOR_COUNT);
     for (const testCase of cases()) {
-      expect(testCase.colors.length, testCase.scene.label).toBe(COLOR_COUNT);
+      expect(testCase.colors.length, testCase.scene.label).toBe(PLANNED_COLORS);
     }
   });
 
@@ -51,7 +54,7 @@ describe('#100 AC6: pravidla rozložení platí s 12 barvami ve všech oknech', 
     });
   }
 
-  it('každé z 12 míst pro barvy má aspoň 64 × 64 px ve všech oknech', () => {
+  it('každé ze 14 míst pro barvy má aspoň 64 × 64 px ve všech oknech', () => {
     for (const testCase of openCases()) {
       testCase.colors.forEach((box, index) => {
         const what = `${testCase.scene.label}: barva ${index + 1}`;
@@ -61,10 +64,10 @@ describe('#100 AC6: pravidla rozložení platí s 12 barvami ve všech oknech', 
     }
   });
 
-  it('ťuknutí na každé z 12 míst v kroku barev vybere barvu na tom místě a nic nenamaluje', () => {
+  it('ťuknutí na každé ze 14 míst v kroku barev vybere barvu na tom místě a nic nenamaluje', () => {
     for (const testCase of openCases()) {
       const { layout } = testCase;
-      expect(layout.paletteColors.length, testCase.scene.label).toBe(COLOR_COUNT);
+      expect(layout.paletteColors.length, testCase.scene.label).toBe(PLANNED_COLORS);
       layout.paletteColors.forEach((slot, index) => {
         const target = touchTargetAt(
           layout,

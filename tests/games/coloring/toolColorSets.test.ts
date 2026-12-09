@@ -28,9 +28,11 @@ import {
 import type { ColorTool } from './toolColorsHelpers';
 import {
   DEFAULT_HEXES,
+  GOLD_PLACE,
   PLACE_NAMES,
   RAINBOW_HEXES,
   SET_SIZE,
+  SILVER_PLACE,
   TOOL_SETS,
   colorAtPlace,
   giveToolPlace,
@@ -99,7 +101,8 @@ function maskDifferences(first: readonly boolean[], second: readonly boolean[]):
 }
 
 describe('#116 AC1: krok barev ukazuje sadu barev nástroje', () => {
-  it('krok barev každého malovacího nástroje ukazuje 12 barev jeho sloupce v pořadí míst', () => {
+  // Upraveno k #219 AC1: 14 barev (za 12 barvami sloupce zlatá a stříbrná).
+  it('krok barev každého malovacího nástroje ukazuje 14 barev jeho sloupce v pořadí míst', () => {
     for (const tool of COLOR_TOOLS) {
       const game = fresh();
       pickTool(game, tool);
@@ -269,8 +272,8 @@ describe('#116 AC3: tah maluje přesně zvolenou barvou a vzor nástroje se nem�
 
   it('lesk třpytek se do obrázku nezapisuje ani zlatou, stříbrnou a bronzovou barvou', () => {
     const regions = twoHalves();
-    // Zlatá (místo 3), bronzová (místo 7) a stříbrná (místo 11).
-    for (const place of [2, 6, 10]) {
+    // Zlatá (od #219 místo 13), bronzová (místo 7) a stříbrná (od #219 místo 14).
+    for (const place of [GOLD_PLACE, 6, SILVER_PLACE]) {
       const storage = new RecordingStorage();
       const game = openOn(storage, regions);
       giveToolPlace(game, 'glitter', place);

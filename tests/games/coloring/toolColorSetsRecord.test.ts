@@ -69,6 +69,7 @@ import {
   ALL_COLOR_COUNT,
   BRUSH_SET,
   DEFAULT_HEXES,
+  GOLD_PLACE,
   PLACE_NAMES,
   SET_SIZE,
   TOOL_SETS,
@@ -400,12 +401,15 @@ describe('#116 AC5: starší uložené stavy', () => {
   });
 });
 
-/** Sloupce tahů v oblasti A a B zkušebního obrázku (mimo čáru x 150 a 151). */
-const STROKE_XS = [5, 28, 51, 74, 97, 120, 165, 188, 211, 234, 257, 280];
+/**
+ * Sloupce tahů v oblasti A a B zkušebního obrázku (mimo čáru x 150 a 151).
+ * Od #219 14 sloupců, sada má 14 míst.
+ */
+const STROKE_XS = [5, 24, 43, 62, 81, 100, 119, 160, 179, 198, 217, 236, 255, 274];
 
 /**
  * Dítě namaluje každým nástrojem každou barvu jeho sady krátký tah na
- * vlastním místě mřížky 12 × 8 (řádek = nástroj, sloupec = místo).
+ * vlastním místě mřížky 14 × 8 (řádek = nástroj, sloupec = místo).
  */
 function paintAllSets(game: SavedColoring): void {
   COLOR_TOOLS.forEach((tool, row) => {
@@ -466,7 +470,8 @@ describe('#116 AC6: obrázek namalovaný barvami ze všech sad se obnoví', () =
       LEGACY_BEFORE_111_RECORD,
     );
     const game = enterColoring(openProfiles(device), regions);
-    giveToolPlace(game, 'glitter', 2);
+    // Od #219 je zlatá u třpytek na 13. místě (dřív na 3.).
+    giveToolPlace(game, 'glitter', GOLD_PLACE);
     paint(game, STROKE);
     const painted = pixelsOf(game, regions);
     game.suspend();
