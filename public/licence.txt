@@ -30,9 +30,9 @@ nastavením hlasu a jsou převedené na mono 44,1 kHz 64 kb/s.
 Hlas ježka ve hře Ježek (public/voice/cs/hedgehog/ a
 public/voice/en/hedgehog/) je vytvořený službou ElevenLabs
 (https://elevenlabs.io) stejnými hlasy jako průvodce Počítání: česky hlas ID
-7JbZPqJGWUfXXBim0T8U (generace gb4UqjBpidaypNH3xCtx), anglicky hlas Alice,
-ID Xb7hH8MSUJpSbSDYk0k2 (generace gOFS6y9lVRYvCp9TPGnW), model
-eleven_multilingual_v2, flow vdqeooJEGfaHVseLF9cS. Použito v rámci
+7JbZPqJGWUfXXBim0T8U (generace ugFvAdGAKC95MwbjwTeQ), anglicky hlas Alice,
+ID Xb7hH8MSUJpSbSDYk0k2 (generace i32tvobJJaeihMhJBZGx), model eleven_v3
+(pomalejší a jemnější přednes), flow vdqeooJEGfaHVseLF9cS. Použito v rámci
 komerčního tarifu vlastníka hry. Úprava: jedna nahrávka na jazyk rozstříhaná
 na jednotlivé věty a převedená na mono 44,1 kHz 64 kb/s.
 
