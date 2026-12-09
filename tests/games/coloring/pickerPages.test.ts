@@ -52,7 +52,8 @@ describe('#150 AC1: výběr ukazuje omalovánky po 12 ve stálém pořadí sady'
     expect(TWENTY_FIVE_PICTURES.length).toBe(25);
     // #151 AC1: ve hře je papír a 11 omalovánek.
     // Upraveno k #152 AC1: do hry přibylo 5 omalovánek, papír a 16 omalovánek.
-    expect(COLORING_PICTURES.length, 'papír a omalovánky ve hře').toBe(17);
+    // Upraveno k #218 AC1: přibyly 3 vánoční omalovánky, papír a 19 omalovánek.
+    expect(COLORING_PICTURES.length, 'papír a omalovánky ve hře').toBe(20);
   });
 
   it('výběr se otevře na 1. stránce s 1. až 12. omalovánkou', () => {
@@ -264,7 +265,8 @@ describe('#150 AC1: při 12 a méně omalovánkách se nelistuje a výběr je ja
 
   // Od #151 AC1 má dnešní sada papír a 11 omalovánek, pořád jen jednu stránku.
   // Upraveno k #152 AC1: s 5 novými omalovánkami má sada 17 náhledů na 2 stránkách.
-  it('dnešní sada s papírem a 16 omalovánkami je na 2 stránkách ve stejném pořadí: 12 a 5 nových', () => {
+  // Upraveno k #218 AC1: se 3 vánočními omalovánkami má sada 20 náhledů, na 2. stránce 8.
+  it('dnešní sada s papírem a 19 omalovánkami je na 2 stránkách ve stejném pořadí: 12 a 8', () => {
     const choice = enterPagedPicker(COLORING_PICTURES);
 
     expect(choice.pagePreviews(), '1. stránka').toEqual(COLORING_PICTURES.slice(0, 12));
@@ -277,6 +279,9 @@ describe('#150 AC1: při 12 a méně omalovánkách se nelistuje a výběr je ja
       'tractor',
       'castle',
       'owl',
+      'tree',
+      'elf',
+      'gift',
     ]);
   });
 
@@ -284,6 +289,7 @@ describe('#150 AC1: při 12 a méně omalovánkách se nelistuje a výběr je ja
   // stránkou nic neotevře. Prázdné 12. místo s 11 omalovánkami hlídá test výše (2, 11, 12).
   // Upraveno k #152 AC1: 1. stránka je plná, na 2. stránce otevřou místa 1–5
   // nové omalovánky a místa 6–12 nic.
+  // Upraveno k #218 AC1: na 2. stránce otevřou místa 1–8, místa 9–12 nic.
   it('s dnešní sadou otevře ťuknutí na místa 1 až 12 omalovánku sady na tom místě a místo za stránkou nic', () => {
     COLORING_PICTURES.slice(0, PICKER_PAGE_SIZE).forEach((picture, place) => {
       const choice = enterPagedPicker(COLORING_PICTURES);
@@ -307,7 +313,7 @@ describe('#150 AC1: při 12 a méně omalovánkách se nelistuje a výběr je ja
     });
     const second = enterPagedPicker(COLORING_PICTURES);
     turnToPage(second, 1);
-    expect(second.tapPreview(5), '2. stránka, místo 6').toEqual({ kind: 'ignored' });
+    expect(second.tapPreview(8), '2. stránka, místo 9').toEqual({ kind: 'ignored' });
     expect(
       enterPagedPicker(testPictures(11)).tapPreview(11),
       '12. místo s 11 omalovánkami',

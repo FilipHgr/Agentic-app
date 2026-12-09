@@ -87,7 +87,8 @@ function previewCells(preview: PicturePreview): string[] {
 describe('#152 AC1: pět nových omalovánek na konci sady', () => {
   it('na konci sady přibude dinosaurus, raketa, traktor, hrad a sova, každá s vlastním označením verze 1', () => {
     expect(COLORING_PICTURES).toEqual(EXPECTED_SET);
-    expect(COLORING_PICTURES.slice(-5), 'posledních 5 omalovánek').toEqual(THIRD_SET);
+    // Upraveno k #218 AC1: za sovou jsou tři vánoční omalovánky, pět z #152 je na místech 13–17.
+    expect(COLORING_PICTURES.slice(12, 17), 'pět omalovánek z #152').toEqual(THIRD_SET);
     for (const picture of THIRD_SET) {
       expect(
         COLORING_PICTURES.filter((each) => each.id === picture.id),

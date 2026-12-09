@@ -44,7 +44,8 @@ import type { Point } from './outlineFixtures';
  * bez prohlížeče nejde vykreslit tak jako ve hře. Při průzkumu #201 se
  * jednorázově ručně vykreslil knihovnou librsvg (ne prohlížečem) a vyšlo
  * 12 oblastí bez slabého místa čáry; v Safari se okraje čáry mohou
- * vyhladit jinak. Testy tu pokrývají 15 obrysů PNG.
+ * vyhladit jinak. Testy tu pokrývají 18 obrysů PNG (od #218 i vánoční
+ * stromeček, skřítek a dáreček, #218 AC3).
  *
  * Body jsou v pixelech obrysu 1024 × 768, vybrané uvnitř dvou sousedních
  * částí obrázku, které dělí čára.
@@ -120,6 +121,19 @@ const NEIGHBOUR_PARTS: Readonly<Record<(typeof OUTLINE_PICTURE_IDS)[number], Nei
     { name: 'maska a hlava', first: at(440, 320), second: at(280, 250) },
     { name: 'dva pruhy na bříšku', first: at(510, 410), second: at(510, 500) },
   ],
+  // #218 AC3: body vybrané výpisem oblastí nástrojem `tools/design/outline-regions.mjs`.
+  tree: [
+    { name: 'hvězda a horní patro', first: at(510, 100), second: at(470, 215) },
+    { name: 'baňka a prostřední patro', first: at(595, 365), second: at(500, 320) },
+  ],
+  elf: [
+    { name: 'čepice a bambule', first: at(520, 80), second: at(660, 120) },
+    { name: 'opasek a kabátek', first: at(420, 465), second: at(450, 400) },
+  ],
+  gift: [
+    { name: 'visačka a srdíčko', first: at(760, 430), second: at(730, 395) },
+    { name: 'stuha a bok krabice', first: at(440, 500), second: at(250, 450) },
+  ],
 };
 
 /** Omalovánky, kde čára klesla pod práh obrysu a dvě části se spojily (průzkum #201). */
@@ -139,6 +153,13 @@ const PAINTING_TOOLS: readonly ToolId[] = [
 ];
 
 const PAINT_COLOR = 1;
+
+/**
+ * Časový limit testu tahů všemi nástroji přes všechny obrysy PNG: od #218
+ * (18 obrysů) trvá asi 21 s, společný limit 20 s (`vite.config.ts`) by
+ * nestačil.
+ */
+const ALL_OUTLINES_TIMEOUT_MS = 60_000;
 
 interface Picture {
   readonly png: DecodedPng;
@@ -258,20 +279,24 @@ describe('#201 AC3: sousední části každé omalovánky jsou různé oblasti',
 });
 
 describe('#201 AC3: tah začatý v jedné části nikdy nezabarví sousední část', () => {
-  it('nejtlustší tah každým nástrojem z jedné části přes čáru do sousední (i zpět) sousední část nezabarví, na iPadu i telefonu (mapa 1024 × 768)', () => {
-    for (const id of OUTLINE_PICTURE_IDS) {
-      const { regions } = pictureOf(id);
-      for (const parts of NEIGHBOUR_PARTS[id]) {
-        for (const tool of PAINTING_TOOLS) {
-          const there = strokeIntoNeighbour(regions, tool, parts.first, parts.second);
-          const back = strokeIntoNeighbour(regions, tool, parts.second, parts.first);
-          const where = `${id}: ${parts.name}, ${tool}`;
-          expect(there, `${where}, tah z první části`).toBe(0);
-          expect(back, `${where}, tah z druhé části`).toBe(0);
+  it(
+    'nejtlustší tah každým nástrojem z jedné části přes čáru do sousední (i zpět) sousední část nezabarví, na iPadu i telefonu (mapa 1024 × 768)',
+    () => {
+      for (const id of OUTLINE_PICTURE_IDS) {
+        const { regions } = pictureOf(id);
+        for (const parts of NEIGHBOUR_PARTS[id]) {
+          for (const tool of PAINTING_TOOLS) {
+            const there = strokeIntoNeighbour(regions, tool, parts.first, parts.second);
+            const back = strokeIntoNeighbour(regions, tool, parts.second, parts.first);
+            const where = `${id}: ${parts.name}, ${tool}`;
+            expect(there, `${where}, tah z první části`).toBe(0);
+            expect(back, `${where}, tah z druhé části`).toBe(0);
+          }
         }
       }
-    }
-  });
+    },
+    ALL_OUTLINES_TIMEOUT_MS,
+  );
 
   it('tah štětcem v části začatý zabarví tu část (tah po ploše opravdu maluje)', () => {
     for (const id of OUTLINE_PICTURE_IDS) {

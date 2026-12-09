@@ -38,6 +38,7 @@ import {
   turnPickerTo,
 } from './pictureChoiceHelpers';
 import {
+  CHRISTMAS_SET_IDS,
   EXPECTED_SET,
   FIRST_SIX_SET,
   OUTLINE_HEIGHT,
@@ -65,7 +66,8 @@ import { at } from './strokeHelpers';
  * výpadek stahování obrysu, opětovné otevření), od #132 pro sadu 11
  * omalovánek (#132 AC1 sada, AC5 nenačtený obrys a opětovné otevření),
  * od #152 pro sadu 16 omalovánek a papíru na 2 stránkách výběru (#152 AC1
- * sada, AC4 nenačtený obrys).
+ * sada, AC4 nenačtený obrys), od #218 pro sadu 19 omalovánek a papíru
+ * (#218 AC1 sada, AC4 nenačtený obrys).
  *
  * Sada je `COLORING_PICTURES` v `logic/pictureSet.ts`. Logika výběru
  * a ukládání obrys nezná, testy výběru proto dávají všem omalovánkám
@@ -123,17 +125,19 @@ function cellsOf(preview: PicturePreview): PreviewCell[] {
   return cells;
 }
 
-describe('#128, #132 a #152 AC1: na výběru jsou skutečné omalovánky', () => {
+describe('#128, #132, #152 a #218 AC1: na výběru jsou skutečné omalovánky', () => {
   // Upraveno k #151 AC1: před 11 omalovánkami je na 1. místě papír.
   // Upraveno k #152 AC1: na konci je navíc dinosaurus, raketa, traktor, hrad a sova.
-  it('sada má papír a za ním 16 omalovánek ve stálém pořadí: domek, kočka, pejsek, auto, motýl, rybka, moře, mořská panna, duha, vánoční baňka, jednorožec, dinosaurus, raketa, traktor, hrad, sova', () => {
+  // Upraveno k #218 AC1: za sovou je navíc stromeček, skřítek a dáreček.
+  it('sada má papír a za ním 19 omalovánek ve stálém pořadí: domek, kočka, pejsek, auto, motýl, rybka, moře, mořská panna, duha, vánoční baňka, jednorožec, dinosaurus, raketa, traktor, hrad, sova, stromeček, skřítek, dáreček', () => {
     expect(COLORING_PICTURES).toEqual(EXPECTED_SET);
-    expect(COLORING_PICTURES.length, 'papír a 16 omalovánek').toBe(17);
+    expect(COLORING_PICTURES.length, 'papír a 19 omalovánek').toBe(20);
     expect(COLORING_PICTURES.slice(1), 'omalovánky s obrysem').toEqual(OUTLINE_SET);
   });
 
   // Upraveno k #152 AC1: omalovánek je 16.
-  it('výběr ve hře ukáže náhledy papíru a všech 16 omalovánek v pořadí sady', () => {
+  // Upraveno k #218 AC1: omalovánek je 19.
+  it('výběr ve hře ukáže náhledy papíru a všech 19 omalovánek v pořadí sady', () => {
     const choice = enterPicker(COLORING_PICTURES);
     expect(choice.screen()).toEqual({ kind: 'picker' });
     expect(choice.previews()).toEqual(EXPECTED_SET);
@@ -192,13 +196,17 @@ describe('#128, #132 a #152 AC1: na výběru jsou skutečné omalovánky', () =>
     });
   });
 
-  it('#152 AC1: dinosaurus, raketa, traktor, hrad a sova jsou na 2. stránce výběru na místech 1–5 a zbytek stránky je prázdný', () => {
+  // Upraveno k #218 AC1: za nimi jsou na místech 6–8 stromeček, skřítek a dáreček.
+  it('#152 a #218 AC1: na 2. stránce výběru je dinosaurus, raketa, traktor, hrad, sova, stromeček, skřítek a dáreček na místech 1–8 a zbytek stránky je prázdný', () => {
     const choice = enterPicker(COLORING_PICTURES);
     turnPickerTo(choice, 1);
-    expect(choice.pagePreviews().map((picture) => picture.id)).toEqual([...THIRD_SET_IDS]);
+    expect(choice.pagePreviews().map((picture) => picture.id)).toEqual([
+      ...THIRD_SET_IDS,
+      ...CHRISTMAS_SET_IDS,
+    ]);
     expect(choice.tapPickerArrow('next').kind, '2. stránka je poslední').toBe('edge');
     expect(choice.pickerPage()).toBe(1);
-    for (const place of [5, 11]) {
+    for (const place of [8, 11]) {
       expect(choice.tapPreview(place), `místo ${place + 1} na 2. stránce`).toEqual({
         kind: 'ignored',
       });
@@ -222,8 +230,18 @@ describe('#128, #132 a #152 AC1: na výběru jsou skutečné omalovánky', () =>
     ]);
   });
 
-  it('#152 AC1: nové omalovánky dinosaurus, raketa, traktor, hrad a sova jsou na konci sady, na pozicích 13–17', () => {
-    expect(COLORING_PICTURES.slice(12).map((picture) => picture.id)).toEqual([...THIRD_SET_IDS]);
+  // Upraveno k #218 AC1: za sovou jsou vánoční omalovánky, omalovánky z #152 zůstávají na 13–17.
+  it('#152 AC1: omalovánky dinosaurus, raketa, traktor, hrad a sova zůstávají na pozicích 13–17', () => {
+    expect(COLORING_PICTURES.slice(12, 17).map((picture) => picture.id)).toEqual([
+      ...THIRD_SET_IDS,
+    ]);
+  });
+
+  it('#218 AC1: vánoční stromeček, skřítek a dáreček jsou na konci sady za sovou, na pozicích 18–20', () => {
+    expect(COLORING_PICTURES.slice(16).map((picture) => picture.id)).toEqual([
+      'owl',
+      ...CHRISTMAS_SET_IDS,
+    ]);
   });
 
   // Upraveno k #152: náhledy 13–17 jsou na 2. stránce, dítě ji nejdřív nalistuje.
@@ -339,10 +357,11 @@ describe('#128 AC4: obrys se nenačte (výpadek stahování)', () => {
   });
 
   // Upraveno k #152 AC4: platí i pro dinosaura, raketu, traktor, hrad a sovu (2. stránka).
-  it('#132 a #152 AC4/AC5: i nová omalovánka bez obrysu se z výběru otevře a maluje se po celé ploše', () => {
+  // Upraveno k #218 AC4: platí i pro stromeček, skřítka a dáreček (2. stránka).
+  it('#132, #152 a #218 AC4/AC5: i nová omalovánka bez obrysu se z výběru otevře a maluje se po celé ploše', () => {
     const regions = regionsWithoutOutline();
     const storage = new RecordingStorage();
-    for (const id of [...SECOND_SET_IDS, ...THIRD_SET_IDS]) {
+    for (const id of [...SECOND_SET_IDS, ...THIRD_SET_IDS, ...CHRISTMAS_SET_IDS]) {
       const index = indexInSet({ id, version: 1 });
       expect(index, `${id} je v sadě`).toBeGreaterThanOrEqual(0);
       const choice = enterPicker(COLORING_PICTURES);

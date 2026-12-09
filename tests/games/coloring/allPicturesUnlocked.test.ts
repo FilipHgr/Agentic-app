@@ -23,6 +23,7 @@ import {
   tapPicture,
 } from './coloringPageHelpers';
 import type { ColoringPage } from './coloringPageHelpers';
+import { CHRISTMAS_SET_IDS } from './realPicturesHelpers';
 import { paintedPixels, twoHalves } from './savedPictureHelpers';
 
 /**
@@ -108,6 +109,25 @@ describe('#212 AC1: všechny omalovánky jsou odemčené od začátku', () => {
     }
     const choice = choiceWithAlbum(loadPage(coloringDevice()));
     expect(tapPicture(choice, last.id).kind).toBe('open');
+  });
+});
+
+describe('#218 AC1: vánoční omalovánky jsou otevřené od začátku, bez zámku (#212)', () => {
+  it('ťuknutí na stromeček, skřítka nebo dáreček na novém profilu omalovánku hned otevře', () => {
+    for (const id of CHRISTMAS_SET_IDS) {
+      expect(tapOnFreshChoice(id), id).toBe(`${id} otevřena`);
+    }
+  });
+
+  it('stromeček, skřítek a dáreček se otevřou i se starými záznamy klíčů v úložišti', () => {
+    for (const records of ['valid', 'garbage'] as const) {
+      const device = coloringDevice();
+      seedOldKeyRecords(loadPage(device), records);
+      for (const id of CHRISTMAS_SET_IDS) {
+        const choice = choiceWithAlbum(loadPage(device));
+        expect(tapPicture(choice, id).kind, `${id}, staré záznamy ${records}`).toBe('open');
+      }
+    }
   });
 });
 

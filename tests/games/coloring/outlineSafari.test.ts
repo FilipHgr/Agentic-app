@@ -180,7 +180,8 @@ describe('#203 Safari: jeden nepřipravený obrys nezastaví ostatní', () => {
       pictures.map((picture) => picture.identity.id),
       'připravené omalovánky bez kočky',
     ).toEqual(COLORING_PICTURES.map((picture) => picture.id).filter((id) => id !== 'cat'));
-    expect(tapPicture(pictureChoice(), 'owl').kind, 'poslední omalovánka sady').toBe('open');
+    // Upraveno k #218 AC1: poslední omalovánkou sady je dáreček.
+    expect(tapPicture(pictureChoice(), 'gift').kind, 'poslední omalovánka sady').toBe('open');
     warn.mockRestore();
   });
 });

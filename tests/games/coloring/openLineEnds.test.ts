@@ -13,7 +13,7 @@ import type { ToolId } from '../../../src/games/coloring/logic/toolPanel';
 import { drawing } from './outlineFixtures';
 import type { Point } from './outlineFixtures';
 import { decodePng } from './pngReader.mjs';
-import { OUTLINE_PICTURE_IDS, outlineBytes } from './realPicturesHelpers';
+import { CHRISTMAS_SET_IDS, OUTLINE_PICTURE_IDS, outlineBytes } from './realPicturesHelpers';
 import { at, pointer } from './strokeHelpers';
 
 /**
@@ -180,6 +180,14 @@ describe('#204 AC2: tah po noze nepřebarví tělo za nedotaženou čárou', () 
   });
 });
 
+describe('#218 AC3: vánoční omalovánky nemají nedotažené čáry', () => {
+  it('stromeček, skřítek a dáreček nepatří mezi obrázky s nedotaženými čarami', () => {
+    for (const id of CHRISTMAS_SET_IDS) {
+      expect(Object.keys(OPEN_LINE_ENDS), `${id} mezi nedotaženými čarami`).not.toContain(id);
+    }
+  });
+});
+
 /**
  * Zkušební obrázek 300 × 200 (nejtlustší W = 20 px, poloměr štětce 10 px):
  * svislá čára x 150–151 od y 60 dolů k okraji, nahoře nedotažená. Vlevo
@@ -308,6 +316,12 @@ describe('#204 AC1: dosah štětce se ořízne čarou', () => {
   });
 });
 
+/**
+ * Časový limit testu přes všechny obrysy PNG: 18 obrysů od #218 trvá asi
+ * 23 s, společný limit 20 s (`vite.config.ts`) by nestačil.
+ */
+const ALL_OUTLINES_TIMEOUT_MS = 60_000;
+
 /** Rozestup ťuknutí po omalovánce v pixelech. */
 const TAP_SPACING = 32;
 
@@ -361,43 +375,52 @@ describe('#204 AC2: na žádné omalovánce barva nepřeteče přes čáru', () 
    * ploutve rybky, peří sovy, …). Proto se tu kontroluje každá omalovánka
    * ťuknutím po celé ploše proti vlastnímu výpočtu dosahu. Domek (SVG) se
    * v Node vykreslit nedá, stejně jako v `outlineLeaks.test.ts`.
+   *
+   * Upraveno k #218 AC3: kontrolují se všechny obrysy PNG, od #218 18
+   * (i stromeček, skřítek a dáreček). Doba testu roste s počtem obrysů
+   * (asi 1,3 s na obrys), proto má test vlastní časový limit
+   * `ALL_OUTLINES_TIMEOUT_MS` místo společných 20 s.
    */
-  it('ťuknutí nejtlustším štětcem kdekoli na kterékoli z 15 omalovánek nezabarví pixel, ke kterému se z místa ťuknutí nedá dojít v dosahu štětce bez překročení čáry', () => {
-    for (const id of OUTLINE_PICTURE_IDS) {
-      const regions = regionsOf(id);
-      const width = strokeWidthFor('brush', regions.width, 'large');
-      const radius = width / 2;
-      const coloring = createColoring(regions);
-      const beyondLine: string[] = [];
-      for (let y = TAP_SPACING / 2; y < regions.height; y += TAP_SPACING) {
-        for (let x = TAP_SPACING / 2; x < regions.width; x += TAP_SPACING) {
-          const tap = at(x + 0.5, y + 0.5);
-          if (regionAt(regions, tap.x, tap.y) === OUTLINE_REGION) {
-            continue;
-          }
-          coloring.pointerDown(pointer(1, tap), PAINT_COLOR, 'brush', width);
-          coloring.pointerUp(1);
-          const change = coloring.takeStrokeChange();
-          if (change === null) {
-            continue;
-          }
-          const reachable = reachableFrom(regions, tap, radius);
-          const { area } = change;
-          for (let py = area.top; py < area.bottom; py += 1) {
-            for (let px = area.left; px < area.right; px += 1) {
-              const painted = coloring.colorAt(px, py) !== null;
-              if (painted && !reachable.has(py * regions.width + px)) {
-                beyondLine.push(`ťuknutí (${x}, ${y}) → pixel (${px}, ${py})`);
+  it(
+    'ťuknutí nejtlustším štětcem kdekoli na kterékoli z 18 omalovánek nezabarví pixel, ke kterému se z místa ťuknutí nedá dojít v dosahu štětce bez překročení čáry',
+    () => {
+      for (const id of OUTLINE_PICTURE_IDS) {
+        const regions = regionsOf(id);
+        const width = strokeWidthFor('brush', regions.width, 'large');
+        const radius = width / 2;
+        const coloring = createColoring(regions);
+        const beyondLine: string[] = [];
+        for (let y = TAP_SPACING / 2; y < regions.height; y += TAP_SPACING) {
+          for (let x = TAP_SPACING / 2; x < regions.width; x += TAP_SPACING) {
+            const tap = at(x + 0.5, y + 0.5);
+            if (regionAt(regions, tap.x, tap.y) === OUTLINE_REGION) {
+              continue;
+            }
+            coloring.pointerDown(pointer(1, tap), PAINT_COLOR, 'brush', width);
+            coloring.pointerUp(1);
+            const change = coloring.takeStrokeChange();
+            if (change === null) {
+              continue;
+            }
+            const reachable = reachableFrom(regions, tap, radius);
+            const { area } = change;
+            for (let py = area.top; py < area.bottom; py += 1) {
+              for (let px = area.left; px < area.right; px += 1) {
+                const painted = coloring.colorAt(px, py) !== null;
+                if (painted && !reachable.has(py * regions.width + px)) {
+                  beyondLine.push(`ťuknutí (${x}, ${y}) → pixel (${px}, ${py})`);
+                }
               }
             }
+            // Ťuknutí se vrátí, další začíná na prázdné omalovánce.
+            coloring.restore(change);
           }
-          // Ťuknutí se vrátí, další začíná na prázdné omalovánce.
-          coloring.restore(change);
         }
+        expect(beyondLine.slice(0, 5), `${id}: ${beyondLine.length} pixelů za čarou`).toEqual([]);
       }
-      expect(beyondLine.slice(0, 5), `${id}: ${beyondLine.length} pixelů za čarou`).toEqual([]);
-    }
-  });
+    },
+    ALL_OUTLINES_TIMEOUT_MS,
+  );
 });
 
 /** Medián čísel. */

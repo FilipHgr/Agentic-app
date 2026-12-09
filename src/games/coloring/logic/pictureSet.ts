@@ -31,4 +31,8 @@ export const COLORING_PICTURES: readonly PictureIdentity[] = [
   { id: 'tractor', version: 1 },
   { id: 'castle', version: 1 },
   { id: 'owl', version: 1 },
+  // Vánoční sada (#218).
+  { id: 'tree', version: 1 },
+  { id: 'elf', version: 1 },
+  { id: 'gift', version: 1 },
 ];
