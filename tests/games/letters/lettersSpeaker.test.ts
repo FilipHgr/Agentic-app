@@ -286,3 +286,60 @@ describe('#214 AC5: nenačtená nahrávka nebo zamčený zvuk hru nezastaví', (
     expect(test.voice.lines().at(-1)).toBe(target);
   });
 });
+
+/**
+ * Safari odemkne zvuk až chvíli po ťuknutí v menu, kdy už hra běží
+ * (oprava k #214: na iPadu Písmenka mlčela). Scéna volá `audioReady`
+ * v každém snímku, jakmile je zvuk odemčený.
+ */
+describe('#214 AC5: zvuk odemčený až po otevření hry', () => {
+  it('když se zvuk odemkne až po otevření hry, zazní úvod a pak hledané písmeno', () => {
+    const test = openLetters({ lineMs: LINE_MS, audioUnlocked: false });
+    expect(test.voice.lines()).toEqual([]);
+    test.voice.unlocked = true;
+    test.session.audioReady();
+    // Scéna volá audioReady v každém snímku, úvod se tím nesmí restartovat.
+    test.session.audioReady();
+    test.timers.advance(LINE_MS / 2);
+    test.session.audioReady();
+    test.timers.advance(2 * LINE_MS);
+    test.session.audioReady();
+    expect(test.voice.lines()).toEqual(['intro', letterLine(test.session.target())]);
+    expect(test.voice.overlaps).toEqual([]);
+  });
+
+  it('když už hledané písmeno zaznělo, odemčení nic nezopakuje', () => {
+    const test = openLetters({ lineMs: LINE_MS });
+    test.timers.advance(2 * LINE_MS);
+    const heard = test.voice.lines();
+    expect(heard).toEqual(['intro', letterLine(test.session.target())]);
+    test.session.audioReady();
+    test.timers.advance(2 * LINE_MS);
+    test.session.audioReady();
+    expect(test.voice.lines()).toEqual(heard);
+  });
+
+  it('když zvuk zůstal zamčený celé kolo, v dalším kole po odemčení zazní úvod a nové písmeno', () => {
+    const test = openLetters({ lineMs: LINE_MS, audioUnlocked: false });
+    solveRound(test);
+    waitUntil(test, () => roundsStarted(test) > 1);
+    test.voice.unlocked = true;
+    test.session.audioReady();
+    test.timers.advance(2 * LINE_MS);
+    test.session.audioReady();
+    expect(test.voice.lines()).toEqual(['intro', letterLine(test.session.target())]);
+  });
+
+  it('odemčení během oslavy nic neřekne, hledané písmeno zazní až s dalším kolem', () => {
+    const test = openLetters({ lineMs: LINE_MS, audioUnlocked: false });
+    tapLetter(test, targetIndex(test));
+    test.voice.unlocked = true;
+    test.session.audioReady();
+    expect(test.voice.lines()).toEqual([]);
+    waitUntil(test, () => roundsStarted(test) > 1);
+    test.session.audioReady();
+    test.timers.advance(2 * LINE_MS);
+    test.session.audioReady();
+    expect(test.voice.lines()).toEqual([letterLine(test.session.target())]);
+  });
+});

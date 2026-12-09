@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 
-import { sharedToneContext } from '../../../shared/audio/sharedAudio';
+import { isSharedAudioUnlocked, sharedToneContext } from '../../../shared/audio/sharedAudio';
 import { createTonePlayer } from '../../../shared/audio/tonePlayer';
 import { GAME_HOST_KEY, isGameHost } from '../../../shared/logic/gameHost';
 import type { GameHost } from '../../../shared/logic/gameHost';
@@ -113,6 +113,17 @@ export class LettersScene extends Phaser.Scene {
     host?.setHomeAvailable(true);
     this.starRow.paint();
     this.session.start();
+  }
+
+  /**
+   * Safari odemkne zvuk až chvíli po ťuknutí v menu, kdy už hra běží.
+   * Jakmile je zvuk odemčený, sezení dohraje úvod a písmeno, které
+   * se při startu nepovedlo pustit (jinak nic, jen kontrola stavu).
+   */
+  override update(): void {
+    if (isSharedAudioUnlocked()) {
+      this.session.audioReady();
+    }
   }
 
   private readHost(): GameHost | undefined {

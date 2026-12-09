@@ -112,6 +112,12 @@ export interface LettersSession {
   pointerDown(pointer: number, target: TapTarget): TapOutcome;
   /** Prst se zvedl (nebo dotyk zrušil systém). */
   pointerUp(pointer: number): void;
+  /**
+   * Zvuk se odemkl (Safari ho pustí až po dotyku). Když v kole ještě nic
+   * nezaznělo a hra čeká, zazní úvod (jen poprvé) a pak hledané písmeno;
+   * jinak nic. Smí se volat často, je to jen kontrola stavu.
+   */
+  audioReady(): void;
   /** Odchod z hry: zruší naplánované akce a ztiší hlas i zvuky. */
   leave(): void;
 }
@@ -134,6 +140,10 @@ export function createLettersSession(options: LettersSessionOptions): LettersSes
   /** Číslo poslední spuštěné věty; konec starší (přerušené) věty se nepočítá. */
   let lineToken = 0;
   let speaking = false;
+  /** Úvodní věta už opravdu zazněla (zvuk byl odemčený). */
+  let introPlayed = false;
+  /** V tomto kole už nějaká věta opravdu zazněla. */
+  let roundVoiced = false;
 
   const notify = (change: LettersChange): void => options.onChange?.(change);
 
@@ -170,7 +180,9 @@ export function createLettersSession(options: LettersSessionOptions): LettersSes
       speaking = false;
       onEnd?.();
     });
-    if (!played) {
+    if (played) {
+      roundVoiced = true;
+    } else {
       speaking = false;
     }
     return played;
@@ -182,8 +194,15 @@ export function createLettersSession(options: LettersSessionOptions): LettersSes
     }
   };
 
+  const speakIntro = (): void => {
+    if (speak('intro', speakTarget)) {
+      introPlayed = true;
+    }
+  };
+
   const startRound = (): void => {
     clearPending();
+    roundVoiced = false;
     if (started) {
       target = cycle.next();
       choices = pickChoices(target, random);
@@ -197,7 +216,7 @@ export function createLettersSession(options: LettersSessionOptions): LettersSes
       speakTarget();
     } else {
       started = true;
-      speak('intro', speakTarget);
+      speakIntro();
     }
   };
 
@@ -272,6 +291,16 @@ export function createLettersSession(options: LettersSessionOptions): LettersSes
     },
     pointerUp: (pointer) => {
       pointers.delete(pointer);
+    },
+    audioReady: () => {
+      if (!started || roundVoiced || phase !== 'waiting') {
+        return;
+      }
+      if (introPlayed) {
+        speakTarget();
+      } else {
+        speakIntro();
+      }
     },
     leave: () => {
       if (phase === 'left') {
