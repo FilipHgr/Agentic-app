@@ -9,21 +9,30 @@
  * otevření hry nejdřív zazní úvodní věta.
  *
  * Správné písmeno (AC3): ve stejném okamžiku oslava (tón, animace)
- * a hvězdička, další kolo za `NEXT_ROUND_MS`. Po 10. hvězdičce konfety
- * a prázdná řada.
+ * a hvězdička, další kolo za `NEXT_ROUND_MS`.
+ *
+ * Po 10. hvězdičce (#217 AC2): krok na společné mapě profilu se započte
+ * a uloží hned (#193), pak Rudy (jako v Autobusu, bez hlasu), po jeho
+ * odchodu melodie s konfetami a karta s mapou (sdílené `mapCardFlow.ts`).
+ * Hvězdičky doletí do mapy (řada je prázdná) a další kolo začne až po
+ * zavření karty.
  *
  * Špatné písmeno (AC4): hlas řekne, které písmeno to je, pak znovu
  * hledané. Písmeno zešedne a už na ně nejde ťuknout; nic se nebere.
  *
  * Okrajové případy (AC5): reproduktor znovu řekne hledané písmeno, každé
  * ťuknutí přeruší hlas, který zrovna mluví, takže se hlasy nepřekrývají.
- * Během oslavy a konfet ťuknutí nic nedělá. Při dotyku víc prsty naráz
+ * Během oslavy, Rudyho, konfet a karty s mapou ťuknutí nic nedělá. Při dotyku víc prsty naráz
  * se počítá jen první. Zamčený zvuk ani nenačtená nahrávka hru nezastaví.
  */
 
+import { CELEBRATION_TO_MAP_MS, createMapCardFlow } from '../../../shared/logic/mapCardFlow';
+import type { MapTapOutcome } from '../../../shared/logic/mapCardFlow';
+import type { MapMove, MapProgress, MapProgressStore } from '../../../shared/logic/progressMap';
 import { createStarProgress, starsAfterTap } from '../../../shared/logic/stars';
 import type { StarProgress } from '../../../shared/logic/stars';
 import type { KeyValueStorage } from '../../../shared/storage/keyValueStorage';
+import { openMapProgress } from '../../../shared/storage/mapProgressStorage';
 import { loadProgress, saveProgress } from '../storage/progressStorage';
 import { createLetterCycle, pickChoices } from './letterSet';
 import type { Letter } from './letterSet';
@@ -32,13 +41,17 @@ import type { LettersLineId } from './lettersLines';
 import type { LettersSoundName } from './lettersSounds';
 
 export type { LettersSoundName } from './lettersSounds';
+export type { MapTapOutcome } from '../../../shared/logic/mapCardFlow';
 
 /** Za kolik ms po ťuknutí na správné písmeno začne další kolo (AC3: nejvýš 2 s). */
 export const NEXT_ROUND_MS = 1500;
-/** Za kolik ms po 10. hvězdičce začnou konfety (správné písmeno se nejdřív ukáže). */
-export const CONFETTI_AFTER_MS = 900;
-/** Jak dlouho trvají konfety se slavnostní melodií. */
-export const CONFETTI_MS = 3000;
+/** Za kolik ms po 10. hvězdičce přijde Rudy (správné písmeno se nejdřív ukáže). */
+export const RUDY_AFTER_MS = 900;
+/**
+ * Od kolikáté hvězdičky v řadě se dopředu stahuje oslava Rudyho, aby po
+ * 10. hvězdičce Rudy nečekal (jako v Autobusu).
+ */
+export const PREPARE_CELEBRATION_FROM_STARS = 8;
 
 /** Stav písmena v kole: jde na něj ťuknout, zešedlo po chybě, nebo je nalezené. */
 export type ChoiceState = 'open' | 'dimmed' | 'found';
@@ -65,7 +78,12 @@ export type LettersChange =
   | { readonly kind: 'letterWrong'; readonly index: number }
   | { readonly kind: 'starAdded' }
   | { readonly kind: 'confettiStarted' }
-  | { readonly kind: 'confettiEnded' };
+  /** Hvězdičky doletěly do karty s mapou: řada je prázdná. */
+  | { readonly kind: 'confettiEnded' }
+  /** Karta s mapou se ukázala s krokem `shownMap()` (#217). */
+  | { readonly kind: 'mapShown' }
+  /** Karta s mapou se zavřela (sama, nebo ťuknutím); hned začne další kolo. */
+  | { readonly kind: 'mapHidden' };
 
 /**
  * Hlas hry. `play` vrátí `false`, když věta nezazněla (Safari ještě
@@ -87,6 +105,21 @@ export interface LettersTimers {
   after(ms: number, callback: () => void): () => void;
 }
 
+/** Co Rudy hře ohlásí: ukázal se, nebo odešel (i když se neukázal). */
+export interface LettersRudyEvents {
+  onOpened(): void;
+  onClosed(): void;
+}
+
+/** Panda Rudy s oslavou po 10. hvězdičce (#186); nestažený zavolá rovnou `onClosed`. */
+export interface LettersRudy {
+  celebrate(events: LettersRudyEvents): void;
+  /** Stáhne oslavu dopředu, aby se pak Rudy ukázal hned. */
+  prepare(): void;
+  /** Čekající Rudy se neukáže a ten, který je vidět, odejde (odchod z hry). */
+  stop(): void;
+}
+
 export interface LettersSessionOptions {
   /** Úložiště hry aktivního profilu; bez něj se hvězdičky pamatují jen v paměti. */
   readonly storage?: KeyValueStorage | undefined;
@@ -94,6 +127,10 @@ export interface LettersSessionOptions {
   readonly voice: LettersVoice;
   readonly sounds: LettersSounds;
   readonly timers: LettersTimers;
+  /** Panda Rudy; bez ní oslava začne hned po 10. hvězdičce. */
+  readonly rudy?: LettersRudy | undefined;
+  /** Mapa postupu aktivního profilu, společná všem hrám (#193); bez ní jen v paměti. */
+  readonly mapProgress?: MapProgressStore | undefined;
   readonly onChange?: ((change: LettersChange) => void) | undefined;
 }
 
@@ -108,6 +145,12 @@ export interface LettersSession {
   choiceStates(): readonly ChoiceState[];
   starCount(): number;
   phase(): LettersPhase;
+  /** Kde stojí značka na společné mapě profilu (#217). */
+  mapProgress(): MapProgress;
+  /** Krok, který ukazuje karta s mapou; `null`, když karta není vidět. */
+  shownMap(): MapMove | null;
+  /** Ťuknutí na kartu s mapou: zavře ji až po doběhnutí animace (#145 AC4). */
+  tapMap(): MapTapOutcome;
   /** Prst se dotkl plochy `target`; ťuknutí se vyhodnotí hned. */
   pointerDown(pointer: number, target: TapTarget): TapOutcome;
   /** Prst se zvedl (nebo dotyk zrušil systém). */
@@ -220,16 +263,77 @@ export function createLettersSession(options: LettersSessionOptions): LettersSes
     }
   };
 
+  /** Hvězdičky doletěly do mapy (nebo se karta neukázala): řada je prázdná. */
+  const landStars = (): void => {
+    progress = createStarProgress();
+    saveProgress(storage, progress);
+    notify({ kind: 'confettiEnded' });
+  };
+
+  const mapCard = createMapCardFlow({
+    mapProgress: options.mapProgress ?? openMapProgress(undefined),
+    timers,
+    playSound: (name) => sounds.play(name),
+    events: {
+      onShown: () => notify({ kind: 'mapShown' }),
+      onStarsLanded: landStars,
+      onHidden: () => {
+        notify({ kind: 'mapHidden' });
+        startRound();
+      },
+    },
+  });
+
+  const showMap = (): void => {
+    if (phase !== 'confetti') {
+      return;
+    }
+    if (!mapCard.show()) {
+      landStars();
+      startRound();
+    }
+  };
+
   const startConfetti = (): void => {
+    if (phase !== 'celebrating') {
+      return;
+    }
     phase = 'confetti';
     sounds.play('celebration');
     notify({ kind: 'confettiStarted' });
-    schedule(CONFETTI_MS, () => {
-      progress = createStarProgress();
-      saveProgress(storage, progress);
-      notify({ kind: 'confettiEnded' });
-      startRound();
+    schedule(CELEBRATION_TO_MAP_MS, showMap);
+  };
+
+  /** Rudy, o kterého hra požádala a který ještě neodešel. */
+  let rudyMoment = 0;
+  let rudyWaiting = false;
+
+  /** Plná řada: nejdřív Rudy, po jeho odchodu melodie, konfety a karta s mapou. */
+  const celebrateWithRudy = (): void => {
+    const rudy = options.rudy;
+    if (rudy === undefined) {
+      startConfetti();
+      return;
+    }
+    rudyMoment += 1;
+    const moment = rudyMoment;
+    rudyWaiting = true;
+    rudy.celebrate({
+      onOpened: () => undefined,
+      onClosed: () => {
+        if (moment !== rudyMoment || !rudyWaiting || phase === 'left') {
+          return;
+        }
+        rudyWaiting = false;
+        startConfetti();
+      },
     });
+  };
+
+  const prepareCelebrationIfDue = (): void => {
+    if (phase !== 'left' && progress.earned >= PREPARE_CELEBRATION_FROM_STARS) {
+      options.rudy?.prepare();
+    }
   };
 
   const found = (index: number): TapOutcome => {
@@ -240,11 +344,16 @@ export function createLettersSession(options: LettersSessionOptions): LettersSes
     progress = result.progress;
     // Plná řada se uloží taky: po zavření během konfet začne prázdná řada.
     saveProgress(storage, progress);
+    prepareCelebrationIfDue();
+    if (result.setCompleted) {
+      // Krok na mapě se započte a uloží hned, ještě před oslavou (#87 AC4, #217 AC4).
+      mapCard.step();
+    }
     sounds.play('correct');
     notify({ kind: 'letterFound', index });
     notify({ kind: 'starAdded' });
     if (result.setCompleted) {
-      schedule(CONFETTI_AFTER_MS, startConfetti);
+      schedule(RUDY_AFTER_MS, celebrateWithRudy);
     } else {
       schedule(NEXT_ROUND_MS, startRound);
     }
@@ -269,6 +378,7 @@ export function createLettersSession(options: LettersSessionOptions): LettersSes
   return {
     start: () => {
       if (!started && phase !== 'left') {
+        prepareCelebrationIfDue();
         startRound();
       }
     },
@@ -277,10 +387,14 @@ export function createLettersSession(options: LettersSessionOptions): LettersSes
     choiceStates: () => states,
     starCount: () => progress.earned,
     phase: () => phase,
+    mapProgress: () => mapCard.mapProgress(),
+    shownMap: () => mapCard.shownMove(),
+    tapMap: () => mapCard.tap(),
     pointerDown: (pointer, tapped) => {
       const first = pointers.size === 0;
       pointers.add(pointer);
-      if (!first || phase !== 'waiting') {
+      // Chvíli po zavření karty ťuknutím se nic nevybírá (#145 AC5).
+      if (!first || phase !== 'waiting' || mapCard.blocksAnswers()) {
         return 'ignored';
       }
       if (tapped.kind === 'speaker') {
@@ -308,6 +422,12 @@ export function createLettersSession(options: LettersSessionOptions): LettersSes
       }
       phase = 'left';
       clearPending();
+      // Krok na mapě je už uložený (#217 AC4), karta se jen zastaví.
+      mapCard.leave();
+      if (rudyWaiting) {
+        rudyWaiting = false;
+        options.rudy?.stop();
+      }
       silence();
       voice.stop();
       sounds.stopAll();

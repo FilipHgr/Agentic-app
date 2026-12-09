@@ -7,6 +7,7 @@ import type {
   HedgehogSoundName,
 } from '../../../src/games/hedgehog/logic/hedgehogSession';
 import type { HedgehogLineId } from '../../../src/games/hedgehog/logic/hedgehogLines';
+import type { MapProgressStore } from '../../../src/shared/logic/progressMap';
 import type { KeyValueStorage } from '../../../src/shared/storage/keyValueStorage';
 
 /**
@@ -201,6 +202,8 @@ export function openHedgehog(
     readonly rudy?: HedgehogRudy;
     readonly lineMs?: number;
     readonly audioUnlocked?: boolean;
+    /** Společná mapa profilu (#193, #217); bez ní jen v paměti. */
+    readonly mapProgress?: MapProgressStore;
   } = {},
 ): TestHedgehog {
   const timers = new FakeTimers();
@@ -215,6 +218,7 @@ export function openHedgehog(
     sounds,
     timers,
     rudy: options.rudy,
+    mapProgress: options.mapProgress,
     onChange: (change) => changes.push({ ...change, atMs: timers.now }),
   });
   session.start();

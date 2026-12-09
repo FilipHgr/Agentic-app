@@ -19,13 +19,20 @@
  * jednou zopakuje sám; dokud dítě drží jablko, odpočet neběží. Přání,
  * které Safari kvůli zamčenému zvuku nepřehrál, zazní po odemčení zvuku nebo po dotyku (#216).
  *
- * Oslava (AC6): po 10. hvězdičce nejdřív Rudy, po jeho odchodu melodie
- * a konfety, pak prázdná řada a nové kolo. Mapa postupu ani klíče nejsou.
+ * Oslava (AC6, #217): po 10. hvězdičce se krok na společné mapě profilu
+ * započte a uloží hned (#193). Pak Rudy, po jeho odchodu melodie
+ * a konfety a karta s mapou (sdílené `mapCardFlow.ts`) jako v Autobusu:
+ * hvězdičky doletí do mapy (řada je prázdná) a nové kolo začne až po
+ * zavření karty. Klíče nejsou (#212).
  */
 
+import { CELEBRATION_TO_MAP_MS, createMapCardFlow } from '../../../shared/logic/mapCardFlow';
+import type { MapTapOutcome } from '../../../shared/logic/mapCardFlow';
+import type { MapMove, MapProgress, MapProgressStore } from '../../../shared/logic/progressMap';
 import { createStarProgress, starsAfterTap } from '../../../shared/logic/stars';
 import type { StarProgress } from '../../../shared/logic/stars';
 import type { KeyValueStorage } from '../../../shared/storage/keyValueStorage';
+import { openMapProgress } from '../../../shared/storage/mapProgressStorage';
 import { loadProgress, saveProgress } from '../storage/progressStorage';
 import { numberLine, wishLine } from './hedgehogLines';
 import type { HedgehogLineId } from './hedgehogLines';
@@ -33,6 +40,7 @@ import type { HedgehogSoundName } from './hedgehogSounds';
 import { basketSize, nextWish } from './hedgehogWishes';
 
 export type { HedgehogSoundName } from './hedgehogSounds';
+export type { MapTapOutcome } from '../../../shared/logic/mapCardFlow';
 
 /** Po kolika ms bez dotyku ježek přání sám zopakuje (AC5). */
 export const IDLE_REPEAT_MS = 10_000;
@@ -43,8 +51,6 @@ export const STAR_AFTER_EATING_MS = 400;
 /** Nové kolo začne nejdřív a nejpozději tolik ms po přijetí posledního jablka (AC4). */
 export const NEXT_ROUND_EARLIEST_MS = 1000;
 export const NEXT_ROUND_LATEST_MS = 2000;
-/** Jak dlouho trvá melodie s konfetami po odchodu Rudyho. */
-export const CELEBRATION_MS = 3000;
 /** Od kolikáté hvězdičky v řadě se dopředu stahuje oslava Rudyho. */
 export const PREPARE_CELEBRATION_FROM_STARS = 8;
 
@@ -71,7 +77,12 @@ export type HedgehogChange =
   | { readonly kind: 'eatingStarted' }
   | { readonly kind: 'starAdded' }
   | { readonly kind: 'celebrationStarted' }
-  | { readonly kind: 'celebrationEnded' };
+  /** Hvězdičky doletěly do karty s mapou: řada je prázdná. */
+  | { readonly kind: 'celebrationEnded' }
+  /** Karta s mapou se ukázala s krokem `shownMap()` (#217). */
+  | { readonly kind: 'mapShown' }
+  /** Karta s mapou se zavřela (sama, nebo ťuknutím); hned začne nové kolo. */
+  | { readonly kind: 'mapHidden' };
 
 /**
  * Hlas ježka. `play` vrátí `false`, když věta nezazněla (Safari ještě
@@ -117,6 +128,8 @@ export interface HedgehogSessionOptions {
   readonly timers: HedgehogTimers;
   /** Panda Rudy; bez ní oslava začne hned po 10. hvězdičce. */
   readonly rudy?: HedgehogRudy | undefined;
+  /** Mapa postupu aktivního profilu, společná všem hrám (#193); bez ní jen v paměti. */
+  readonly mapProgress?: MapProgressStore | undefined;
   readonly onChange?: ((change: HedgehogChange) => void) | undefined;
 }
 
@@ -131,6 +144,12 @@ export interface HedgehogSession {
   apples(): readonly AppleState[];
   starCount(): number;
   phase(): HedgehogPhase;
+  /** Kde stojí značka na společné mapě profilu (#217). */
+  mapProgress(): MapProgress;
+  /** Krok, který ukazuje karta s mapou; `null`, když karta není vidět. */
+  shownMap(): MapMove | null;
+  /** Ťuknutí na kartu s mapou: zavře ji až po doběhnutí animace (#145 AC4). */
+  tapMap(): MapTapOutcome;
   /** Dítě chytilo jablko v košíku; `false`, když teď nejde. */
   grab(apple: number): boolean;
   /** Dítě pustilo jablko; `inDropZone`, když v cílové ploše u ježka. */
@@ -289,9 +308,44 @@ export function createHedgehogSession(options: HedgehogSessionOptions): Hedgehog
     rowCompleted = result.setCompleted;
     // Plná řada se uloží taky: po zavření uprostřed oslavy začne prázdná řada.
     saveProgress(storage, progress);
+    if (rowCompleted) {
+      // Krok na mapě se započte a uloží hned, ještě před oslavou (#87 AC4, #217 AC4).
+      mapCard.step();
+    }
     sounds.play('star');
     notify({ kind: 'starAdded' });
     prepareCelebrationIfDue();
+  };
+
+  /** Hvězdičky doletěly do mapy (nebo se karta neukázala): řada je prázdná. */
+  const landStars = (): void => {
+    progress = createStarProgress();
+    saveProgress(storage, progress);
+    notify({ kind: 'celebrationEnded' });
+  };
+
+  const mapCard = createMapCardFlow({
+    mapProgress: options.mapProgress ?? openMapProgress(undefined),
+    timers,
+    playSound: (name) => sounds.play(name),
+    events: {
+      onShown: () => notify({ kind: 'mapShown' }),
+      onStarsLanded: landStars,
+      onHidden: () => {
+        notify({ kind: 'mapHidden' });
+        startRound();
+      },
+    },
+  });
+
+  const showMap = (): void => {
+    if (phase !== 'celebrating') {
+      return;
+    }
+    if (!mapCard.show()) {
+      landStars();
+      startRound();
+    }
   };
 
   const startCelebration = (): void => {
@@ -300,11 +354,17 @@ export function createHedgehogSession(options: HedgehogSessionOptions): Hedgehog
     }
     sounds.play('celebration');
     notify({ kind: 'celebrationStarted' });
-    schedule(CELEBRATION_MS, () => {
-      progress = createStarProgress();
-      saveProgress(storage, progress);
-      notify({ kind: 'celebrationEnded' });
-      startRound();
+    schedule(CELEBRATION_TO_MAP_MS, showMap);
+  };
+
+  /** Jablka v prstu se vrátí do košíku (jako přerušené tažení), aby nezmizela pod kartou. */
+  const returnDraggedApples = (): void => {
+    apples.forEach((state, apple) => {
+      if (state === 'dragged') {
+        apples[apple] = 'basket';
+        sounds.play('roll');
+        notify({ kind: 'appleReturned', apple });
+      }
     });
   };
 
@@ -312,6 +372,7 @@ export function createHedgehogSession(options: HedgehogSessionOptions): Hedgehog
   const celebrate = (): void => {
     phase = 'celebrating';
     stopIdle();
+    returnDraggedApples();
     const rudy = options.rudy;
     if (rudy === undefined) {
       startCelebration();
@@ -421,8 +482,12 @@ export function createHedgehogSession(options: HedgehogSessionOptions): Hedgehog
     apples: () => apples,
     starCount: () => progress.earned,
     phase: () => phase,
+    mapProgress: () => mapCard.mapProgress(),
+    shownMap: () => mapCard.shownMove(),
+    tapMap: () => mapCard.tap(),
     grab: (apple) => {
-      if (phase === 'celebrating' || phase === 'left' || !isApple(apple)) {
+      const blocked = phase === 'celebrating' || phase === 'left' || mapCard.blocksAnswers();
+      if (blocked || !isApple(apple)) {
         return false;
       }
       if (apples[apple] !== 'basket') {
@@ -488,6 +553,8 @@ export function createHedgehogSession(options: HedgehogSessionOptions): Hedgehog
       phase = 'left';
       clearRoundTimers();
       stopIdle();
+      // Krok na mapě je už uložený (#217 AC4), karta se jen zastaví.
+      mapCard.leave();
       if (rudyWaiting) {
         rudyWaiting = false;
         options.rudy?.stop();

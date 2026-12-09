@@ -1,12 +1,15 @@
 import { createLettersSession } from '../../../src/games/letters/logic/lettersSession';
 import type {
   LettersChange,
+  LettersRudy,
+  LettersRudyEvents,
   LettersSession,
   LettersSoundName,
   TapOutcome,
 } from '../../../src/games/letters/logic/lettersSession';
 import type { LettersLineId } from '../../../src/games/letters/logic/lettersLines';
 import type { Letter } from '../../../src/games/letters/logic/letterSet';
+import type { MapProgressStore } from '../../../src/shared/logic/progressMap';
 import type { KeyValueStorage } from '../../../src/shared/storage/keyValueStorage';
 
 /**
@@ -193,6 +196,53 @@ export class MemoryStorage implements KeyValueStorage {
   }
 }
 
+/** Panda Rudy: hra o něj požádá, test ho ukáže (`openPending`) a pošle pryč (`close`). */
+export class FakeRudy implements LettersRudy {
+  requested = 0;
+  prepared = 0;
+  stopped = 0;
+  private waiting: LettersRudyEvents | null = null;
+  private shown: LettersRudyEvents | null = null;
+
+  readonly celebrate = (events: LettersRudyEvents): void => {
+    this.requested += 1;
+    this.waiting = events;
+  };
+
+  readonly prepare = (): void => {
+    this.prepared += 1;
+  };
+
+  readonly stop = (): void => {
+    this.stopped += 1;
+    this.waiting = null;
+    this.shown = null;
+  };
+
+  isShown(): boolean {
+    return this.shown !== null;
+  }
+
+  openPending(): void {
+    const waiting = this.waiting;
+    if (waiting === null) {
+      return;
+    }
+    this.waiting = null;
+    this.shown = waiting;
+    waiting.onOpened();
+  }
+
+  close(): void {
+    const shown = this.shown;
+    if (shown === null) {
+      return;
+    }
+    this.shown = null;
+    shown.onClosed();
+  }
+}
+
 export interface TestLetters {
   readonly session: LettersSession;
   readonly timers: FakeTimers;
@@ -210,6 +260,10 @@ export function openLetters(
     readonly random?: () => number;
     readonly lineMs?: number;
     readonly audioUnlocked?: boolean;
+    /** Panda Rudy po 10. hvězdičce (#217); bez ní oslava začne hned. */
+    readonly rudy?: LettersRudy;
+    /** Společná mapa profilu (#193, #217); bez ní jen v paměti. */
+    readonly mapProgress?: MapProgressStore;
   } = {},
 ): TestLetters {
   const timers = new FakeTimers();
@@ -223,6 +277,8 @@ export function openLetters(
     voice,
     sounds,
     timers,
+    rudy: options.rudy,
+    mapProgress: options.mapProgress,
     onChange: (change) => changes.push({ ...change, atMs: timers.now }),
   });
   session.start();

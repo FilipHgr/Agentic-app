@@ -6,8 +6,11 @@
  */
 
 import type { Tone } from '../../../shared/audio/tonePlayer';
+import { MAP_SOUNDS } from '../../../shared/logic/mapSounds';
+import type { MapSoundName } from '../../../shared/logic/mapSounds';
 
-export type LettersSoundName = 'correct' | 'celebration';
+/** Tóny hry a zvuky mapy postupu (krok, cíl, #217). */
+export type LettersSoundName = 'correct' | 'celebration' | MapSoundName;
 
 const CORRECT_TONES: readonly Tone[] = [
   { frequencyHz: 659.25, startSeconds: 0, durationSeconds: 0.1, volume: 0.3 },
@@ -29,4 +32,5 @@ const CELEBRATION_TONES: readonly Tone[] = [
 export const LETTERS_SOUNDS: Readonly<Record<LettersSoundName, readonly Tone[]>> = {
   correct: CORRECT_TONES,
   celebration: CELEBRATION_TONES,
+  ...MAP_SOUNDS,
 };

@@ -6,9 +6,11 @@ import { GAME_HOST_KEY, isGameHost } from '../../../shared/logic/gameHost';
 import type { GameHost } from '../../../shared/logic/gameHost';
 import { gameAreaFor } from '../../../shared/logic/viewportLayout';
 import type { GameArea } from '../../../shared/logic/viewportLayout';
+import { ABOVE_MAP_DEPTH } from '../../../shared/logic/mapDepths';
 import { Confetti } from '../../../shared/ui/Confetti';
+import { MapCardScreen } from '../../../shared/ui/MapCardScreen';
+import { MapStarRow } from '../../../shared/ui/MapStarRow';
 import { RudyMoments } from '../../../shared/ui/rudyMoments';
-import { StarRow } from '../../../shared/ui/StarRow';
 import { followCanvasResolution } from '../../../shared/ui/sharpCanvas';
 import { GAME_AREA_KEY } from '../../../shared/ui/viewport';
 import {
@@ -63,7 +65,8 @@ interface AppleSprite {
  * s miskou (`HedgehogView`), nad ním bublina s kolečky přání a vedle (na
  * výšku pod ním) košík s jablky. Dítě jablko táhne prstem (pointer
  * události, víc prstů naráz); kde ho pustí, porovná scéna s cílovou
- * plochou z rozložení. Hvězdičky, konfety a Rudy jsou sdílené. Na
+ * plochou z rozložení. Hvězdičky, konfety, Rudy a karta se společnou
+ * mapou postupu po 10. hvězdičce (#217) jsou sdílené. Na
  * obrazovce není žádný text, ježek mluví nahrávkami. Obrázky hry se
  * stáhnou v `preload`, tedy až po otevření hry.
  */
@@ -76,14 +79,25 @@ export class HedgehogScene extends Phaser.Scene {
   private view: HedgehogView | null = null;
   private apples: AppleSprite[] = [];
   private voice!: HedgehogVoicePlayer;
+  private host: GameHost | undefined;
   private readonly tones = createTonePlayer(sharedToneContext);
-  private readonly starRow = new StarRow(
+  private readonly starRow = new MapStarRow(
     this,
     () => this.layout.stars,
     () => ({ earned: this.session.starCount() }),
     STAR_FLIGHT_MS,
   );
-  private readonly confetti = new Confetti(this, DRAG_DEPTH + 1);
+  private readonly confetti = new Confetti(this, ABOVE_MAP_DEPTH);
+  private readonly progressMap = new MapCardScreen(this, {
+    gameArea: () => this.gameArea,
+    fit: HEDGEHOG_GAME_AREA_FIT,
+    host: () => this.host,
+    source: () => ({
+      shownMove: () => this.session.shownMap(),
+      mapProgress: () => this.session.mapProgress(),
+      tap: () => this.session.tapMap(),
+    }),
+  });
   private rudy!: RudyMoments;
 
   constructor() {
@@ -91,6 +105,7 @@ export class HedgehogScene extends Phaser.Scene {
   }
 
   preload(): void {
+    this.progressMap.preload();
     loadHedgehogTextures(this);
   }
 
@@ -106,7 +121,8 @@ export class HedgehogScene extends Phaser.Scene {
     });
 
     const host = this.readHost();
-    host?.setPageBackdrop?.({ color: MEADOW_COLOR, imageUrl: MEADOW_URL });
+    this.host = host;
+    this.showMeadowBackdrop();
     this.rudy = new RudyMoments(this);
     this.voice = createHedgehogVoicePlayer((callback) => {
       this.time.delayedCall(0, callback);
@@ -132,12 +148,19 @@ export class HedgehogScene extends Phaser.Scene {
         },
       },
       rudy: this.sessionRudy(),
+      mapProgress: host?.mapProgress,
       onChange: (change) => this.onSessionChange(change),
     });
     host?.onLeave(() => this.session.leave());
     host?.setHomeAvailable(true);
     this.starRow.paint();
     this.session.start();
+    this.progressMap.prepare();
+  }
+
+  /** Okraje stránky kolem plátna jsou louka (karta s mapou je na chvíli ztmaví). */
+  private showMeadowBackdrop(): void {
+    this.host?.setPageBackdrop?.({ color: MEADOW_COLOR, imageUrl: MEADOW_URL });
   }
 
   /**
@@ -186,6 +209,8 @@ export class HedgehogScene extends Phaser.Scene {
         this.dropIntoBowl(change.apple, change.count);
         break;
       case 'appleReturned':
+        // Sezení mohlo jablko vrátit i z prstu (začátek oslavy, #217): prst ho už netáhne.
+        this.releaseFromFinger(change.apple);
         this.rollBack(change.apple);
         break;
       case 'appleRefused':
@@ -206,8 +231,16 @@ export class HedgehogScene extends Phaser.Scene {
         this.confetti.throw(this.gameArea, this.layout.unitsPerCssPx);
         break;
       case 'celebrationEnded':
-        this.confetti.forget();
+        this.starRow.stopMapFlight();
         this.starRow.paint();
+        break;
+      case 'mapShown':
+        this.progressMap.show(this.starRow);
+        break;
+      case 'mapHidden':
+        this.confetti.forget();
+        this.progressMap.hide();
+        this.showMeadowBackdrop();
         break;
     }
   }
@@ -484,6 +517,13 @@ export class HedgehogScene extends Phaser.Scene {
   }
 
   /** Nepřijaté jablko se odkutálí zpátky na své místo v košíku. */
+  private releaseFromFinger(index: number): void {
+    const sprite = this.apples[index];
+    if (sprite) {
+      sprite.pointerId = null;
+    }
+  }
+
   private rollBack(index: number): void {
     const sprite = this.apples[index];
     if (!sprite) {
@@ -519,6 +559,7 @@ export class HedgehogScene extends Phaser.Scene {
     this.drawBasket();
     this.drawApples(false);
     this.starRow.redraw();
+    this.progressMap.relayout();
     this.rudy.relayout();
   }
 }

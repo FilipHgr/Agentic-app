@@ -6,8 +6,11 @@
  */
 
 import type { Tone } from '../../../shared/audio/tonePlayer';
+import { MAP_SOUNDS } from '../../../shared/logic/mapSounds';
+import type { MapSoundName } from '../../../shared/logic/mapSounds';
 
-export type HedgehogSoundName = 'grab' | 'drop' | 'roll' | 'star' | 'celebration';
+/** Tóny hry a zvuky mapy postupu (krok, cíl, #217). */
+export type HedgehogSoundName = 'grab' | 'drop' | 'roll' | 'star' | 'celebration' | MapSoundName;
 
 const GRAB_TONES: readonly Tone[] = [
   { frequencyHz: 784, startSeconds: 0, durationSeconds: 0.06, volume: 0.12 },
@@ -48,4 +51,5 @@ export const HEDGEHOG_SOUNDS: Readonly<Record<HedgehogSoundName, readonly Tone[]
   roll: ROLL_TONES,
   star: STAR_TONES,
   celebration: CELEBRATION_TONES,
+  ...MAP_SOUNDS,
 };

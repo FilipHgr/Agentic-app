@@ -4,16 +4,24 @@ import { isSharedAudioUnlocked, sharedToneContext } from '../../../shared/audio/
 import { createTonePlayer } from '../../../shared/audio/tonePlayer';
 import { GAME_HOST_KEY, isGameHost } from '../../../shared/logic/gameHost';
 import type { GameHost } from '../../../shared/logic/gameHost';
+import { ABOVE_MAP_DEPTH } from '../../../shared/logic/mapDepths';
 import { gameAreaFor } from '../../../shared/logic/viewportLayout';
 import type { GameArea } from '../../../shared/logic/viewportLayout';
 import { Confetti } from '../../../shared/ui/Confetti';
-import { StarRow } from '../../../shared/ui/StarRow';
+import { MapCardScreen } from '../../../shared/ui/MapCardScreen';
+import { MapStarRow } from '../../../shared/ui/MapStarRow';
+import { RudyMoments } from '../../../shared/ui/rudyMoments';
 import { followCanvasResolution } from '../../../shared/ui/sharpCanvas';
 import { GAME_AREA_KEY } from '../../../shared/ui/viewport';
 import { LETTERS_GAME_AREA_FIT, layoutLettersScreen } from '../logic/lettersLayout';
 import type { LettersScreenLayout, Rect } from '../logic/lettersLayout';
 import { createLettersSession } from '../logic/lettersSession';
-import type { LettersChange, LettersSession, TapTarget } from '../logic/lettersSession';
+import type {
+  LettersChange,
+  LettersRudy,
+  LettersSession,
+  TapTarget,
+} from '../logic/lettersSession';
 import { LETTERS_SOUNDS } from '../logic/lettersSounds';
 import { LetterCard } from './LetterCard';
 import { SpeakerButton } from './SpeakerButton';
@@ -24,7 +32,6 @@ import type { LettersVoicePlayer } from './lettersVoicePlayer';
 const STAR_FLIGHT_MS = 600;
 /** Kolik prstů navíc hra sleduje (aby poznala druhý prst a nepočítala ho, AC5). */
 const EXTRA_POINTERS = 2;
-const CONFETTI_DEPTH = 20;
 /** Karty nového kola se objeví jedna po druhé. */
 const POP_IN_STAGGER_MS = 70;
 
@@ -46,7 +53,8 @@ const LETTER_COLORS = [
 /**
  * Jediná scéna hry Písmenka (#214). Scéna jen kreslí a animuje; co se ve
  * hře děje (kola, vyhodnocení, hlas, hvězdičky, konfety, uložení), řídí
- * sezení `lettersSession.ts`. Nahoře řada hvězdiček, pod ní velké tlačítko
+ * sezení `lettersSession.ts`. Po 10. hvězdičce Rudy, konfety a karta se
+ * společnou mapou postupu jako v Autobusu (#217). Nahoře řada hvězdiček, pod ní velké tlačítko
  * s reproduktorem a 3 karty s velkými barevnými písmeny. Kterou plochu prst
  * trefil, pozná scéna podle rozložení; dotyky (pointer události, víc prstů
  * naráz) předá sezení. Na obrazovce není žádný text jazyka, hra mluví
@@ -61,16 +69,33 @@ export class LettersScene extends Phaser.Scene {
   private voice!: LettersVoicePlayer;
   private round = 0;
   private readonly tones = createTonePlayer(sharedToneContext);
-  private readonly starRow = new StarRow(
+  private host: GameHost | undefined;
+  private readonly starRow = new MapStarRow(
     this,
     () => this.layout.stars,
     () => ({ earned: this.session.starCount() }),
     STAR_FLIGHT_MS,
   );
-  private readonly confetti = new Confetti(this, CONFETTI_DEPTH);
+  private readonly confetti = new Confetti(this, ABOVE_MAP_DEPTH);
+  private readonly progressMap = new MapCardScreen(this, {
+    gameArea: () => this.gameArea,
+    fit: LETTERS_GAME_AREA_FIT,
+    host: () => this.host,
+    source: () => ({
+      shownMove: () => this.session.shownMap(),
+      mapProgress: () => this.session.mapProgress(),
+      tap: () => this.session.tapMap(),
+    }),
+  });
+  private rudy!: RudyMoments;
 
   constructor() {
     super('letters');
+  }
+
+  /** Symboly cíle map jsou malé, načtou se hned se scénou (#134 AC2). */
+  preload(): void {
+    this.progressMap.preload();
   }
 
   create(): void {
@@ -85,6 +110,8 @@ export class LettersScene extends Phaser.Scene {
     });
 
     const host = this.readHost();
+    this.host = host;
+    this.rudy = new RudyMoments(this);
     this.voice = createLettersVoicePlayer((callback) => {
       this.time.delayedCall(0, callback);
     });
@@ -107,12 +134,26 @@ export class LettersScene extends Phaser.Scene {
           return () => timer.remove(false);
         },
       },
+      rudy: this.sessionRudy(),
+      mapProgress: host?.mapProgress,
       onChange: (change) => this.onSessionChange(change),
     });
     host?.onLeave(() => this.session.leave());
     host?.setHomeAvailable(true);
     this.starRow.paint();
     this.session.start();
+    this.progressMap.prepare();
+  }
+
+  /** Rudy oslaví po 10. hvězdičce přímo na obrazovce (#186), bez hlasu jako v Autobusu. */
+  private sessionRudy(): LettersRudy {
+    const rudy = this.rudy;
+    return {
+      celebrate: (events) =>
+        rudy.celebrate({ onOpened: () => events.onOpened(), onClosed: () => events.onClosed() }),
+      prepare: () => rudy.prepare(),
+      stop: () => rudy.stop(),
+    };
   }
 
   /**
@@ -158,8 +199,15 @@ export class LettersScene extends Phaser.Scene {
         this.confetti.throw(this.gameArea, this.layout.unitsPerCssPx);
         break;
       case 'confettiEnded':
-        this.confetti.forget();
+        this.starRow.stopMapFlight();
         this.starRow.paint();
+        break;
+      case 'mapShown':
+        this.progressMap.show(this.starRow);
+        break;
+      case 'mapHidden':
+        this.confetti.forget();
+        this.progressMap.hide();
         break;
     }
   }
@@ -259,6 +307,8 @@ export class LettersScene extends Phaser.Scene {
     this.drawCards(false);
     this.fadeBackDuringCelebration();
     this.starRow.redraw();
+    this.progressMap.relayout();
+    this.rudy.relayout();
   }
 
   /** Po otočení během oslavy zůstanou ostatní karty ztlumené jako předtím. */
