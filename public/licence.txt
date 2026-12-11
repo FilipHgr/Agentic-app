@@ -119,15 +119,15 @@ Zdrojové archy nejsou v repozitáři, otisky SHA-256 zdrojů:
 
 Hlas hry Křížovka (public/voice/cs/crossword/ a public/voice/en/crossword/)
 je vytvořený službou ElevenLabs (https://elevenlabs.io) hlasy jazyků:
-česky hlas ID 7JbZPqJGWUfXXBim0T8U (generace hPX0OM0nP7Wy4yvNmRuY),
-anglicky hlas Alice, ID Xb7hH8MSUJpSbSDYk0k2 (generace nnbzEzb45VmnPYel9FWg
-a samostatně písmeno E 0vBVb1dPjyDD3yMeKFdf), model eleven_multilingual_v2.
-Použito v rámci komerčního tarifu vlastníka hry. Úprava: nahrávky rozstříhané
-na jednotlivé věty a převedené na mono 64 kb/s. Zdrojové nahrávky nejsou
-v repozitáři, otisky SHA-256 zdrojů:
-  voice-cs: 8793c5de97023dcf5799c1fd199d463b3c22eb25965e44932aadab75fa44dae4
-  voice-en: ef99e0a32a576706f73b9bb53864a9b64af5fa7168b11a81373dc8c99cdc966c
-  voice-en-e: 022a03a04bb2cc8ccd3279c628f245aad8715af374d795d4a957bcf2bca11afa
+česky hlas ID 7JbZPqJGWUfXXBim0T8U (generace b3cThiR87ukOx1SmTy5s),
+anglicky hlas Alice, ID Xb7hH8MSUJpSbSDYk0k2 (generace ZA2UdmYoMwFJiKTAVdqa),
+model eleven_v3 (pomalejší a jemnější přednes jako u Ježka), flow
+6sYLZ2rc2neitkJoCdzQ. Použito v rámci komerčního tarifu vlastníka hry.
+Úprava: jedna nahrávka na jazyk rozstříhaná v tichu mezi větami a převedená
+na mono 44,1 kHz 64 kb/s. Zdrojové nahrávky nejsou v repozitáři, otisky
+SHA-256 zdrojů:
+  voice-cs: 10bec192dc0266cd2ac8d9c58271d8bed4ddd825bb59a261186458d5cf2db084
+  voice-en: 9a611079745b0b28557132311122ae6d59b3a71ac74d81a18055c248b3ddf32e
 
 Testovací omalovánka (src/games/coloring/pictures/house.svg, domeček, strom
 a slunce) je vlastní dílo vytvořené pro tuto hru, bez cizích zdrojů.

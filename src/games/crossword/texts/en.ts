@@ -5,7 +5,7 @@ import type { CrosswordTexts } from './crosswordTexts';
 export default {
   title: 'Crossword',
   lines: {
-    intro: 'Listen and put the letters in the crossword.',
+    intro: 'Listen and write the letters in the crossword.',
     words: {
       cat: 'Cat.',
       hat: 'Hat.',
@@ -14,14 +14,14 @@ export default {
       cake: 'Cake.',
     },
     letters: {
-      C: 'Cee.',
-      A: 'Ay.',
-      T: 'Tee.',
-      H: 'Aitch.',
-      K: 'Kay.',
-      I: 'Eye.',
-      E: 'Ee.',
-      G: 'Gee.',
+      C: 'The letter cee.',
+      A: 'The letter ay.',
+      T: 'The letter tee.',
+      H: 'The letter aitch.',
+      K: 'The letter kay.',
+      I: 'The letter eye.',
+      E: 'The letter ee.',
+      G: 'The letter gee.',
     },
   },
 } satisfies CrosswordTexts;

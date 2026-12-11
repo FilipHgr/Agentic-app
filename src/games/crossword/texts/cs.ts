@@ -5,7 +5,7 @@ import type { CrosswordTexts } from './crosswordTexts';
 export default {
   title: 'Křížovka',
   lines: {
-    intro: 'Poslouchej a skládej písmenka do křížovky.',
+    intro: 'Poslouchej a piš písmenka do křížovky.',
     words: {
       duha: 'Duha.',
       kolo: 'Kolo.',
@@ -14,17 +14,17 @@ export default {
       dort: 'Dort.',
     },
     letters: {
-      D: 'Dé.',
-      U: 'Ú.',
-      H: 'Há.',
-      A: 'Á.',
-      K: 'Ká.',
-      O: 'Ó.',
-      L: 'El.',
-      R: 'Er.',
-      Y: 'Ypsilon.',
-      B: 'Bé.',
-      T: 'Té.',
+      D: 'Písmeno dé.',
+      U: 'Písmeno ú.',
+      H: 'Písmeno há.',
+      A: 'Písmeno á.',
+      K: 'Písmeno ká.',
+      O: 'Písmeno ó.',
+      L: 'Písmeno el.',
+      R: 'Písmeno er.',
+      Y: 'Písmeno ypsilon.',
+      B: 'Písmeno bé.',
+      T: 'Písmeno té.',
     },
   },
 } satisfies CrosswordTexts;
