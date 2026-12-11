@@ -12,8 +12,10 @@ import {
 import {
   crosswordFor,
   crosswordsFor,
+  languageLetters,
   puzzleLetters,
 } from '../../../src/games/crossword/logic/crosswordPuzzle';
+import type { CrosswordLetter } from '../../../src/games/crossword/logic/crosswordPuzzle';
 import { CROSSWORD_META } from '../../../src/games/crossword/meta';
 import { crosswordTexts } from '../../../src/games/crossword/texts/crosswordTexts';
 import { createMenu } from '../../../src/menu/logic/menu';
@@ -24,6 +26,7 @@ import type { GameEntry } from '../../../src/shared/logic/gameRegistry';
 import { GAME_CATEGORIES } from '../../../src/shared/logic/gameRegistry';
 import { chooseSubscriptionSource } from '../../../src/shared/logic/subscriptionSource';
 import { LANGUAGES } from '../../../src/shared/texts/languages';
+import type { Language } from '../../../src/shared/texts/languages';
 import { dictionariesByLanguage, leavesOf } from '../../shared/textChecks';
 
 /**
@@ -35,8 +38,8 @@ import { dictionariesByLanguage, leavesOf } from '../../shared/textChecks';
  * `tests/menu/tileImageFiles.test.ts`, původ `crosswordAssets.test.ts`.
  * Scéna potřebuje Phaser a prohlížeč, v testu ji nahradí prázdná třída.
  *
- * Hlas (rozhodnutí v issue): diktát říká název písmene („písmeno ká“,
- * „písmeno ypsilon“; anglicky „the letter kay“), ne hlásku. Každé písmeno a slovo
+ * Hlas (rozhodnutí v issue): diktát říká název písmene („ká“,
+ * „ypsilon“; anglicky „kay“), ne hlásku, bez slova „písmeno“ (#226). Každé písmeno a slovo
  * křížovky jazyka, tajenka i úvodní věta má větu (cs 17, en 14).
  * Na ploše nejsou texty jazyka: hra má v textech jen název a věty hlasu.
  */
@@ -231,19 +234,30 @@ describe('#220 AC3, AC6: co hlas říká', () => {
     }
   });
 
-  it('diktát říká název písmene: česky „písmeno ká“, „písmeno er“, „písmeno ypsilon“, anglicky „the letter kay“, „the letter gee“', () => {
-    expect(plain(spokenLine(letterLine('K'), 'cs'))).toBe('písmeno ká');
-    expect(plain(spokenLine(letterLine('R'), 'cs'))).toBe('písmeno er');
-    expect(plain(spokenLine(letterLine('Y'), 'cs'))).toBe('písmeno ypsilon');
-    expect(plain(spokenLine(letterLine('K'), 'en'))).toBe('the letter kay');
-    expect(plain(spokenLine(letterLine('G'), 'en'))).toBe('the letter gee');
+  it('diktát říká jen název písmene bez slova „písmeno“ (#226): česky „ká“, „er“, „ypsilon“, „es“, „zet“, anglicky „kay“, „gee“, „eff“, „ex“', () => {
+    const expected: [CrosswordLetter, Language, string][] = [
+      ['K', 'cs', 'ká'],
+      ['R', 'cs', 'er'],
+      ['Y', 'cs', 'ypsilon'],
+      ['S', 'cs', 'es'],
+      ['Z', 'cs', 'zet'],
+      ['K', 'en', 'kay'],
+      ['G', 'en', 'gee'],
+      ['F', 'en', 'eff'],
+      ['X', 'en', 'ex'],
+    ];
+    for (const [letter, language, name] of expected) {
+      expect(plain(spokenLine(letterLine(letter), language)), `${language} ${letter}`).toBe(name);
+    }
   });
 
-  it('nová písmena #225 mají název: česky „písmeno es“, „písmeno zet“, anglicky „the letter eff“, „the letter ex“', () => {
-    expect(plain(spokenLine(letterLine('S'), 'cs'))).toBe('písmeno es');
-    expect(plain(spokenLine(letterLine('Z'), 'cs'))).toBe('písmeno zet');
-    expect(plain(spokenLine(letterLine('F'), 'en'))).toBe('the letter eff');
-    expect(plain(spokenLine(letterLine('X'), 'en'))).toBe('the letter ex');
+  it('žádná věta písmene neříká „písmeno“ ani „the letter“ (#226)', () => {
+    for (const language of LANGUAGES) {
+      for (const letter of languageLetters(language)) {
+        const line = plain(spokenLine(letterLine(letter), language));
+        expect(line, `${language} ${letter}`).not.toMatch(/písmeno|letter/);
+      }
+    }
   });
 
   it('názvy písmen jazyka se navzájem liší a žádná věta není prázdná', () => {

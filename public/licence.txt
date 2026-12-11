@@ -156,6 +156,21 @@ jako výše. Otisky SHA-256 zdrojů:
   voice-en-2: fd95d1f4a4d37ebeaf919283445ae3e3fcc8f0c146acb1ac7eda1ddc9fd64e4e
   voice-en-robot: 4a52862991b3d96b20da4d9ee114ce50c8592475e747b6417c4d65bd6fac3325
 
+Nahrávky písmen Křížovky bez slova „písmeno“ (#226, letter-*.mp3 v obou
+jazycích) nahrazují věty „Písmeno …“ / „The letter …“ výše. Stejné hlasy
+jazyků, model eleven_v3, flow 6sYLZ2rc2neitkJoCdzQ: česky jedna generace
+TAAQNZrhgSU5DJdOMW4S rozstříhaná v tichu, anglicky každé písmeno zvlášť
+(generace A x7LfauCcvyb2wM1GMYaM, B 4k7UNx47hGo6zMOOblsP, C
+WY37Rdeuh5YCY9QwTiNU, D p8jU88wSevYDwZDMSA4j, E cGV05K9ptrMWlkeAmuNz, F
+pjMK4F9p9TVXqkqvx5pq, G hcXYOEH3Dbk8FDGtgvGZ, H VjerA7Mm83hTgAr2CZfV, I
+XIeSeU7wT5wSXMKqB9zO, K fWaqHLULhSqszHLcwx1I, L totcE4eqMVlaQnlSkWZY, M
+T7Uv0UHbxI2iXJ0zFiqo, N H8DyY6A1TvkM8QkWehr0, O OooD86j76sgOjivFsSla, P
+aPRr3Fw79qr1RuJ5rBZG, R Ya8EKUn4JAmhwkGloUuX, S jdA7XevKJ0mbamegkMWL, T
+2H7cNqappCj0YZTnFnWh, U l2JU4QVwpMjEJdD4528D, X uIdkZ9Tvbo7UogCxxVLi),
+oříznuté v tichu. Otisky SHA-256 zdrojů:
+  voice-cs-letters: 6b3273f3391c6e9fce5ad3e9cfdb84f9720c457f6dd1a6e062e8b317d9cb0675
+  voice-en-letters (zdroje A–X spojené za sebou): 9f07c04d36775272f58e0fd1a0445ad35f8e8564fc049529435b0e1c5f7329a0
+
 Testovací omalovánka (src/games/coloring/pictures/house.svg, domeček, strom
 a slunce) je vlastní dílo vytvořené pro tuto hru, bez cizích zdrojů.
 
