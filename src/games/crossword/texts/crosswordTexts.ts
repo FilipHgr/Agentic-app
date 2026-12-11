@@ -2,8 +2,8 @@
  * Texty hry Křížovka (#220) v souborech podle kódu jazyka (`cs.ts`). Na
  * herní obrazovce žádný text není (hra je pro děti, které nečtou), jen
  * název v menu a věty hlasu (`public/voice/<jazyk>/crossword/<věta>.mp3`).
- * Každý jazyk má vlastní křížovku, proto má slova a písmena jen své
- * křížovky; úplnost hlídají testy (`crosswordMenu.test.ts`).
+ * Každý jazyk má vlastní křížovky, proto má slova a písmena jen svých
+ * křížovek; úplnost hlídají testy (`crosswordMenu.test.ts`).
  */
 
 import { currentLanguage } from '../../../shared/texts/languages';

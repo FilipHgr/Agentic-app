@@ -1,3 +1,4 @@
+import { languageLetters } from '../../../src/games/crossword/logic/crosswordPuzzle';
 import {
   LETTER_TEMPLATES,
   LETTER_TEMPLATE_ALPHABET,
@@ -26,10 +27,14 @@ export interface LetterSample {
   readonly label: string;
 }
 
-/** Písmena křížovek (#222 AC3 a). */
+/**
+ * Písmena křížovek (#222 AC3 a): všechna písmena všech křížovek jazyka
+ * (#225 AC7), přímo ze seznamu křížovek, aby nové křížovky měření samy
+ * rozšířily.
+ */
 export const CROSSWORD_LETTERS: Readonly<Record<'cs' | 'en', readonly string[]>> = {
-  cs: ['D', 'U', 'H', 'A', 'K', 'O', 'L', 'R', 'Y', 'B', 'T'],
-  en: ['C', 'A', 'T', 'H', 'K', 'I', 'E', 'G'],
+  cs: languageLetters('cs'),
+  en: languageLetters('en'),
 };
 
 function decodeStrokes(code: string): Stroke[] {

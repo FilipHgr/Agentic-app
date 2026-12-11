@@ -38,7 +38,7 @@ describe('#220 AC5: za každé slovo jedna hvězdička', () => {
     }
   });
 
-  it('hvězdičky se sbírají dál i v opakované křížovce', () => {
+  it('hvězdičky se sbírají dál i v další křížovce', () => {
     const test = openCrossword();
     solvePuzzle(test);
     playWords(test, 2);

@@ -9,7 +9,7 @@ import type {
   CrosswordScreenLayout,
   Rect,
 } from '../../../src/games/crossword/logic/crosswordLayout';
-import { crosswordFor } from '../../../src/games/crossword/logic/crosswordPuzzle';
+import { crosswordsFor } from '../../../src/games/crossword/logic/crosswordPuzzle';
 import type { CrosswordPuzzle } from '../../../src/games/crossword/logic/crosswordPuzzle';
 import { homeButtonFor } from '../../../src/shared/logic/homeButton';
 import { gameAreaFor } from '../../../src/shared/logic/viewportLayout';
@@ -37,8 +37,8 @@ import type { Box, TestWindow } from '../../shared/viewportFixtures';
 /**
  * Testy k #220 AC7 (a AC1 pro tvar křížovky na obrazovce) a #222 AC1, AC2:
  * rozložení Křížovky na iPadu na šířku a na telefonu na šířku i na výšku,
- * ve všech oknech testů rozložení, pro obě křížovky (cs 6 sloupců, en
- * 5 sloupců). Pravidla se ověřují v cyklu (jeden test na pravidlo), popis
+ * ve všech oknech testů rozložení, pro všechny křížovky obou jazyků
+ * (#225 AC5: 4 na jazyk, nejširší 6 sloupců, nejužší 5). Pravidla se ověřují v cyklu (jeden test na pravidlo), popis
  * případu je v `expect`:
  * - velký obrázek slova a domeček aspoň 64 × 64 px,
  * - mezi dotykovými plochami aspoň 8 px,
@@ -141,19 +141,30 @@ interface Screen {
 }
 
 const SCREENS: readonly Screen[] = DEVICE_WINDOWS.flatMap((window) =>
-  LANGUAGES.map((language) => {
-    const puzzle = crosswordFor(language);
-    const area = gameAreaFor(viewportOf(window), CROSSWORD_GAME_AREA_FIT);
-    return {
-      label: `${window.name}, ${language}`,
-      window,
-      language,
-      area,
-      puzzle,
-      layout: layoutCrosswordScreen(area, puzzle),
-    };
-  }),
+  LANGUAGES.flatMap((language) =>
+    crosswordsFor(language).map((puzzle) => {
+      const area = gameAreaFor(viewportOf(window), CROSSWORD_GAME_AREA_FIT);
+      return {
+        label: `${window.name}, ${language} ${puzzle.secretWord.toUpperCase()}`,
+        window,
+        language,
+        area,
+        puzzle,
+        layout: layoutCrosswordScreen(area, puzzle),
+      };
+    }),
+  ),
 );
+
+/**
+ * Klíč tabulky `CELL_PX_220`: #220 měřilo křížovku DORT (cs, 6 sloupců)
+ * a CAKE (en, 5 sloupců). Křížovky z #225 (taky 5 nebo 6 sloupců a 4
+ * řádky) se porovnají se změřenou křížovkou stejné šířky.
+ */
+function sizeKeyOf(screen: Screen): string {
+  const measured = screen.puzzle.columns === 6 ? 'cs' : 'en';
+  return `${screen.window.name}|${measured}`;
+}
 
 function cssOf(rect: Rect, area: GameArea): Box {
   return {
@@ -357,7 +368,7 @@ describe('#222 AC1: nabídka dlaždic zmizí a křížovka se zvětší', () => 
 
   it('políčka jsou v každém okně aspoň o 20 % větší než v #220 (na telefonu na výšku aspoň stejná) a aspoň 44 px', () => {
     for (const screen of SCREENS) {
-      const before = CELL_PX_220[`${screen.window.name}|${screen.language}`];
+      const before = CELL_PX_220[sizeKeyOf(screen)];
       expect(before, `${screen.label}: velikost z #220 je v tabulce`).toBeDefined();
       // Na telefonu na výšku se +20 % s obrázky řádků vlevo do šířky nevejde
       // (vlastník povolil aspoň stejnou velikost jako v #220).
@@ -375,7 +386,7 @@ describe('#222 AC1: nabídka dlaždic zmizí a křížovka se zvětší', () => 
   });
 
   it('tabulka velikostí z #220 pokrývá každé okno testů rozložení a oba jazyky', () => {
-    const keys = SCREENS.map((screen) => `${screen.window.name}|${screen.language}`);
+    const keys = SCREENS.map(sizeKeyOf);
     for (const key of keys) {
       expect(Object.keys(CELL_PX_220), key).toContain(key);
     }

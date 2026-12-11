@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { acceptsLetter } from '../../../src/shared/logic/letterRecognition';
 import { CLEAN_LETTERS } from './cleanLetterShapes';
+import { CROSSWORD_LETTERS } from './letterSamples';
 
 /**
  * Test k #222 AC2 a AC3: čistě napsaná velká písmena křížovek (rovné čáry
@@ -15,4 +16,11 @@ describe('#222 čistě napsaná písmena', () => {
       expect(acceptsLetter(strokes, name.charAt(0)), name).toBe(true);
     }
   }, 60_000);
+
+  it('čistě napsaná předloha je pro každé písmeno všech křížovek obou jazyků (#225 AC7)', () => {
+    const covered = new Set(Object.keys(CLEAN_LETTERS).map((name) => name.charAt(0)));
+    for (const letter of [...CROSSWORD_LETTERS.cs, ...CROSSWORD_LETTERS.en]) {
+      expect(covered.has(letter), letter).toBe(true);
+    }
+  });
 });

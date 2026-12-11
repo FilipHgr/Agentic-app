@@ -64,7 +64,11 @@ const FIXED_VOICES: Readonly<Record<string, { voiceId: string; modelId: string }
 /** Limity nahrávek z #50 AC5. */
 const MAX_BITRATE_KBPS = 64;
 const MAX_RECORDING_BYTES = 150 * 1024;
-const MAX_TOTAL_BYTES = 1024 * 1024;
+/**
+ * Součet nahrávek jazyka: z #50 1 MB, od #225 1,5 MB (4 křížovky na jazyk;
+ * Křížovka stahuje nahrávky jen křížovky na řadě).
+ */
+const MAX_TOTAL_BYTES = 1.5 * 1024 * 1024;
 
 /** Angličtina; dvojí převod jen dokud typ `Language` angličtinu nezná. */
 const ENGLISH = 'en' as string as Language;
@@ -374,7 +378,7 @@ describe('#138 AC4: anglické nahrávky splní limity z #50', () => {
     expect(problems).toEqual([]);
   });
 
-  it('anglické nahrávky mají dohromady nejvýš 1 MB', () => {
+  it('anglické nahrávky mají dohromady nejvýš 1,5 MB', () => {
     const total = Object.values(recordingsOf('en')).reduce((sum, bytes) => sum + bytes.length, 0);
     expect(total).toBeGreaterThan(0);
     expect(total).toBeLessThanOrEqual(MAX_TOTAL_BYTES);

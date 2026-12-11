@@ -1,14 +1,15 @@
 /**
  * Hlas Křížovky (#220) přes Web Audio ve společném zvukovém kontextu stránky
- * (`sharedAudio.ts`), který odemklo ťuknutí v menu. Všech 14–17 krátkých
- * nahrávek v jazyce zvoleném v menu se stáhne po otevření hry. Věta
+ * (`sharedAudio.ts`), který odemklo ťuknutí v menu. Krátké nahrávky
+ * křížovky na řadě (asi 15–18) v jazyce zvoleném v menu se stáhnou hned,
+ * jak je hra ohlásí (`prepare`), další křížovky až s ní (#225). Věta
  * nezazní a `play` vrátí `false`, dokud Safari zvuk nepovolil; diktát pak
  * zazní po dotyku dítěte (#216). Nahrávka, která se nestáhla, je ticho
  * a `onEnded` přijde hned. Dvě věty nikdy nehrají přes sebe.
  */
 
 import { isSharedAudioUnlocked, sharedAudioContext } from '../../../shared/audio/sharedAudio';
-import { crosswordLineIds, crosswordVoiceUrl } from '../logic/crosswordLines';
+import { crosswordVoiceUrl } from '../logic/crosswordLines';
 import type { CrosswordLineId } from '../logic/crosswordLines';
 import type { Language } from '../../../shared/texts/languages';
 import type { CrosswordVoice } from '../logic/crosswordSession';
@@ -16,6 +17,8 @@ import type { CrosswordVoice } from '../logic/crosswordSession';
 type Loading = Promise<AudioBuffer | null>;
 
 export interface CrosswordVoicePlayer extends CrosswordVoice {
+  /** Věty křížovky na řadě: stáhnou se dopředu, aby hlas mluvil bez čekání. */
+  prepare(lines: readonly CrosswordLineId[]): void;
   /** Hra skončila: hlas ztichne a nic dalšího nezazní. */
   destroy(): void;
 }
@@ -34,6 +37,8 @@ export function createCrosswordVoicePlayer(
   /** Číslo poslední žádosti; starší (přerušená) věta už nic neohlásí. */
   let request = 0;
   let destroyed = false;
+  /** Věty křížovky na řadě, které se stahují dopředu. */
+  let wanted: readonly CrosswordLineId[] = [];
 
   const load = (line: CrosswordLineId): Loading => {
     const known = loads.get(line);
@@ -100,16 +105,19 @@ export function createCrosswordVoicePlayer(
     }
   };
 
-  // Krátké nahrávky se stáhnou hned po otevření hry (nebo po odemčení zvuku),
-  // aby hlas mluvil bez čekání.
+  // Krátké nahrávky křížovky na řadě se stáhnou hned (nebo po odemčení
+  // zvuku), aby hlas mluvil bez čekání.
   const loadAll = (): void => {
-    for (const line of crosswordLineIds(language)) {
+    for (const line of wanted) {
       void load(line);
     }
   };
-  loadAll();
 
   return {
+    prepare: (lines) => {
+      wanted = lines;
+      loadAll();
+    },
     play: (line, onEnded) => {
       if (destroyed || !isSharedAudioUnlocked()) {
         return false;

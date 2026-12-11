@@ -5,10 +5,15 @@ import { GAMES, GAME_METAS } from '../../../src/gameList';
 import {
   crosswordLineIds,
   letterLine,
+  puzzleLineIds,
   spokenLine,
   wordLine,
 } from '../../../src/games/crossword/logic/crosswordLines';
-import { crosswordFor, puzzleLetters } from '../../../src/games/crossword/logic/crosswordPuzzle';
+import {
+  crosswordFor,
+  crosswordsFor,
+  puzzleLetters,
+} from '../../../src/games/crossword/logic/crosswordPuzzle';
 import { CROSSWORD_META } from '../../../src/games/crossword/meta';
 import { crosswordTexts } from '../../../src/games/crossword/texts/crosswordTexts';
 import { createMenu } from '../../../src/menu/logic/menu';
@@ -163,8 +168,8 @@ describe('#220 AC1: texty hry', () => {
 });
 
 describe('#220 AC3, AC6: co hlas říká', () => {
-  it('česky má hlas úvodní větu, 4 slova, tajenku DORT a 11 písmen (17 vět)', () => {
-    expect([...crosswordLineIds('cs')].sort()).toEqual(
+  it('česky má hlas v křížovce DORT úvodní větu, 4 slova, tajenku a 11 písmen (17 vět)', () => {
+    expect([...puzzleLineIds(crosswordFor('cs'))].sort()).toEqual(
       [
         'intro',
         ...['duha', 'kolo', 'ryba', 'auto', 'dort'].map((word) => `word-${word}`),
@@ -173,8 +178,8 @@ describe('#220 AC3, AC6: co hlas říká', () => {
     );
   });
 
-  it('anglicky má hlas úvodní větu, 4 slova, tajenku CAKE a 8 písmen (14 vět)', () => {
-    expect([...crosswordLineIds('en')].sort()).toEqual(
+  it('anglicky má hlas v křížovce CAKE úvodní větu, 4 slova, tajenku a 8 písmen (14 vět)', () => {
+    expect([...puzzleLineIds(crosswordFor('en'))].sort()).toEqual(
       [
         'intro',
         ...['cat', 'hat', 'kite', 'egg', 'cake'].map((word) => `word-${word}`),
@@ -183,25 +188,45 @@ describe('#220 AC3, AC6: co hlas říká', () => {
     );
   });
 
-  it('každé písmeno, slovo i tajenka křížovky jazyka má svou větu', () => {
+  it('každé písmeno, slovo i tajenka všech křížovek jazyka má svou větu (#225 AC6)', () => {
     for (const language of LANGUAGES) {
-      const puzzle = crosswordFor(language);
       const ids = crosswordLineIds(language);
-      for (const letter of puzzleLetters(puzzle)) {
-        expect(ids, `${language} ${letter}`).toContain(letterLine(letter));
+      for (const puzzle of crosswordsFor(language)) {
+        const label = `${language} ${puzzle.secretWord}`;
+        for (const letter of puzzleLetters(puzzle)) {
+          expect(ids, `${label}: ${letter}`).toContain(letterLine(letter));
+        }
+        for (const row of puzzle.rows) {
+          expect(ids, `${label}: ${row.word}`).toContain(wordLine(row.word));
+        }
+        expect(ids, `${label}: tajenka`).toContain(wordLine(puzzle.secretWord));
+        expect(puzzleLineIds(puzzle), label).toContain('intro');
       }
-      for (const row of puzzle.rows) {
-        expect(ids, `${language} ${row.word}`).toContain(wordLine(row.word));
-      }
-      expect(ids, `${language} tajenka`).toContain(wordLine(puzzle.secretWord));
     }
   });
 
-  it('věta slova je to slovo: „duha“, „ryba“, „dort“, anglicky „cat“, „cake“', () => {
+  it('se 4 křížovkami má hlas česky i anglicky 41 vět: úvod, 20 slov a 20 písmen (#225 AC6)', () => {
     for (const language of LANGUAGES) {
-      const puzzle = crosswordFor(language);
-      for (const word of [...puzzle.rows.map((row) => row.word), puzzle.secretWord]) {
-        expect(plain(spokenLine(wordLine(word), language)), `${language} ${word}`).toBe(word);
+      const ids = crosswordLineIds(language);
+      expect(new Set(ids).size, language).toBe(ids.length);
+      expect(
+        ids.filter((id) => id.startsWith('word-')),
+        language,
+      ).toHaveLength(20);
+      expect(
+        ids.filter((id) => id.startsWith('letter-')),
+        language,
+      ).toHaveLength(20);
+      expect(ids, language).toHaveLength(41);
+    }
+  });
+
+  it('věta slova je to slovo: „duha“, „ryba“, „dort“, „slon“, anglicky „cat“, „cake“, „fish“', () => {
+    for (const language of LANGUAGES) {
+      for (const puzzle of crosswordsFor(language)) {
+        for (const word of [...puzzle.rows.map((row) => row.word), puzzle.secretWord]) {
+          expect(plain(spokenLine(wordLine(word), language)), `${language} ${word}`).toBe(word);
+        }
       }
     }
   });
@@ -212,6 +237,13 @@ describe('#220 AC3, AC6: co hlas říká', () => {
     expect(plain(spokenLine(letterLine('Y'), 'cs'))).toBe('písmeno ypsilon');
     expect(plain(spokenLine(letterLine('K'), 'en'))).toBe('the letter kay');
     expect(plain(spokenLine(letterLine('G'), 'en'))).toBe('the letter gee');
+  });
+
+  it('nová písmena #225 mají název: česky „písmeno es“, „písmeno zet“, anglicky „the letter eff“, „the letter ex“', () => {
+    expect(plain(spokenLine(letterLine('S'), 'cs'))).toBe('písmeno es');
+    expect(plain(spokenLine(letterLine('Z'), 'cs'))).toBe('písmeno zet');
+    expect(plain(spokenLine(letterLine('F'), 'en'))).toBe('the letter eff');
+    expect(plain(spokenLine(letterLine('X'), 'en'))).toBe('the letter ex');
   });
 
   it('názvy písmen jazyka se navzájem liší a žádná věta není prázdná', () => {

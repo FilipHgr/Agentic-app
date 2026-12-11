@@ -9,7 +9,8 @@ import { LANGUAGES } from '../../../src/shared/texts/languages';
 import type { Language } from '../../../src/shared/texts/languages';
 
 /**
- * Testy k #220 AC1 (bez hry): sada křížovek.
+ * Testy k #220 AC1 (bez hry): první křížovka jazyka (`crosswordFor(jazyk)`).
+ * Další křížovky a jejich střídání (#225) hlídá `crosswordRotation.test.ts`.
  *
  * Každý jazyk má vlastní křížovku (rozhodnutí v issue):
  * - česky 4 řádky DUHA, KOLO, RYBA, AUTO s tajenkou DORT (D 1. písmeno
@@ -130,9 +131,16 @@ describe('#220 AC1: křížovka podle jazyka', () => {
     }
   });
 
-  it('obrázků je 9: osm slov obou jazyků a dort, každý jednou', () => {
+  it('obrázků je 37: slova a tajenky všech křížovek obou jazyků (#225), každý jednou', () => {
+    expect(new Set(CROSSWORD_PICTURES).size).toBe(CROSSWORD_PICTURES.length);
     expect([...CROSSWORD_PICTURES].sort()).toEqual(
-      ['duha', 'kolo', 'ryba', 'auto', 'cat', 'hat', 'kite', 'egg', 'cake'].sort(),
+      [
+        ...['duha', 'kolo', 'ryba', 'auto', 'cat', 'hat', 'kite', 'egg', 'cake'],
+        ...['osel', 'lampa', 'okno', 'nos', 'slon', 'mrkev', 'robot', 'lama', 'koza', 'mrak'],
+        ...['lev', 'piano', 'sova', 'tygr', 'list'],
+        ...['frog', 'pig', 'sun', 'hen', 'ball', 'bed', 'apple', 'bear'],
+        ...['mouse', 'dog', 'fox', 'nest', 'moon'],
+      ].sort(),
     );
   });
 

@@ -28,9 +28,12 @@
  * Tah i ťuknutí na obrázek odpočet zastaví, rozběhne se až po hlasu.
  *
  * Tajenka (AC5): po 4. slově hlas nadiktuje tajenku po písmenech a řekne
- * celé slovo, ukáže se dort. Po 3 s nebo ťuknutí začne stejná křížovka
- * znovu. Po 10. hvězdičce Rudy, melodie s konfetami a karta s mapou; když
- * 10. hvězdička padne na poslední slovo, přijdou až po tajence.
+ * celé slovo, ukáže se obrázek tajenky. Po 3 s nebo ťuknutí začne další
+ * křížovka jazyka, po poslední znovu první (#225 AC3). Která je na řadě,
+ * se uloží hned po vyluštění (po 4. slově), takže po znovuotevření hra
+ * začne další křížovkou od začátku (#225 AC4). Po 10. hvězdičce Rudy,
+ * melodie s konfetami a karta s mapou; když 10. hvězdička padne na
+ * poslední slovo, přijdou až po tajence a další křížovka až po nich.
  *
  * Okrajové případy (AC6, #222 AC6, AC7): dotyk mimo čekání na písmeno nic
  * nedělá ani nekreslí, při víc prstech naráz se počítá jen první, začátek
@@ -50,10 +53,16 @@ import { openMapProgress } from '../../../shared/storage/mapProgressStorage';
 import type { Stroke, StrokePoint } from '../../../shared/logic/strokes';
 import { INCOMPLETE_WAIT_MS, RECOGNITION_DELAY_MS } from '../../../shared/logic/writingBox';
 import type { Language } from '../../../shared/texts/languages';
-import { loadProgress, saveProgress } from '../storage/progressStorage';
+import {
+  loadProgress,
+  loadPuzzleIndex,
+  saveProgress,
+  savePuzzleIndex,
+} from '../storage/progressStorage';
 import { letterLine, wordLine } from './crosswordLines';
 import type { CrosswordLineId } from './crosswordLines';
-import { crosswordFor } from './crosswordPuzzle';
+import { nextPuzzleIndex } from './crosswordOrder';
+import { crosswordFor, crosswordsFor } from './crosswordPuzzle';
 import type { CrosswordLetter, CrosswordPuzzle, CrosswordRow } from './crosswordPuzzle';
 import type { CrosswordSoundName } from './crosswordSounds';
 
@@ -62,7 +71,7 @@ export type { MapTapOutcome } from '../../../shared/logic/mapCardFlow';
 
 /** Po kolika ms bez dotyku hlas sám zopakuje slovo a písmeno (AC3). */
 export const IDLE_REPEAT_MS = 10_000;
-/** Jak dlouho je vidět dort, než začne křížovka znovu (AC5). */
+/** Jak dlouho je vidět obrázek tajenky, než začne další křížovka (AC5, #225 AC3). */
 export const SECRET_HOLD_MS = 3000;
 /** Pauza po dozněném slově, než začne další řádek nebo tajenka. */
 export const WORD_PAUSE_MS = 400;
@@ -87,7 +96,7 @@ export const ACCEPT_ANY_AFTER_REJECTIONS = 4;
 
 /**
  * Co hra právě dělá: čeká na písmeno, dozní hotové slovo, diktuje
- * tajenku, ukazuje dort, slaví (Rudy), konfety s mapou, nebo skončila.
+ * tajenku, ukazuje obrázek tajenky, slaví (Rudy), konfety s mapou, nebo skončila.
  */
 export type CrosswordPhase =
   'waiting' | 'wordDone' | 'secret' | 'secretShown' | 'celebrating' | 'confetti' | 'left';
@@ -101,12 +110,12 @@ export type TouchTarget =
   | { readonly kind: 'picture' }
   | { readonly kind: 'elsewhere' };
 
-/** Jak hra dotyk přijala: prst píše, zopakoval diktát, začal křížovku znovu, nebo nic. */
+/** Jak hra dotyk přijala: prst píše, zopakoval diktát, začal další křížovku, nebo nic. */
 export type TouchOutcome = 'writing' | 'repeated' | 'restarted' | 'ignored';
 
 /** Co se ve hře změnilo; scéna to nakreslí. */
 export type CrosswordChange =
-  /** Křížovka začala s prázdnými políčky (i při otevření hry). */
+  /** Křížovka (`puzzle()`, i jiná než předtím) začala s prázdnými políčky (i při otevření hry). */
   | { readonly kind: 'puzzleStarted' }
   | { readonly kind: 'rowStarted'; readonly row: number }
   /** Hlas říká slovo aktuálního řádku (velký obrázek se nadechne). */
@@ -187,9 +196,12 @@ export interface CrosswordRecognizer {
 }
 
 export interface CrosswordSessionOptions {
-  /** Jazyk hry: podle něj křížovka a hlas. */
+  /** Jazyk hry: podle něj křížovky a hlas. */
   readonly language: Language;
-  /** Úložiště hry aktivního profilu; bez něj se hvězdičky pamatují jen v paměti. */
+  /**
+   * Úložiště hry aktivního profilu; bez něj se hvězdičky a křížovka na
+   * řadě pamatují jen v paměti.
+   */
   readonly storage?: KeyValueStorage | undefined;
   /**
    * Rozpoznávání písmen; vrátí `null`, dokud se vzory nenačtou (pak se
@@ -209,6 +221,7 @@ export interface CrosswordSessionOptions {
 export interface CrosswordSession {
   /** Začne křížovku (úvodní věta, pak slovo a písmeno 1. řádku). */
   start(): void;
+  /** Křížovka, která se právě luští. */
   puzzle(): CrosswordPuzzle;
   /** Aktuální (zvýrazněný) řádek od 0. */
   row(): number;
@@ -261,7 +274,9 @@ function emptyGrid(puzzle: CrosswordPuzzle): Array<Array<CrosswordLetter | null>
 
 export function createCrosswordSession(options: CrosswordSessionOptions): CrosswordSession {
   const { storage, voice, sounds, timers } = options;
-  const puzzle = crosswordFor(options.language);
+  const puzzleCount = crosswordsFor(options.language).length;
+  let puzzleIndex = loadPuzzleIndex(storage, puzzleCount);
+  let puzzle = crosswordFor(options.language, puzzleIndex);
   let progress: StarProgress = loadProgress(storage);
   let phase: CrosswordPhase = 'waiting';
   let started = false;
@@ -449,6 +464,13 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     startRow(0);
   };
 
+  /** Po tajence: na řadě je další křížovka, po poslední znovu první (#225 AC3). */
+  const startNextPuzzle = (): void => {
+    puzzleIndex = nextPuzzleIndex(puzzleIndex, puzzleCount);
+    puzzle = crosswordFor(options.language, puzzleIndex);
+    startPuzzle();
+  };
+
   /** Hvězdičky doletěly do mapy (nebo se karta neukázala): řada je prázdná. */
   const landStars = (): void => {
     progress = createStarProgress();
@@ -460,7 +482,7 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
   const continueAfterCelebration = (): void => {
     rowCompleted = false;
     if (afterCelebration === 'newPuzzle') {
-      startPuzzle();
+      startNextPuzzle();
     } else {
       startRow(rowIndex + 1);
     }
@@ -538,7 +560,7 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     }
   };
 
-  /** Dort zmizel (po 3 s nebo ťuknutím): oslava, nebo rovnou nová křížovka. */
+  /** Obrázek tajenky zmizel (po 3 s nebo ťuknutím): oslava, nebo rovnou další křížovka. */
   const endSecret = (): void => {
     if (phase !== 'secretShown') {
       return;
@@ -547,7 +569,7 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     if (rowCompleted) {
       celebrate('newPuzzle');
     } else {
-      startPuzzle();
+      startNextPuzzle();
     }
   };
 
@@ -558,7 +580,7 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     schedule(SECRET_HOLD_MS, endSecret);
   };
 
-  /** Hlas řekne písmeno tajenky `index`, pak další; po posledním celé slovo a dort. */
+  /** Hlas řekne písmeno tajenky `index`, pak další; po posledním celé slovo a obrázek. */
   const saySecretLetter = (index: number): void => {
     if (phase !== 'secret') {
       return;
@@ -577,6 +599,8 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
 
   const startSecret = (): void => {
     clearPending();
+    // Křížovka je vyluštěná: po znovuotevření hry začne další (#225 AC4).
+    savePuzzleIndex(storage, nextPuzzleIndex(puzzleIndex, puzzleCount));
     phase = 'secret';
     notify({ kind: 'secretStarted' });
     saySecretLetter(0);

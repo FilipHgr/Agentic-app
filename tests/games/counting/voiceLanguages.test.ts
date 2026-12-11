@@ -80,7 +80,11 @@ const SHA256_BEFORE_MOVE: Record<GuideLineId, string> = {
 /** Limity nahrávek z #50 AC5. */
 const MAX_BITRATE_KBPS = 64;
 const MAX_RECORDING_BYTES = 150 * 1024;
-const MAX_TOTAL_BYTES = 1024 * 1024;
+/**
+ * Součet nahrávek jazyka: z #50 1 MB, od #225 1,5 MB (4 křížovky na jazyk;
+ * Křížovka stahuje nahrávky jen křížovky na řadě).
+ */
+const MAX_TOTAL_BYTES = 1.5 * 1024 * 1024;
 
 /** Nahrávka průvodce Autobusu (#207); seznam jejích vět hlídá `tests/games/bus/busGuideRecordings.test.ts`. */
 function isBusGuideRecording(path: string): boolean {
@@ -95,6 +99,11 @@ function isHedgehogRecording(path: string): boolean {
 /** Hlas Písmenek (#214); seznam jeho vět hlídá `tests/games/letters/lettersAssets.test.ts`. */
 function isLettersRecording(path: string): boolean {
   return /^public\/voice\/[a-z]+\/letters\/[a-z0-9-]+\.mp3$/.test(path);
+}
+
+/** Hlas Křížovky (#220); seznam jeho vět hlídá `tests/games/crossword/crosswordAssets.test.ts`. */
+function isCrosswordRecording(path: string): boolean {
+  return /^public\/voice\/[a-z]+\/crossword\/[a-z0-9-]+\.mp3$/.test(path);
 }
 
 function bytesOfDataUrl(dataUrl: string): Uint8Array {
@@ -263,7 +272,10 @@ describe('#65 AC6: nahrávky jsou po jazycích ve vlastní složce hry', () => {
       Object.keys(RECORDINGS)
         .filter(
           (path) =>
-            !isBusGuideRecording(path) && !isHedgehogRecording(path) && !isLettersRecording(path),
+            !isBusGuideRecording(path) &&
+            !isHedgehogRecording(path) &&
+            !isLettersRecording(path) &&
+            !isCrosswordRecording(path),
         )
         .sort(),
     ).toEqual(expected);
@@ -302,7 +314,7 @@ describe('#65 AC6: kontroly mp3 z #50 platí pro nahrávky všech jazyků', () =
   }
 
   for (const language of LANGUAGES) {
-    it(`nahrávky jazyka ${language} mají dohromady nejvýš 1 MB`, () => {
+    it(`nahrávky jazyka ${language} mají dohromady nejvýš 1,5 MB`, () => {
       const total = Object.entries(RECORDINGS)
         .filter(([path]) => path.startsWith(`public/voice/${language}/`))
         .reduce((sum, [, bytes]) => sum + bytes.byteLength, 0);

@@ -1,4 +1,4 @@
-/** Anglické texty hry Křížovka (#220): slova křížovky a názvy písmen. */
+/** Anglické texty hry Křížovka (#220, #225): slova křížovek a názvy písmen. */
 
 import type { CrosswordTexts } from './crosswordTexts';
 
@@ -12,6 +12,21 @@ export default {
       kite: 'Kite.',
       egg: 'Egg.',
       cake: 'Cake.',
+      frog: 'Frog.',
+      pig: 'Pig.',
+      sun: 'Sun.',
+      hen: 'Hen.',
+      fish: 'Fish.',
+      ball: 'Ball.',
+      bed: 'Bed.',
+      apple: 'Apple.',
+      robot: 'Robot.',
+      bear: 'Bear.',
+      mouse: 'Mouse.',
+      dog: 'Dog.',
+      fox: 'Fox.',
+      nest: 'Nest.',
+      moon: 'Moon.',
     },
     letters: {
       C: 'The letter cee.',
@@ -22,6 +37,18 @@ export default {
       I: 'The letter eye.',
       E: 'The letter ee.',
       G: 'The letter gee.',
+      F: 'The letter eff.',
+      R: 'The letter ar.',
+      O: 'The letter oh.',
+      P: 'The letter pee.',
+      S: 'The letter ess.',
+      U: 'The letter you.',
+      N: 'The letter en.',
+      B: 'The letter bee.',
+      L: 'The letter el.',
+      D: 'The letter dee.',
+      M: 'The letter em.',
+      X: 'The letter ex.',
     },
   },
 } satisfies CrosswordTexts;

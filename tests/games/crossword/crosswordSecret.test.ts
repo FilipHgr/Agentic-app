@@ -22,13 +22,15 @@ import type { TestCrossword } from './crosswordFakes';
 /**
  * Testy k #220 AC5 (tajenka a nová křížovka): po 4. slově se sloupec
  * tajenky rozzáří (změna `secretStarted`), hlas tajenku nadiktuje po
- * písmenech, řekne celé slovo a ukáže se obrázek dortu (změna
- * `secretPictureShown`). Po 3 s nebo po ťuknutí začne stejná křížovka
- * znovu s prázdnými políčky (`puzzleStarted`). Rozzáření a obrázek jako
- * animace jsou ruční kontrola.
+ * písmenech, řekne celé slovo a ukáže se obrázek tajenky (u DORT a CAKE
+ * dort, změna `secretPictureShown`). Po 3 s nebo po ťuknutí začne další
+ * křížovka jazyka s prázdnými políčky (`puzzleStarted`, #225 AC3; dřív
+ * stejná křížovka znovu). Celé střídání a pamatování hlídá
+ * `crosswordRotation.test.ts`. Rozzáření a obrázek jako animace jsou
+ * ruční kontrola.
  *
- * Během diktování tajenky ťuknutí nic nedělá (AC6); restart ťuknutím jde
- * až po ukázání obrázku dortu. Hvězdičky, Rudy a mapa jsou
+ * Během diktování tajenky ťuknutí nic nedělá (AC6); další křížovka
+ * ťuknutím jde až po ukázání obrázku tajenky. Hvězdičky, Rudy a mapa jsou
  * v `crosswordStars.test.ts` a `crosswordMap.test.ts`.
  */
 
@@ -116,7 +118,7 @@ describe('#220 AC5: po 4. slově tajenka', () => {
     expect(test.session.starCount()).toBe(4);
   });
 
-  it('se zamčeným zvukem nebo nenačtenými nahrávkami tajenka doběhne a křížovka začne znovu', () => {
+  it('se zamčeným zvukem nebo nenačtenými nahrávkami tajenka doběhne a začne další křížovka', () => {
     const locked = openCrossword({ lineMs: LINE_MS, audioUnlocked: false });
     solvePuzzle(locked);
     expect(allEmpty(locked)).toBe(true);
@@ -130,8 +132,8 @@ describe('#220 AC5: po 4. slově tajenka', () => {
   });
 });
 
-describe('#220 AC5: po 3 s nebo po ťuknutí stejná křížovka znovu', () => {
-  it('3 s po ukázání dortu začne stejná křížovka s prázdnými políčky, o chvilku dřív ne', () => {
+describe('#220 AC5, #225 AC3: po 3 s nebo po ťuknutí další křížovka', () => {
+  it('3 s po ukázání dortu začne další křížovka s prázdnými políčky, o chvilku dřív ne', () => {
     for (const language of LANGUAGES) {
       const test = openCrossword({ language, lineMs: LINE_MS });
       const puzzle = test.session.puzzle();
@@ -144,7 +146,7 @@ describe('#220 AC5: po 3 s nebo po ťuknutí stejná křížovka znovu', () => {
       expect(puzzlesStarted(test), `${language}: o 1 ms dřív`).toBe(started);
       test.timers.advance(1);
       expect(puzzlesStarted(test), language).toBe(started + 1);
-      expect(test.session.puzzle(), language).toEqual(puzzle);
+      expect(test.session.puzzle(), language).not.toEqual(puzzle);
       expect(allEmpty(test), language).toBe(true);
       expect(test.session.row(), language).toBe(0);
       expect(test.session.cell(), language).toBe(0);
@@ -156,7 +158,7 @@ describe('#220 AC5: po 3 s nebo po ťuknutí stejná křížovka znovu', () => {
     expect(SECRET_HOLD_MS).toBe(3000);
   });
 
-  it('ťuknutí po ukázání dortu hned začne křížovku znovu (kamkoli: obrázek, plocha na psaní, jinam)', () => {
+  it('ťuknutí po ukázání dortu hned začne další křížovku (kamkoli: obrázek, plocha na psaní, jinam)', () => {
     const taps: Array<[string, (test: TestCrossword) => unknown]> = [
       ['jinam', tapElsewhere],
       ['obrázek', tapPicture],
@@ -176,14 +178,14 @@ describe('#220 AC5: po 3 s nebo po ťuknutí stejná křížovka znovu', () => {
     }
   });
 
-  it('nová křížovka začne diktovat 1. slovo a 1. písmeno', () => {
+  it('další křížovka začne diktovat své 1. slovo a 1. písmeno (po DORT „osel“ a O)', () => {
     const test = openCrossword({ lineMs: LINE_MS });
     solvePuzzle(test);
     test.timers.advance(3 * LINE_MS);
-    expect(test.voice.lines().slice(-2)).toEqual([wordLine('duha'), letterLine('D')]);
+    expect(test.voice.lines().slice(-2)).toEqual([wordLine('osel'), letterLine('O')]);
   });
 
-  it('opakovaná křížovka jde vyřešit stejně a dává další hvězdičky', () => {
+  it('další křížovka jde vyřešit stejně a dává další hvězdičky', () => {
     const test = openCrossword({ lineMs: LINE_MS });
     solvePuzzle(test);
     for (let row = 0; row < 2; row += 1) {

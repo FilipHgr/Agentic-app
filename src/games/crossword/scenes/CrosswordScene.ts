@@ -21,7 +21,8 @@ import {
   touchTargetAt,
 } from '../logic/crosswordLayout';
 import type { CrosswordScreenLayout } from '../logic/crosswordLayout';
-import { crosswordFor } from '../logic/crosswordPuzzle';
+import { puzzleLineIds } from '../logic/crosswordLines';
+import { crosswordFor, languagePictures } from '../logic/crosswordPuzzle';
 import type { CrosswordPicture, CrosswordPuzzle } from '../logic/crosswordPuzzle';
 import { createCrosswordSession } from '../logic/crosswordSession';
 import type {
@@ -58,7 +59,8 @@ const MIN_POINT_DISTANCE_CSS = 3;
  */
 export class CrosswordScene extends Phaser.Scene {
   private session!: CrosswordSession;
-  private readonly puzzle: CrosswordPuzzle = crosswordFor(currentLanguage());
+  /** Křížovka, kterou sezení právě luští (mění se po tajence, #225 AC3). */
+  private puzzle: CrosswordPuzzle = crosswordFor(currentLanguage());
   private gameArea: GameArea = gameAreaFor(undefined, CROSSWORD_GAME_AREA_FIT);
   private layout: CrosswordScreenLayout = this.currentLayout();
   private grid: CrosswordGrid | null = null;
@@ -95,12 +97,12 @@ export class CrosswordScene extends Phaser.Scene {
     super('crossword');
   }
 
-  /** Obrázky slov a symboly cíle map jsou malé, načtou se hned se scénou. */
+  /**
+   * Obrázky slov všech křížovek jazyka (20 obrázků 256 px, celkem asi 75–85 KB) a symboly
+   * cíle map jsou malé, načtou se hned se scénou.
+   */
   preload(): void {
-    loadCrosswordTextures(this, [
-      ...this.puzzle.rows.map((row) => row.picture),
-      this.puzzle.secretPicture,
-    ]);
+    loadCrosswordTextures(this, languagePictures(this.puzzle.language));
     this.progressMap.preload();
   }
 
@@ -125,12 +127,6 @@ export class CrosswordScene extends Phaser.Scene {
     this.voice = createCrosswordVoicePlayer(this.puzzle.language, (callback) => {
       this.time.delayedCall(0, callback);
     });
-    this.layout = this.currentLayout();
-    this.starRow.create();
-    this.ink = new WritingInk(this, this.layout.unitsPerCssPx, this.cellSide());
-    this.listenForTouches();
-    this.loadRecognizer();
-
     this.session = createCrosswordSession({
       language: this.puzzle.language,
       storage: host?.storage,
@@ -150,6 +146,14 @@ export class CrosswordScene extends Phaser.Scene {
       mapProgress: host?.mapProgress,
       onChange: (change) => this.onSessionChange(change),
     });
+    // Sezení ví, která křížovka je na řadě (#225 AC4); podle ní rozložení.
+    this.puzzle = this.session.puzzle();
+    this.voice.prepare(puzzleLineIds(this.puzzle));
+    this.layout = this.currentLayout();
+    this.starRow.create();
+    this.ink = new WritingInk(this, this.layout.unitsPerCssPx, this.cellSide());
+    this.listenForTouches();
+    this.loadRecognizer();
     host?.onLeave(() => this.session.leave());
     host?.setHomeAvailable(true);
     this.starRow.paint();
@@ -221,6 +225,7 @@ export class CrosswordScene extends Phaser.Scene {
       case 'puzzleStarted':
         this.secretLit = false;
         this.grid?.dimSecret();
+        this.showPuzzle();
         break;
       case 'rowStarted':
         this.ink?.clear();
@@ -272,6 +277,23 @@ export class CrosswordScene extends Phaser.Scene {
         this.progressMap.hide();
         break;
     }
+  }
+
+  /**
+   * Po tajence začala další křížovka (#225 AC3): nové rozložení podle jejích
+   * sloupců a stažení jejích vět. Mřížku nakreslí `rowStarted`, které
+   * sezení posílá hned po `puzzleStarted` (ve stejném volání).
+   */
+  private showPuzzle(): void {
+    const puzzle = this.session.puzzle();
+    if (puzzle === this.puzzle) {
+      return;
+    }
+    this.puzzle = puzzle;
+    this.voice.prepare(puzzleLineIds(puzzle));
+    this.layout = this.currentLayout();
+    this.ink?.relayout(this.layout.unitsPerCssPx, this.cellSide(), this.session.ink());
+    this.starRow.redraw();
   }
 
   /** Hvězdička vyletí z posledního políčka hotového slova do řady. */

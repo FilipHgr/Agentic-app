@@ -1,4 +1,4 @@
-/** České texty hry Křížovka (#220): slova křížovky a názvy písmen. */
+/** České texty hry Křížovka (#220, #225): slova křížovek a názvy písmen. */
 
 import type { CrosswordTexts } from './crosswordTexts';
 
@@ -12,6 +12,21 @@ export default {
       ryba: 'Ryba.',
       auto: 'Auto.',
       dort: 'Dort.',
+      osel: 'Osel.',
+      lampa: 'Lampa.',
+      okno: 'Okno.',
+      nos: 'Nos.',
+      slon: 'Slon.',
+      mrkev: 'Mrkev.',
+      robot: 'Robot.',
+      lama: 'Lama.',
+      koza: 'Koza.',
+      mrak: 'Mrak.',
+      lev: 'Lev.',
+      piano: 'Piano.',
+      sova: 'Sova.',
+      tygr: 'Tygr.',
+      list: 'List.',
     },
     letters: {
       D: 'Písmeno dé.',
@@ -25,6 +40,15 @@ export default {
       Y: 'Písmeno ypsilon.',
       B: 'Písmeno bé.',
       T: 'Písmeno té.',
+      S: 'Písmeno es.',
+      N: 'Písmeno en.',
+      E: 'Písmeno é.',
+      M: 'Písmeno em.',
+      P: 'Písmeno pé.',
+      V: 'Písmeno vé.',
+      Z: 'Písmeno zet.',
+      I: 'Písmeno í.',
+      G: 'Písmeno gé.',
     },
   },
 } satisfies CrosswordTexts;

@@ -117,6 +117,25 @@ Zdrojové archy nejsou v repozitáři, otisky SHA-256 zdrojů:
   sheet1: 7910a3f73728f6703d209c52a3c5a91d9d8c058f14d3d9980c1909c1ef874672
   sheet2: cbd90495918b30360665166fed43d6d7b7a63a305723a507555217525e29907b
 
+Obrázky dalších křížovek hry Křížovka (#225, src/games/crossword/pictures/:
+slon.webp, osel.webp, lampa.webp, okno.webp, nos.webp, mrak.webp, mrkev.webp,
+robot.webp, lama.webp, koza.webp, list.webp, lev.webp, piano.webp, sova.webp,
+tygr.webp, frog.webp, pig.webp, sun.webp, hen.webp, bear.webp, ball.webp,
+bed.webp, apple.webp, moon.webp, mouse.webp, dog.webp, fox.webp a nest.webp;
+tajenka FISH používá rybu ryba.webp) jsou vytvořené službou ElevenLabs
+(https://elevenlabs.io), model GPT Image 2.5 (gpt-image-2.5-sunburst; generace
+pěti archů 3 × 2 ZlYjJlkqAwxsozWAoihc, 2gXWpnG6FRrM6uTjnlxa,
+qs6PsYvpgAprhvCWONEq, VtXzbhYykmibNHkLZTY2 a roACYoiPkDsvvLA8OVwR, flow
+d37AwiGN1S0HLZg8BSVK). Použito v rámci komerčního tarifu vlastníka hry,
+stejně jako dlaždice her. Úprava: archy rozřezané na jednotlivé obrázky,
+zmenšené na 256 px a převedené na WebP, mrak tónovaný do modra. Zdrojové archy nejsou v repozitáři,
+otisky SHA-256 zdrojů:
+  sheet3: aa57d57baf114a9aed907c970e672dd1ed672dfc2fc0bb2284089b17ecbdf94f
+  sheet4: 4914b709e5226b3f0b50d9b1393c96e74dfb89cec23d4bdf6f6304135483f078
+  sheet5: d59575d49cf4b334485cdc42f5aac1477319677d533b8f93d70f66b9cb7a781d
+  sheet6: 5b2a0dd9dfcba8bdc7f666604f04dd38fb87bcb386128dbc1589ac1ad85c6de0
+  sheet7: d6a0fe9e35ced2be7012b1850876fe8b49b6b96ff324a7ef55ec07d2370a28a0
+
 Hlas hry Křížovka (public/voice/cs/crossword/ a public/voice/en/crossword/)
 je vytvořený službou ElevenLabs (https://elevenlabs.io) hlasy jazyků:
 česky hlas ID 7JbZPqJGWUfXXBim0T8U (generace b3cThiR87ukOx1SmTy5s),
@@ -128,6 +147,14 @@ na mono 44,1 kHz 64 kb/s. Zdrojové nahrávky nejsou v repozitáři, otisky
 SHA-256 zdrojů:
   voice-cs: 10bec192dc0266cd2ac8d9c58271d8bed4ddd825bb59a261186458d5cf2db084
   voice-en: 9a611079745b0b28557132311122ae6d59b3a71ac74d81a18055c248b3ddf32e
+Slova a písmena dalších křížovek (#225) jsou vytvořená stejnými hlasy jazyků
+a stejným modelem eleven_v3 ve stejném flow 6sYLZ2rc2neitkJoCdzQ: česky
+generace eOnojsV78rTXqnoM1omW, anglicky generace 8XNGYAAozIhilxoqj8qU
+a anglické slovo „Robot“ zvlášť generace eWFfweQrzUqrYyZSFpkZ. Úprava stejná
+jako výše. Otisky SHA-256 zdrojů:
+  voice-cs-2: ffb7ca048d771dd7ddf90b9e2ad5699ba17d7643a6e70aa2d5b766e4524fafe2
+  voice-en-2: fd95d1f4a4d37ebeaf919283445ae3e3fcc8f0c146acb1ac7eda1ddc9fd64e4e
+  voice-en-robot: 4a52862991b3d96b20da4d9ee114ce50c8592475e747b6417c4d65bd6fac3325
 
 Testovací omalovánka (src/games/coloring/pictures/house.svg, domeček, strom
 a slunce) je vlastní dílo vytvořené pro tuto hru, bez cizích zdrojů.
