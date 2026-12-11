@@ -30,10 +30,18 @@
  * Tajenka (AC5): po 4. slově hlas nadiktuje tajenku po písmenech a řekne
  * celé slovo, ukáže se obrázek tajenky. Po 3 s nebo ťuknutí začne další
  * křížovka jazyka, po poslední znovu první (#225 AC3). Která je na řadě,
- * se uloží hned po vyluštění (po 4. slově), takže po znovuotevření hra
- * začne další křížovkou od začátku (#225 AC4). Po 10. hvězdičce Rudy,
+ * se uloží hned po vyluštění (po posledním písmenu 4. slova) a uložený
+ * stav rozdělané křížovky se smaže, takže po znovuotevření hra začne další
+ * křížovkou od začátku (#225 AC4, #227 AC3). Po 10. hvězdičce Rudy,
  * melodie s konfetami a karta s mapou; když 10. hvězdička padne na
  * poslední slovo, přijdou až po tajence a další křížovka až po nich.
+ *
+ * Rozdělaná křížovka (#227): po každém přijatém písmenu, při odchodu
+ * a při schování nebo zavření stránky (`suspend`) se uloží hotové řádky
+ * a písmena rozdělaného řádku. Po znovuotevření hra pokračuje ve stejné
+ * křížovce u políčka, které čeká na další písmeno; hlas řekne slovo
+ * a písmeno bez úvodní věty, jako by řádek pokračoval. Rozepsaný tah
+ * a počítadla nepřijatých zápisů se neukládají, políčko začne bez obrysu.
  *
  * Okrajové případy (AC6, #222 AC6, AC7): dotyk mimo čekání na písmeno nic
  * nedělá ani nekreslí, při víc prstech naráz se počítá jen první, začátek
@@ -56,8 +64,10 @@ import type { Language } from '../../../shared/texts/languages';
 import {
   loadProgress,
   loadPuzzleIndex,
+  loadResume,
   saveProgress,
   savePuzzleIndex,
+  saveResume,
 } from '../storage/progressStorage';
 import { letterLine, wordLine } from './crosswordLines';
 import type { CrosswordLineId } from './crosswordLines';
@@ -115,7 +125,10 @@ export type TouchOutcome = 'writing' | 'repeated' | 'restarted' | 'ignored';
 
 /** Co se ve hře změnilo; scéna to nakreslí. */
 export type CrosswordChange =
-  /** Křížovka (`puzzle()`, i jiná než předtím) začala s prázdnými políčky (i při otevření hry). */
+  /**
+   * Křížovka (`puzzle()`, i jiná než předtím) začala s prázdnými políčky,
+   * nebo při otevření hry s písmeny rozdělané křížovky (#227 AC2).
+   */
   | { readonly kind: 'puzzleStarted' }
   | { readonly kind: 'rowStarted'; readonly row: number }
   /** Hlas říká slovo aktuálního řádku (velký obrázek se nadechne). */
@@ -261,7 +274,12 @@ export interface CrosswordSession {
    * s úvodní větou); jinak nic. Smí se volat často.
    */
   audioReady(): void;
-  /** Odchod z hry: zruší naplánované akce a ztiší hlas i zvuky. */
+  /**
+   * Stránka se schovává nebo zavírá (přepnutí aplikace): uloží rozdělanou
+   * křížovku (#227 AC1). Hra jinak běží dál.
+   */
+  suspend(): void;
+  /** Odchod z hry: uloží rozdělanou křížovku, zruší naplánované akce a ztiší hlas i zvuky. */
   leave(): void;
 }
 
@@ -283,6 +301,8 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
   let rowIndex = 0;
   let cellIndex = 0;
   let filled = emptyGrid(puzzle);
+  /** Kde dítě v křížovce skončilo (#227 AC2); použije se jen při otevření hry. */
+  let resume = loadResume(storage, puzzle, puzzleIndex);
   /** Nepřijaté zápisy v aktuálním políčku (po 2 obrys, po 4 projde cokoli). */
   let rejectedInCell = 0;
   let traceHint: CrosswordLetter | null = null;
@@ -441,11 +461,16 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     speakChain(['intro', wordLine(row.word), letterLine(needed)]);
   };
 
-  const startRow = (row: number): void => {
+  /** Uloží rozdělanou křížovku; u vyluštěné uložený stav smaže (#227 AC1, AC3). */
+  const saveUnfinished = (): void => {
+    saveResume(storage, puzzle, puzzleIndex, filled);
+  };
+
+  const startRow = (row: number, cell = 0): void => {
     clearPending();
     stopIdle();
     rowIndex = row;
-    cellIndex = 0;
+    cellIndex = cell;
     rejectedInCell = 0;
     traceHint = null;
     autoRepeated = false;
@@ -462,6 +487,21 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     filled = emptyGrid(puzzle);
     notify({ kind: 'puzzleStarted' });
     startRow(0);
+  };
+
+  /** Otevření hry: rozdělaná křížovka na stejném místě (#227 AC2), jinak od začátku. */
+  const resumePuzzle = (): void => {
+    const saved = resume;
+    resume = null;
+    if (saved === null) {
+      startPuzzle();
+      return;
+    }
+    filled = saved.filled.map((row) => [...row]);
+    // Řádek pokračuje: hlas řekne slovo a písmeno bez úvodní věty.
+    introDue = !filled.some((row) => row.some((letter) => letter !== null));
+    notify({ kind: 'puzzleStarted' });
+    startRow(saved.row, saved.cell);
   };
 
   /** Po tajence: na řadě je další křížovka, po poslední znovu první (#225 AC3). */
@@ -599,8 +639,6 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
 
   const startSecret = (): void => {
     clearPending();
-    // Křížovka je vyluštěná: po znovuotevření hry začne další (#225 AC4).
-    savePuzzleIndex(storage, nextPuzzleIndex(puzzleIndex, puzzleCount));
     phase = 'secret';
     notify({ kind: 'secretStarted' });
     saySecretLetter(0);
@@ -653,6 +691,13 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     cells[cellIndex] = letter;
     const cell = cellIndex;
     cellIndex += 1;
+    const next = neededLetter();
+    if (next === null && rowIndex >= puzzle.rows.length - 1) {
+      // Křížovka je vyluštěná: po znovuotevření hry začne další (#225 AC4).
+      savePuzzleIndex(storage, nextPuzzleIndex(puzzleIndex, puzzleCount));
+    }
+    // Rozdělaná křížovka se uloží, vyluštěná se smaže (#227 AC1, AC3).
+    saveUnfinished();
     rejectedInCell = 0;
     traceHint = null;
     autoRepeated = false;
@@ -660,7 +705,6 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     introDue = false;
     sounds.play('correct');
     notify({ kind: 'letterPlaced', row: rowIndex, cell, strokes: written });
-    const next = neededLetter();
     if (next === null) {
       finishWord(row);
     } else {
@@ -777,7 +821,7 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
       if (!started && phase !== 'left') {
         started = true;
         prepareCelebrationIfDue();
-        startPuzzle();
+        resumePuzzle();
       }
     },
     puzzle: () => puzzle,
@@ -844,9 +888,17 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
       }
       dictateFirst();
     },
+    suspend: () => {
+      if (started && phase !== 'left') {
+        saveUnfinished();
+      }
+    },
     leave: () => {
       if (phase === 'left') {
         return;
+      }
+      if (started) {
+        saveUnfinished();
       }
       phase = 'left';
       clearPending();

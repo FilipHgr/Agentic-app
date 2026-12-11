@@ -18,8 +18,8 @@ import type { TestCrossword } from './crosswordFakes';
 
 /**
  * Testy k #220 AC5: hvězdičky se pamatují podle profilu jako v Písmenkách
- * (#214). Po zavření hry uprostřed křížovky začne příště stejná křížovka
- * od začátku (prázdná políčka, 1. řádek), hvězdičky zůstanou. Klíče hra
+ * (#214). Po zavření hry uprostřed křížovky pokračuje příště stejná
+ * křížovka na stejném místě (#227), hvězdičky zůstanou. Klíče hra
  * nemá (#212, mimo rozsah).
  */
 
@@ -55,7 +55,7 @@ describe('#220 AC5: hvězdičky se pamatují podle profilu', () => {
     expect(openCrossword({ storage }).session.starCount()).toBe(3);
   });
 
-  it('zavření uprostřed křížovky: příště stejná křížovka od začátku a hvězdičky zůstanou', () => {
+  it('zavření uprostřed křížovky: příště stejná křížovka na stejném místě (#227) a hvězdičky zůstanou', () => {
     for (const language of ['cs', 'en'] as const) {
       const storage = new MemoryStorage();
       const first = openCrossword({ language, storage });
@@ -65,14 +65,14 @@ describe('#220 AC5: hvězdičky se pamatují podle profilu', () => {
 
       const again = openCrossword({ language, storage });
       expect(again.session.puzzle(), language).toEqual(puzzle);
-      expect(allEmpty(again), language).toBe(true);
-      expect(again.session.row(), language).toBe(0);
+      expect(allEmpty(again), language).toBe(false);
+      expect(again.session.row(), language).toBe(2);
       expect(again.session.cell(), language).toBe(0);
       expect(again.session.starCount(), language).toBe(2);
     }
   });
 
-  it('zavření uprostřed slova: rozepsané písmeno se nepamatuje, hvězdička za nedokončené slovo není', () => {
+  it('zavření uprostřed slova: napsaná písmena zůstanou (#227), hvězdička za nedokončené slovo není', () => {
     const storage = new MemoryStorage();
     const first = openCrossword({ storage });
     solveWord(first);
@@ -83,7 +83,8 @@ describe('#220 AC5: hvězdičky se pamatují podle profilu', () => {
     first.session.leave();
 
     const again = openCrossword({ storage });
-    expect(allEmpty(again)).toBe(true);
+    expect(again.session.row()).toBe(1);
+    expect(again.session.cell()).toBe(length - 1);
     expect(again.session.starCount()).toBe(1);
   });
 

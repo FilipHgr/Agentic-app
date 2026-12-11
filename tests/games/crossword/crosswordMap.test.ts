@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { SECRET_HOLD_MS } from '../../../src/games/crossword/logic/crosswordSession';
+import { serializeProgress } from '../../../src/games/crossword/logic/crosswordProgress';
 import { CROSSWORD_META } from '../../../src/games/crossword/meta';
+import { CROSSWORD_PROGRESS_KEY } from '../../../src/games/crossword/storage/progressStorage';
 import { CELEBRATION_TO_MAP_MS } from '../../../src/shared/logic/mapCardFlow';
 import { STARS_LANDED_MS } from '../../../src/shared/logic/mapAnimation';
 import { MAP_SHOW_MS, MAP_STEPS } from '../../../src/shared/logic/progressMap';
@@ -96,11 +98,14 @@ function confettiStarted(game: TestCrossword): boolean {
   return game.changes.some((change) => change.kind === 'confettiStarted');
 }
 
-/** Otevře hru se 6 hvězdičkami (zavřená uprostřed 2. křížovky), takže 10. padne na 4. slovo. */
+/**
+ * Otevře hru se 6 uloženými hvězdičkami na začátku křížovky, takže 10.
+ * padne na 4. slovo. (Zavřená rozdělaná křížovka by pokračovala, #227.)
+ */
 function openWithSixStars(page: ProfileStore): MapCrossword {
-  const first = openOn(page);
-  playWords(first, 6);
-  first.session.leave();
+  page
+    .gameStorage(CROSSWORD_META.id)
+    .setItem(CROSSWORD_PROGRESS_KEY, serializeProgress({ earned: 6 }));
   const game = openOn(page);
   expect(game.session.starCount()).toBe(6);
   expect(allEmpty(game)).toBe(true);

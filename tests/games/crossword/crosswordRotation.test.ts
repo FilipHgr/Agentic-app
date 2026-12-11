@@ -38,8 +38,9 @@ import type { TestCrossword } from './crosswordFakes';
  * - AC3: po tajence (a po její oslavě) přijde další křížovka, po poslední
  *   znovu první,
  * - AC4: která křížovka je na řadě, se pamatuje podle profilu; po
- *   znovuotevření začne od začátku; chybějící, poškozený nebo nesmyslný
- *   záznam znamená první křížovku a hra nikdy nespadne,
+ *   znovuotevření pokračuje tam, kde dítě skončilo (#227, dřív od
+ *   začátku); chybějící, poškozený nebo nesmyslný záznam znamená první
+ *   křížovku a hra nikdy nespadne,
  * - AC5: nejširší křížovka má 6 sloupců (že se vejde do rozložení ve všech
  *   oknech, hlídá `crosswordLayout.test.ts` pro všechny křížovky).
  * Nahrávky a texty všech křížovek (AC6) hlídají `crosswordAssets.test.ts`
@@ -302,7 +303,7 @@ describe('#225 AC4: hra si pamatuje, která křížovka je na řadě', () => {
     expect(secretOf(openCrossword({ storage }).session.puzzle())).toBe('SLON');
   });
 
-  it('zavření uprostřed 2. křížovky: příště zase 2. křížovka od začátku', () => {
+  it('zavření uprostřed 2. křížovky: příště zase 2. křížovka tam, kde dítě skončilo (#227)', () => {
     const storage = new MemoryStorage();
     const first = openCrossword({ storage });
     solvePuzzle(first);
@@ -311,8 +312,9 @@ describe('#225 AC4: hra si pamatuje, která křížovka je na řadě', () => {
     first.session.leave();
     const again = openCrossword({ storage });
     expect(secretOf(again.session.puzzle())).toBe('SLON');
-    expect(allEmpty(again)).toBe(true);
-    expect(again.session.row()).toBe(0);
+    expect(allEmpty(again)).toBe(false);
+    expect(again.session.row()).toBe(2);
+    expect(again.session.cell()).toBe(0);
   });
 
   it('po poslední křížovce se pamatuje znovu první', () => {

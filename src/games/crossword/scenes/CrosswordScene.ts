@@ -93,6 +93,15 @@ export class CrosswordScene extends Phaser.Scene {
   });
   private rudy!: RudyMoments;
 
+  /** Přepnutí aplikace nebo schování stránky uloží rozdělanou křížovku (#227 AC1). */
+  private readonly onVisibilityChange = (): void => {
+    if (document.visibilityState === 'hidden') {
+      this.session.suspend();
+    }
+  };
+  /** Zavíraná nebo obnovovaná stránka uloží rozdělanou křížovku (#227 AC1). */
+  private readonly onPageHide = (): void => this.session.suspend();
+
   constructor() {
     super('crossword');
   }
@@ -119,6 +128,8 @@ export class CrosswordScene extends Phaser.Scene {
       this.ink = null;
       this.game.events.off(Phaser.Core.Events.BLUR, this.cancelTouches, this);
       this.game.events.off(Phaser.Core.Events.HIDDEN, this.cancelTouches, this);
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+      window.removeEventListener('pagehide', this.onPageHide);
     });
 
     const host = this.readHost();
@@ -146,6 +157,9 @@ export class CrosswordScene extends Phaser.Scene {
       mapProgress: host?.mapProgress,
       onChange: (change) => this.onSessionChange(change),
     });
+    // Schování a zavření stránky uloží rozdělanou křížovku (#227 AC1).
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    window.addEventListener('pagehide', this.onPageHide);
     // Sezení ví, která křížovka je na řadě (#225 AC4); podle ní rozložení.
     this.puzzle = this.session.puzzle();
     this.voice.prepare(puzzleLineIds(this.puzzle));
