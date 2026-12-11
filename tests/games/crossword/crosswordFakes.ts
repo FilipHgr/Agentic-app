@@ -277,8 +277,31 @@ export class FakeRecognizer implements CrosswordRecognizer {
   };
 }
 
+/** Kolečko nastavení na stránce (#228): test ho „podrží“ (`hold`), hra se odpojí při odchodu. */
+export class FakeGear {
+  private open: (() => void) | null = null;
+  attached = 0;
+  detached = 0;
+
+  readonly attach = (open: () => void): (() => void) => {
+    this.attached += 1;
+    this.open = open;
+    return () => {
+      this.detached += 1;
+      this.open = null;
+    };
+  };
+
+  /** Rodič podržel kolečko 1 s. */
+  hold(): void {
+    this.open?.();
+  }
+}
+
 export interface TestCrossword {
   readonly session: CrosswordSession;
+  /** Kolečko nastavení na stránce (#228). */
+  readonly gear: FakeGear;
   readonly timers: FakeTimers;
   readonly voice: FakeVoice;
   readonly sounds: FakeSounds;
@@ -307,6 +330,7 @@ export function openCrossword(
   voice.unlocked = options.audioUnlocked ?? true;
   const sounds = new FakeSounds(timers);
   const recognizer = options.recognizer ?? new FakeRecognizer();
+  const gear = new FakeGear();
   const changes: Array<CrosswordChange & { readonly atMs: number }> = [];
   const session = createCrosswordSession({
     language: options.language ?? 'cs',
@@ -317,10 +341,11 @@ export function openCrossword(
     rudy: options.rudy,
     mapProgress: options.mapProgress,
     recognizer: () => (recognizer.loaded ? recognizer : null),
+    attachSettingsGear: gear.attach,
     onChange: (change) => changes.push({ ...change, atMs: timers.now }),
   });
   session.start();
-  return { session, timers, voice, sounds, recognizer, changes };
+  return { session, gear, timers, voice, sounds, recognizer, changes };
 }
 
 /** Číslo prstu pro jeden dotyk (každý dotyk jiným číslem, jako v prohlížeči). */

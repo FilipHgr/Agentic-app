@@ -22,7 +22,7 @@ import {
 } from '../logic/crosswordLayout';
 import type { CrosswordScreenLayout } from '../logic/crosswordLayout';
 import { puzzleLineIds } from '../logic/crosswordLines';
-import { crosswordFor, languagePictures } from '../logic/crosswordPuzzle';
+import { crosswordFor, crosswordsFor, languagePictures } from '../logic/crosswordPuzzle';
 import type { CrosswordPicture, CrosswordPuzzle } from '../logic/crosswordPuzzle';
 import { createCrosswordSession } from '../logic/crosswordSession';
 import type {
@@ -33,7 +33,9 @@ import type {
   TouchTarget,
 } from '../logic/crosswordSession';
 import { CROSSWORD_SOUNDS } from '../logic/crosswordSounds';
+import { dimSettingsGear } from '../ui/gearOpacity';
 import { CrosswordGrid } from './CrosswordGrid';
+import { SettingsPanel } from './SettingsPanel';
 import { WordPicture } from './WordPicture';
 import { WritingInk } from './WritingInk';
 import { loadCrosswordTextures } from './crosswordTextures';
@@ -54,8 +56,9 @@ const MIN_POINT_DISTANCE_CSS = 3;
  * s malými obrázky u řádků a velký obrázek aktuálního slova; písmeno dítě
  * píše prstem kamkoli mimo velký obrázek, domeček a hvězdičky (#222) a čára
  * je hned vidět. Po 10. hvězdičce Rudy, konfety
- * a karta se společnou mapou postupu (#217). Na obrazovce není žádný text
- * jazyka, písmena jsou symboly a hra mluví nahrávkami.
+ * a karta se společnou mapou postupu (#217). Podržení kolečka otevře
+ * nastavení s výběrem křížovky (#228, `SettingsPanel`). Na obrazovce není
+ * žádný text jazyka, písmena jsou symboly a hra mluví nahrávkami.
  */
 export class CrosswordScene extends Phaser.Scene {
   private session!: CrosswordSession;
@@ -92,6 +95,7 @@ export class CrosswordScene extends Phaser.Scene {
     }),
   });
   private rudy!: RudyMoments;
+  private settingsPanel: SettingsPanel | null = null;
 
   /** Přepnutí aplikace nebo schování stránky uloží rozdělanou křížovku (#227 AC1). */
   private readonly onVisibilityChange = (): void => {
@@ -126,6 +130,10 @@ export class CrosswordScene extends Phaser.Scene {
       this.voice.destroy();
       this.ink?.destroy();
       this.ink = null;
+      this.settingsPanel?.destroy();
+      this.settingsPanel = null;
+      // Kolečko patří stránce: další hra ho dostane neztlumené.
+      dimSettingsGear(false);
       this.game.events.off(Phaser.Core.Events.BLUR, this.cancelTouches, this);
       this.game.events.off(Phaser.Core.Events.HIDDEN, this.cancelTouches, this);
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -155,6 +163,7 @@ export class CrosswordScene extends Phaser.Scene {
       },
       rudy: this.sessionRudy(),
       mapProgress: host?.mapProgress,
+      attachSettingsGear: host ? (open) => host.attachSettingsGear(open) : undefined,
       onChange: (change) => this.onSessionChange(change),
     });
     // Schování a zavření stránky uloží rozdělanou křížovku (#227 AC1).
@@ -290,7 +299,44 @@ export class CrosswordScene extends Phaser.Scene {
         this.confetti.forget();
         this.progressMap.hide();
         break;
+      case 'mapStopped':
+        // Nastavení přerušilo kartu i let hvězdiček: nic se nedohraje (#228).
+        this.confetti.clear();
+        this.starRow.stopMapFlight();
+        this.progressMap.hide();
+        this.starRow.paint();
+        break;
+      case 'settingsOpened':
+        this.openSettingsPanel();
+        break;
+      case 'settingsClosed':
+        this.closeSettingsPanel();
+        break;
     }
+  }
+
+  /** Nastavení nad hrou; kolečko se ztlumí a domeček zmizí, dokud je otevřené (#228). */
+  private openSettingsPanel(): void {
+    this.confetti.clear();
+    this.ink?.update(this.session.ink());
+    this.settingsPanel?.destroy();
+    this.settingsPanel = new SettingsPanel(this, this.gameArea, {
+      puzzles: crosswordsFor(this.puzzle.language),
+      selected: () => this.session.puzzleIndex(),
+      choose: (index) => this.session.choosePuzzle(index),
+      close: () => this.session.closeSettings(),
+    });
+    dimSettingsGear(true);
+    this.host?.setHomeAvailable(false);
+  }
+
+  /** Po výběru nebo ✓: panel zmizí, kolečko a domeček jsou zpátky. */
+  private closeSettingsPanel(): void {
+    this.settingsPanel?.destroy();
+    this.settingsPanel = null;
+    dimSettingsGear(false);
+    this.host?.setHomeAvailable(true);
+    this.starRow.paint();
   }
 
   /**
@@ -454,6 +500,7 @@ export class CrosswordScene extends Phaser.Scene {
     if (target === 'picture') {
       return { kind: 'picture' };
     }
+    // Kolečko nastavení (#228) je tlačítko stránky: dotyk u něj nepíše.
     return target === 'writing'
       ? { kind: 'writing', at: this.cssPointOf(pointer) }
       : { kind: 'elsewhere' };
@@ -468,6 +515,7 @@ export class CrosswordScene extends Phaser.Scene {
     this.starRow.redraw();
     this.progressMap.relayout();
     this.rudy.relayout();
+    this.settingsPanel?.fitTo(this.gameArea);
   }
 }
 

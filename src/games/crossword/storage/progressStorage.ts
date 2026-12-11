@@ -1,6 +1,6 @@
 /**
- * Uložení hvězdiček Křížovky (#220 AC5), křížovky na řadě (#225 AC4)
- * a rozdělané křížovky (#227) v úložišti hry aktivního profilu. Když prohlížeč úložiště nedovolí, hra
+ * Uložení hvězdiček Křížovky (#220 AC5), křížovky na řadě (#225 AC4,
+ * i vybrané v nastavení, #228 AC5) a rozdělané křížovky (#227) v úložišti hry aktivního profilu. Když prohlížeč úložiště nedovolí, hra
  * jede dál se stavem v paměti a hráč nevidí chybu.
  */
 
@@ -89,6 +89,19 @@ export function saveResume(
     storage?.setItem(CROSSWORD_RESUME_KEY, serializeResume(puzzle, puzzleIndex, filled) ?? '');
   } catch {
     // Plné nebo zakázané úložiště: hra pokračuje se stavem v paměti.
+    return;
+  }
+}
+
+/**
+ * Smaže rozdělanou křížovku (#228 AC3: rodič vybral v nastavení jinou).
+ * Když to nejde, hra jede dál; starý záznam pak k vybrané křížovce nepasuje.
+ */
+export function clearResume(storage: KeyValueStorage | undefined): void {
+  try {
+    storage?.setItem(CROSSWORD_RESUME_KEY, '');
+  } catch {
+    // Plné nebo zakázané úložiště: záznam jiné křížovky se při otevření nepoužije.
     return;
   }
 }

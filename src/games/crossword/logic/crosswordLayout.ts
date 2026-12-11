@@ -10,7 +10,7 @@
  * - nahoře řada hvězdiček mezi rohy, pod ní křížovka s velkým obrázkem
  *   vedle (na výšku nad ní),
  * - telefon na šířku: křížovka od horního okraje vedle domečku, vpravo od
- *   ní hvězdičky a pod nimi velký obrázek.
+ *   ní hvězdičky (pod kolečkem nastavení, #228) a pod nimi velký obrázek.
  *
  * Míry se počítají v CSS px okna: velký obrázek aspoň 64 × 64 px,
  * políčka a malé obrázky aspoň 44 px. Čistý TypeScript bez Phaseru.
@@ -54,8 +54,11 @@ export interface CrosswordScreenLayout {
   readonly unitsPerCssPx: number;
 }
 
-/** Co prst na obrazovce trefil: velký obrázek, domeček, hvězdičky, nebo plochu na psaní. */
-export type CrosswordTouchTarget = 'picture' | 'home' | 'stars' | 'writing';
+/**
+ * Co prst na obrazovce trefil: velký obrázek, domeček, kolečko nastavení
+ * (#228), hvězdičky, nebo plochu na psaní.
+ */
+export type CrosswordTouchTarget = 'picture' | 'home' | 'gear' | 'stars' | 'writing';
 
 /** Míry podle zařízení v CSS px. */
 interface Sizes {
@@ -220,7 +223,7 @@ function headerLayout(screen: Screen, portrait: boolean): Placed | null {
 
 /**
  * Telefon na šířku: křížovka od horního okraje vpravo od domečku, vedle
- * ní nahoře 2 řady hvězdiček a pod nimi velký obrázek. S `force` vrátí
+ * ní pod kolečkem nastavení 2 řady hvězdiček a pod nimi velký obrázek. S `force` vrátí
  * aspoň nejmenší rozložení, i když se nevejde.
  */
 function sideLayout(screen: Screen, force: boolean): Placed | null {
@@ -237,7 +240,9 @@ function sideLayout(screen: Screen, force: boolean): Placed | null {
     );
     const starRowHeight = starSize / STAR_ROW_FILL;
     const gridTop = sizes.margin + Math.max(0, spare) / 2;
-    const pictureTop = sizes.margin + 2 * starRowHeight + sizes.groupGap;
+    // Hvězdičky až pod kolečkem nastavení v pravém horním rohu (#228 AC1).
+    const starsTop = screen.corner;
+    const pictureTop = starsTop + 2 * starRowHeight + sizes.groupGap;
     const pictureBottom = screen.height - sizes.margin;
     const picture = Math.min(sizes.maxPicture, columnWidth, pictureBottom - pictureTop);
     const fits = spare >= 0 && picture >= MIN_TAP;
@@ -252,7 +257,7 @@ function sideLayout(screen: Screen, force: boolean): Placed | null {
       const column = index % STARS_PER_ROW_PORTRAIT;
       stars.push({
         x: columnLeft + (column + 0.5) * slot,
-        y: sizes.margin + (row + 0.5) * starRowHeight,
+        y: starsTop + (row + 0.5) * starRowHeight,
       });
     }
     return {
@@ -375,9 +380,25 @@ function starsRect(layout: CrosswordScreenLayout): Rect | null {
 }
 
 /**
+ * Plocha pro prst kolečka nastavení vpravo nahoře v herních jednotkách
+ * (#228 AC1), zrcadlově k domečku vlevo nahoře.
+ */
+function gearInFreeArea(area: GameArea): Rect {
+  const { sizes, inset } = gearSizingFor(isPhoneMode(area.mode));
+  const unitsPerCss = 1 / area.scale;
+  const size = sizes.hitSize * unitsPerCss;
+  return {
+    left: area.width - (inset + sizes.hitSize) * unitsPerCss,
+    top: inset * unitsPerCss,
+    width: size,
+    height: size,
+  };
+}
+
+/**
  * Co bod (`x`, `y` v herních jednotkách) trefil (#222 AC2): velký obrázek,
- * domeček, hvězdičky, nebo plochu na psaní (všechno ostatní, i políčka
- * a malé obrázky křížovky).
+ * domeček, kolečko nastavení (#228), hvězdičky, nebo plochu na psaní
+ * (všechno ostatní, i políčka a malé obrázky křížovky).
  */
 export function touchTargetAt(
   layout: CrosswordScreenLayout,
@@ -394,6 +415,9 @@ export function touchTargetAt(
     contains({ left: home.left, top: home.top, width: home.size, height: home.size }, x, y, slack)
   ) {
     return 'home';
+  }
+  if (contains(gearInFreeArea(area), x, y, slack)) {
+    return 'gear';
   }
   const stars = starsRect(layout);
   if (stars !== null && contains(stars, x, y, slack)) {

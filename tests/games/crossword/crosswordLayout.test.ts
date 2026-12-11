@@ -12,6 +12,7 @@ import type {
 import { crosswordsFor } from '../../../src/games/crossword/logic/crosswordPuzzle';
 import type { CrosswordPuzzle } from '../../../src/games/crossword/logic/crosswordPuzzle';
 import { homeButtonFor } from '../../../src/shared/logic/homeButton';
+import { settingsGearFor } from '../../../src/shared/logic/settingsGear';
 import { gameAreaFor } from '../../../src/shared/logic/viewportLayout';
 import type { GameArea } from '../../../src/shared/logic/viewportLayout';
 import { LANGUAGES } from '../../../src/shared/texts/languages';
@@ -185,6 +186,17 @@ function homeBoxOf(window: TestWindow): Box {
   };
 }
 
+/** Kolečko nastavení vpravo nahoře (#228 AC1), na stejném místě jako v ostatních hrách. */
+function gearBoxOf(window: TestWindow): Box {
+  const gear = settingsGearFor(viewportOf(window));
+  return {
+    left: window.width - gear.right - gear.hitSize,
+    right: window.width - gear.right,
+    top: gear.top,
+    bottom: gear.top + gear.hitSize,
+  };
+}
+
 function wordOf(puzzle: CrosswordPuzzle, row: number): string {
   return (puzzle.rows[row]?.letters ?? []).join('');
 }
@@ -231,6 +243,8 @@ function sceneOf(screen: Screen): LayoutScene {
     free: freeAreaOf(window),
     items: [
       { name: 'domeček', reserved: true, box: homeBoxOf(window) },
+      // #228 AC1: kolečko nastavení, pod které se nic nekreslí.
+      { name: 'kolečko nastavení', reserved: true, box: gearBoxOf(window) },
       ...stars,
       ...gridItemsOf(screen),
       ...controlsOf(screen).map((control): LayoutItem => ({ ...control, tappable: true })),
@@ -429,7 +443,14 @@ const EDGE_SLACK = MIN_TAP_GAP;
 /** Krok mřížky bodů, kterými se zkouší plocha na psaní (CSS px). */
 const SAMPLE_STEP = 12;
 
-describe('#222 AC2: dítě píše kamkoli kromě velkého obrázku, domečku a hvězdiček', () => {
+describe('#222 AC2: dítě píše kamkoli kromě velkého obrázku, domečku, kolečka (#228) a hvězdiček', () => {
+  it('střed kolečka nastavení není plocha na psaní (#228 AC1)', () => {
+    for (const screen of SCREENS) {
+      const gear = centerOf(gearBoxOf(screen.window));
+      expect(targetAtCss(screen, gear.x, gear.y), screen.label).toBe('gear');
+    }
+  });
+
   it('střed velkého obrázku je obrázek, střed domečku domeček a každá hvězdička hvězdičky', () => {
     for (const screen of SCREENS) {
       const picture = centerOf(cssOf(screen.layout.picture, screen.area));
@@ -459,12 +480,14 @@ describe('#222 AC2: dítě píše kamkoli kromě velkého obrázku, domečku a h
       const free = freeAreaOf(screen.window);
       const picture = cssOf(screen.layout.picture, screen.area);
       const home = homeBoxOf(screen.window);
+      const gear = gearBoxOf(screen.window);
       const stars = starsBoxOf(screen);
       for (let y = free.top + 1; y < free.bottom; y += SAMPLE_STEP) {
         for (let x = free.left + 1; x < free.right; x += SAMPLE_STEP) {
           const excluded =
             inside(picture, x, y, EDGE_SLACK) ||
             inside(home, x, y, EDGE_SLACK) ||
+            inside(gear, x, y, EDGE_SLACK) ||
             inside(stars, x, y, EDGE_SLACK);
           if (!excluded) {
             expect(

@@ -43,6 +43,15 @@
  * a písmeno bez úvodní věty, jako by řádek pokračoval. Rozepsaný tah
  * a počítadla nepřijatých zápisů se neukládají, políčko začne bez obrysu.
  *
+ * Nastavení pro rodiče (#228): podržení kolečka 1 s otevře výběr
+ * křížovky, samo se neotevře nikdy. Při otevřeném nastavení hra stojí:
+ * hlas mlčí, rozepsaný zápis se zahodí, Rudy a karta s mapou zmizí
+ * a dotyky se nepočítají. Jiná vybraná křížovka začne od začátku (uloží
+ * se jako křížovka na řadě a rozdělaný stav se smaže), po jejím vyluštění
+ * přijde další v pořadí. Stejná křížovka nebo zavření bez výběru nechá
+ * hru, kde byla: políčko dostane znovu diktát, hotové slovo nebo tajenka
+ * pokračují dál. Přerušená oslava plné řady přijde znovu od začátku.
+ *
  * Okrajové případy (AC6, #222 AC6, AC7): dotyk mimo čekání na písmeno nic
  * nedělá ani nekreslí, při víc prstech naráz se počítá jen první, začátek
  * psaní hlas nepřeruší, vyhodnocení zápisu ano. Rozepsaný zápis se při
@@ -62,6 +71,7 @@ import type { Stroke, StrokePoint } from '../../../shared/logic/strokes';
 import { INCOMPLETE_WAIT_MS, RECOGNITION_DELAY_MS } from '../../../shared/logic/writingBox';
 import type { Language } from '../../../shared/texts/languages';
 import {
+  clearResume,
   loadProgress,
   loadPuzzleIndex,
   loadResume,
@@ -160,7 +170,12 @@ export type CrosswordChange =
   /** Hvězdičky doletěly do karty s mapou: řada je prázdná. */
   | { readonly kind: 'confettiEnded' }
   | { readonly kind: 'mapShown' }
-  | { readonly kind: 'mapHidden' };
+  | { readonly kind: 'mapHidden' }
+  /** Nastavení přerušilo kartu s mapou: zmizí, hra nepokračuje (#228). */
+  | { readonly kind: 'mapStopped' }
+  /** Rodič podržel kolečko: nastavení s výběrem křížovky (#228). */
+  | { readonly kind: 'settingsOpened' }
+  | { readonly kind: 'settingsClosed' };
 
 /**
  * Hlas hry. `play` vrátí `false`, když věta nezazněla (Safari ještě
@@ -228,6 +243,11 @@ export interface CrosswordSessionOptions {
   readonly rudy?: CrosswordRudy | undefined;
   /** Mapa postupu aktivního profilu, společná všem hrám (#193); bez ní jen v paměti. */
   readonly mapProgress?: MapProgressStore | undefined;
+  /**
+   * Napojí podržení kolečka nastavení na stránce na otevření nastavení
+   * (#228 AC1); vrátí odpojení. Bez něj se nastavení neotevře.
+   */
+  readonly attachSettingsGear?: ((open: () => void) => () => void) | undefined;
   readonly onChange?: ((change: CrosswordChange) => void) | undefined;
 }
 
@@ -236,6 +256,18 @@ export interface CrosswordSession {
   start(): void;
   /** Křížovka, která se právě luští. */
   puzzle(): CrosswordPuzzle;
+  /** Pořadí (od 0) rozdělané nebo právě luštěné křížovky; v nastavení je zvýrazněná (#228 AC2). */
+  puzzleIndex(): number;
+  /** Je otevřené nastavení (#228)? */
+  settingsOpen(): boolean;
+  /**
+   * Rodič ťukl na kartu křížovky `index` (#228 AC3): nastavení se zavře,
+   * jiná křížovka začne od začátku, stejná pokračuje. Číslo mimo seznam
+   * nic nevybere.
+   */
+  choosePuzzle(index: number): void;
+  /** Zavření nastavení bez výběru (#228 AC4): hra pokračuje beze změny. */
+  closeSettings(): void;
   /** Aktuální (zvýrazněný) řádek od 0. */
   row(): number;
   /** Aktuální (zvýrazněné) políčko v řádku od 0. */
@@ -283,8 +315,11 @@ export interface CrosswordSession {
   leave(): void;
 }
 
-/** Kam hra pokračuje po oslavě s mapou. */
-type AfterCelebration = 'nextRow' | 'newPuzzle';
+/**
+ * Kam hra pokračuje po oslavě s mapou: další řádek, další křížovka
+ * v pořadí, nebo od začátku křížovka vybraná v nastavení (#228).
+ */
+type AfterCelebration = 'nextRow' | 'newPuzzle' | 'chosenPuzzle';
 
 function emptyGrid(puzzle: CrosswordPuzzle): Array<Array<CrosswordLetter | null>> {
   return puzzle.rows.map((row) => row.letters.map((): CrosswordLetter | null => null));
@@ -461,8 +496,16 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     speakChain(['intro', wordLine(row.word), letterLine(needed)]);
   };
 
+  /** Vybraná křížovka čeká, až doběhne oslava plné řady (#228 AC3). */
+  let chosenPuzzlePending = false;
+
   /** Uloží rozdělanou křížovku; u vyluštěné uložený stav smaže (#227 AC1, AC3). */
   const saveUnfinished = (): void => {
+    // Vybraná křížovka čeká na konec oslavy a mřížka je ještě ze staré:
+    // ta se ukládat nesmí, vybraná začne od začátku (#228 AC3).
+    if (chosenPuzzlePending) {
+      return;
+    }
     saveResume(storage, puzzle, puzzleIndex, filled);
   };
 
@@ -523,6 +566,9 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     rowCompleted = false;
     if (afterCelebration === 'newPuzzle') {
       startNextPuzzle();
+    } else if (afterCelebration === 'chosenPuzzle') {
+      chosenPuzzlePending = false;
+      startPuzzle();
     } else {
       startRow(rowIndex + 1);
     }
@@ -816,6 +862,108 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     }
   };
 
+  /** Je otevřené nastavení pro rodiče (#228)? */
+  let settingsShown = false;
+
+  /**
+   * Podržení kolečka (#228 AC1): hra se zastaví a ukáže se výběr
+   * křížovky. Krok na mapě je už započtený (#217 AC4), karta jen zmizí.
+   */
+  const openSettings = (): void => {
+    if (!started || settingsShown || phase === 'left') {
+      return;
+    }
+    clearPending();
+    stopIdle();
+    dropWriting();
+    pointers.clear();
+    silence();
+    if (rudyWaiting) {
+      rudyWaiting = false;
+      options.rudy?.stop();
+    }
+    const mapWasShown = mapCard.stop();
+    sounds.stopAll();
+    settingsShown = true;
+    if (mapWasShown) {
+      notify({ kind: 'mapStopped' });
+    }
+    notify({ kind: 'settingsOpened' });
+  };
+
+  /** Plná řada čeká na oslavu a hvězdičky ještě nedoletěly do mapy. */
+  const celebrationDue = (): boolean => rowCompleted && progress.earned > 0;
+
+  /** Přerušená oslava: znovu od začátku, nebo po doletu hvězdiček rovnou dál. */
+  const resumeCelebration = (next: AfterCelebration): void => {
+    if (celebrationDue()) {
+      celebrate(next);
+      return;
+    }
+    afterCelebration = next;
+    continueAfterCelebration();
+  };
+
+  /** Zavření bez změny křížovky (#228 AC3, AC4): hra pokračuje tam, kde byla. */
+  const resumeGame = (): void => {
+    switch (phase) {
+      case 'waiting':
+        // Políčko pokračuje: hlas znovu řekne slovo a písmeno.
+        cellVoiced = false;
+        autoRepeated = false;
+        dictate();
+        break;
+      case 'wordDone':
+        afterWord();
+        break;
+      case 'secret':
+      case 'secretShown':
+        // Křížovka je vyluštěná: jako po obrázku tajenky.
+        phase = 'secretShown';
+        endSecret();
+        break;
+      case 'celebrating':
+      case 'confetti':
+        resumeCelebration(afterCelebration);
+        break;
+      case 'left':
+        break;
+    }
+  };
+
+  /**
+   * Jiná křížovka z nastavení (#228 AC3): začne od začátku, rozdělaný stav
+   * se zahodí a po jejím vyluštění přijde další v pořadí. Čekající oslava
+   * plné řady přijde ještě před ní.
+   */
+  const startChosenPuzzle = (index: number): void => {
+    puzzleIndex = index;
+    puzzle = crosswordFor(options.language, index);
+    savePuzzleIndex(storage, index);
+    clearResume(storage);
+    if (celebrationDue()) {
+      chosenPuzzlePending = true;
+      celebrate('chosenPuzzle');
+      return;
+    }
+    rowCompleted = false;
+    startPuzzle();
+  };
+
+  /** Nastavení se zavírá; `chosen` je vybraná křížovka, `null` bez výběru. */
+  const finishSettings = (chosen: number | null): void => {
+    settingsShown = false;
+    notify({ kind: 'settingsClosed' });
+    mapCard.resumeAnswers();
+    if (chosen !== null && chosen !== puzzleIndex) {
+      startChosenPuzzle(chosen);
+    } else {
+      resumeGame();
+    }
+  };
+
+  const detachGear = options.attachSettingsGear?.(openSettings) ?? (() => undefined);
+
   return {
     start: () => {
       if (!started && phase !== 'left') {
@@ -825,6 +973,19 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
       }
     },
     puzzle: () => puzzle,
+    puzzleIndex: () => puzzleIndex,
+    settingsOpen: () => settingsShown,
+    choosePuzzle: (index) => {
+      const known = Number.isInteger(index) && index >= 0 && index < puzzleCount;
+      if (settingsShown && known && phase !== 'left') {
+        finishSettings(index);
+      }
+    },
+    closeSettings: () => {
+      if (settingsShown && phase !== 'left') {
+        finishSettings(null);
+      }
+    },
     row: () => rowIndex,
     cell: () => cellIndex,
     filled: () => filled.map((row) => [...row]),
@@ -837,6 +998,10 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     shownMap: () => mapCard.shownMove(),
     tapMap: () => mapCard.tap(),
     pointerDown: (pointer, target) => {
+      if (settingsShown) {
+        // Dotyky patří panelu nastavení, hra stojí (#228).
+        return 'ignored';
+      }
       const first = pointers.size === 0;
       pointers.add(pointer);
       if (!first || phase === 'left') {
@@ -883,7 +1048,7 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
       }
     },
     audioReady: () => {
-      if (!started || phase !== 'waiting' || cellVoiced || speaking) {
+      if (!started || settingsShown || phase !== 'waiting' || cellVoiced || speaking) {
         return;
       }
       dictateFirst();
@@ -901,6 +1066,7 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
         saveUnfinished();
       }
       phase = 'left';
+      detachGear();
       clearPending();
       stopIdle();
       dropWriting();
