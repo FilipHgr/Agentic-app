@@ -390,3 +390,4 @@ změní starší, napiš nové a u starého doplň „(nahrazeno)“.
 - 2026-12-11 #225: součtový limit nahrávek jazyka (z #50) zvýšen z 1 MB na 1,5 MB kvůli 4 křížovkám na jazyk (cs asi 1,25 MB, en 1,26 MB); Křížovka stahuje nahrávky jen křížovky na řadě. Mrak tajenky tónovaný do modra (bílý na bílé kartě nebyl vidět).
 - 2026-12-11 #226: hlas Křížovky říká jen název písmene bez „písmeno“ (vlastník), anglická písmena nahraná po jednom, 951 kreditů.
 - 2026-12-11 #227: Křížovka si pamatuje rozdělanou křížovku (vlastník), nahrazuje #225 AC4 „od začátku“.
+- 2026-12-11 #228: výběr křížovky v nastavení Křížovky (vlastník), karty s obrázkem a tajenkou, bez nadpisu; na telefonu na šířku hvězdičky pod kolečkem.
