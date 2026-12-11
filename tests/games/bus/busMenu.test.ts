@@ -46,8 +46,16 @@ function menuIn(
 describe('#202 AC1: v menu je dlaždice Autobusu v kategorii Matematika', () => {
   it('seznam her obsahuje Autobus a ostatní hry zůstávají', () => {
     const ids = GAMES.map((game) => game.id);
-    // Od #213 je za Autobusem Ježek, od #214 na konci Písmenka.
-    expect(ids).toEqual(['counting', 'coloring', 'compare', BUS_ID, 'hedgehog', 'letters']);
+    // Od #213 je za Autobusem Ježek, od #214 Písmenka, od #220 na konci Křížovka.
+    expect(ids).toEqual([
+      'counting',
+      'coloring',
+      'compare',
+      BUS_ID,
+      'hedgehog',
+      'letters',
+      'crossword',
+    ]);
     expect(GAME_METAS).toContain(BUS_META);
   });
 

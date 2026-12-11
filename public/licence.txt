@@ -97,6 +97,30 @@ a 2jYhi3hAqJFUWH77XoSt, flow Q5V10dOAx7Zg4wBmgogQ). Použito v rámci komerční
 stejně jako dlaždice her. Úprava: zmenšená na 512 px s bílým pozadím
 a převedená na WebP.
 
+Obrázky hry Křížovka (src/games/crossword/pictures/: duha.webp, kolo.webp,
+ryba.webp, auto.webp, cat.webp, hat.webp, kite.webp, egg.webp a společný
+dort cake.webp) a dlaždice src/games/crossword/tile.webp jsou vytvořené
+službou ElevenLabs (https://elevenlabs.io), model GPT Image 2.5
+(gpt-image-2.5-sunburst; generace dvou archů 3 × 2 FjPj8WW5CbQlsuzdXJFc
+a GOMi1w2bXpyCl8Y0OWsu). Použito v rámci komerčního tarifu vlastníka hry,
+stejně jako dlaždice her. Úprava: archy rozřezané na jednotlivé obrázky,
+zmenšené na 256 px (dlaždice na 512 px s bílým pozadím) a převedené na WebP.
+Zdrojové archy nejsou v repozitáři, otisky SHA-256 zdrojů:
+  sheet1: 7910a3f73728f6703d209c52a3c5a91d9d8c058f14d3d9980c1909c1ef874672
+  sheet2: cbd90495918b30360665166fed43d6d7b7a63a305723a507555217525e29907b
+
+Hlas hry Křížovka (public/voice/cs/crossword/ a public/voice/en/crossword/)
+je vytvořený službou ElevenLabs (https://elevenlabs.io) hlasy jazyků:
+česky hlas ID 7JbZPqJGWUfXXBim0T8U (generace hPX0OM0nP7Wy4yvNmRuY),
+anglicky hlas Alice, ID Xb7hH8MSUJpSbSDYk0k2 (generace nnbzEzb45VmnPYel9FWg
+a samostatně písmeno E 0vBVb1dPjyDD3yMeKFdf), model eleven_multilingual_v2.
+Použito v rámci komerčního tarifu vlastníka hry. Úprava: nahrávky rozstříhané
+na jednotlivé věty a převedené na mono 64 kb/s. Zdrojové nahrávky nejsou
+v repozitáři, otisky SHA-256 zdrojů:
+  voice-cs: 8793c5de97023dcf5799c1fd199d463b3c22eb25965e44932aadab75fa44dae4
+  voice-en: ef99e0a32a576706f73b9bb53864a9b64af5fa7168b11a81373dc8c99cdc966c
+  voice-en-e: 022a03a04bb2cc8ccd3279c628f245aad8715af374d795d4a957bcf2bca11afa
+
 Testovací omalovánka (src/games/coloring/pictures/house.svg, domeček, strom
 a slunce) je vlastní dílo vytvořené pro tuto hru, bez cizích zdrojů.
 

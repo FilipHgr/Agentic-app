@@ -185,7 +185,7 @@ describe('#138 AC2: po výběru English je menu anglicky', () => {
     });
   });
 
-  it('názvy her na dlaždicích jsou „Counting“, „Colouring“, „Signs“, „Bus“, „Hedgehog“ a „Letter Hunt“ (#178, #190, #202, #213, #214)', async () => {
+  it('názvy her na dlaždicích jsou „Counting“, „Colouring“, „Signs“, „Bus“, „Hedgehog“, „Letter Hunt“ a „Crossword“ (#178, #190, #202, #213, #214, #220)', async () => {
     deviceStorage();
     const { test } = await englishPage();
     chooseLanguage(test, 'en');
@@ -196,6 +196,7 @@ describe('#138 AC2: po výběru English je menu anglicky', () => {
       bus: 'Bus',
       hedgehog: 'Hedgehog',
       letters: 'Letter Hunt',
+      crossword: 'Crossword',
     });
   });
 
@@ -289,6 +290,7 @@ describe('#138 AC2: po výběru English je menu anglicky', () => {
       bus: 'Autobus',
       hedgehog: 'Ježek',
       letters: 'Písmenka',
+      crossword: 'Křížovka',
     });
     expect(czech.page.documentElement.lang).toBe('cs');
     expect(czech.page.labels.get('aria-label')).toBe('Nastavení pro rodiče');

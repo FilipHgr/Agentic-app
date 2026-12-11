@@ -71,7 +71,7 @@ function plain(text: string): string {
 }
 
 describe('#214 AC6: v menu je dlaždice Písmenek v nové kategorii Písmena', () => {
-  it('seznam her obsahuje Písmenka na konci a ostatní hry zůstávají', () => {
+  it('seznam her obsahuje Písmenka za Ježkem (za nimi Křížovka, #220) a ostatní hry zůstávají', () => {
     expect(GAMES.map((game) => game.id)).toEqual([
       'counting',
       'coloring',
@@ -79,6 +79,7 @@ describe('#214 AC6: v menu je dlaždice Písmenek v nové kategorii Písmena', (
       'bus',
       'hedgehog',
       LETTERS_ID,
+      'crossword',
     ]);
     expect(GAME_METAS).toContain(LETTERS_META);
   });
@@ -111,20 +112,21 @@ describe('#214 AC6: v menu je dlaždice Písmenek v nové kategorii Písmena', (
     }
   });
 
-  it('dítě v menu vidí kategorii Písmena a po ťuknutí na ni jen dlaždici Písmenek', () => {
+  it('dítě v menu vidí kategorii Písmena a po ťuknutí na ni Písmenka jako první dlaždici (vedle Křížovka, #220)', () => {
     const menu = menuIn('cs');
     expect(menu.categories().map((category) => category.title)).toContain('Písmena');
     menu.tapCategory(LETTERS_CATEGORY);
-    expect(menu.tiles().map((tile) => tile.gameId)).toEqual([LETTERS_ID]);
+    expect(menu.tiles().map((tile) => tile.gameId)).toEqual([LETTERS_ID, 'crossword']);
     expect(menu.tiles()[0]?.title).toBe('Písmenka');
   });
 
-  it('v kategorii „Vše“ je dlaždice Písmenek poslední, za Ježkem', () => {
+  it('v kategorii „Vše“ je dlaždice Písmenek za Ježkem a před Křížovkou (#220)', () => {
     const tiles = menuIn('cs')
       .tiles()
       .map((tile) => tile.gameId);
-    expect(tiles.at(-1)).toBe(LETTERS_ID);
-    expect(tiles.at(-2)).toBe('hedgehog');
+    expect(tiles.at(-1)).toBe('crossword');
+    expect(tiles.at(-2)).toBe(LETTERS_ID);
+    expect(tiles.at(-3)).toBe('hedgehog');
   });
 
   it('dlaždice má vlastní obrázek, jiný než ostatní hry', () => {

@@ -90,7 +90,7 @@ describe('#199 AC2: hry jsou v nových kategoriích', () => {
     expect(categoryOf('coloring')).toBe('create');
   });
 
-  it('po ťuknutí na Matematiku jsou v mřížce Počítání, Znaménka, Autobus (#202) a Ježek (#213), po ťuknutí na Tvoření Omalovánky, po ťuknutí na Písmena Písmenka (#214)', () => {
+  it('po ťuknutí na Matematiku jsou v mřížce Počítání, Znaménka, Autobus (#202) a Ježek (#213), po ťuknutí na Tvoření Omalovánky, po ťuknutí na Písmena Písmenka (#214) a Křížovka (#220)', () => {
     const menu = czechMenu();
     menu.tapCategory('math');
     expect(menu.tiles().map((tile) => tile.gameId)).toEqual([
@@ -102,7 +102,7 @@ describe('#199 AC2: hry jsou v nových kategoriích', () => {
     menu.tapCategory('create');
     expect(menu.tiles().map((tile) => tile.gameId)).toEqual(['coloring']);
     menu.tapCategory('letters');
-    expect(menu.tiles().map((tile) => tile.gameId)).toEqual(['letters']);
+    expect(menu.tiles().map((tile) => tile.gameId)).toEqual(['letters', 'crossword']);
   });
 
   it('staré kategorie v menu nejsou a nemají žádnou hru', () => {

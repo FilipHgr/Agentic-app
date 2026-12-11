@@ -114,6 +114,11 @@ function isLettersRecording(path: string): boolean {
   return /^public\/voice\/[a-z]+\/letters\/[a-z0-9-]+\.mp3$/.test(path);
 }
 
+/** Nahrávky Křížovky (#220) jsou ve vlastní složce hry, ne v průvodci Počítání. */
+function isCrosswordRecording(path: string): boolean {
+  return /^public\/voice\/[a-z]+\/crossword\/[a-z0-9-]+\.mp3$/.test(path);
+}
+
 function bytesOfDataUrl(dataUrl: string): Uint8Array {
   const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
   return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -323,7 +328,10 @@ describe('#138 AC4: každá anglická věta má nahrávku a žádná není naví
       Object.keys(recordingsOf('en'))
         .filter(
           (path) =>
-            !isBusGuideRecording(path) && !isHedgehogRecording(path) && !isLettersRecording(path),
+            !isBusGuideRecording(path) &&
+            !isHedgehogRecording(path) &&
+            !isLettersRecording(path) &&
+            !isCrosswordRecording(path),
         )
         .sort(),
     ).toEqual(ALL_IDS.map((id) => recordingPath('en', id)).sort());
