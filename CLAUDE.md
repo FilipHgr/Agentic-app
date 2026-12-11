@@ -114,6 +114,9 @@ Webová hra v prohlížeči na výuku matematiky pro děti.
   vzory jsou ve sdílené části (`src/shared/logic/digitRecognition.ts`,
   `digitTemplates.ts`). Pouští se při změně rozpoznávání, jeho vzorů,
   sady vzorků nebo testů skupiny (`test:changed` ji pustí sám) a vždy v `npm test`, a tedy i v CI.
+  Skupina pouští i pomalé testy rozpoznávání písmen Křížovky (`*.slow.test.ts`
+  v `tests/games/crossword/`, rozpoznávání `src/shared/logic/letterRecognition.ts`
+  a vzory `letterTemplates.ts`), které `test:crossword` vynechává.
 - `npm run test:coloring:slow` pomalé testy ukládání obrázku Omalovánek
   (matice těsných tahů, soubory `*.slow.test.ts` v `tests/games/coloring/`).
   Pouští se při změně kódování vrstvy barev (`colorLayerCode.ts`), záznamu

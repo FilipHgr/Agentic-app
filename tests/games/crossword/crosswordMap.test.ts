@@ -23,11 +23,13 @@ import {
   puzzlesStarted,
   rowsStarted,
   secretPictureShown,
+  drawStroke,
+  rejections,
   solveWord,
   tapElsewhere,
-  tapPicture,
-  tapTile,
+  touchEverything,
   waitUntil,
+  writeNeeded,
 } from './crosswordFakes';
 import type { TestCrossword } from './crosswordFakes';
 
@@ -103,15 +105,6 @@ function openWithSixStars(page: ProfileStore): MapCrossword {
   expect(game.session.starCount()).toBe(6);
   expect(allEmpty(game)).toBe(true);
   return game;
-}
-
-/** Ťukne na dlaždice, obrázek i jinam; každé ťuknutí musí být bez účinku. */
-function tapEverything(game: TestCrossword, label: string): void {
-  for (let index = 0; index < game.session.offer().length; index += 1) {
-    expect(tapTile(game, index), `${label}, dlaždice ${index + 1}`).toBe('ignored');
-  }
-  expect(tapPicture(game), `${label}, obrázek`).toBe('ignored');
-  expect(tapElsewhere(game), `${label}, jinam`).toBe('ignored');
 }
 
 describe('#220 AC5: po 10. hvězdičce Rudy a karta společné mapy', () => {
@@ -243,31 +236,31 @@ describe('#220 AC5: 10. hvězdička na posledním slově: tajenka, Rudy a mapa, 
   });
 });
 
-describe('#220 AC6: během oslavy a karty s mapou se nic nedá dělat', () => {
-  it('ťukání během Rudyho nic neudělá a nepočítá se jako chyba', () => {
+describe('#220 AC6, #222 AC7: během oslavy a karty s mapou se nic nedá dělat ani psát', () => {
+  it('psaní a ťukání během Rudyho nic nenakreslí, neudělá a nepočítá se jako chyba', () => {
     const game = openOn(freshPage());
     fillRow(game);
     game.rudy.openPending();
-    tapEverything(game, 'Rudy');
+    touchEverything(game, 'Rudy');
     expect(game.session.starCount()).toBe(STARS_PER_SET);
-    expect(game.changes.filter((change) => change.kind === 'tileWrong')).toEqual([]);
+    expect(rejections(game)).toBe(0);
   });
 
-  it('ťukání během konfet a karty nic neudělá, nezazní hlas a nezačne řádek', () => {
+  it('psaní a ťukání během konfet a karty nic neudělá, nezazní hlas a nezačne řádek', () => {
     const game = openOn(freshPage());
     fillRow(game);
     rudyLeaves(game);
-    tapEverything(game, 'konfety');
+    touchEverything(game, 'konfety');
     game.timers.advance(CELEBRATION_TO_MAP_MS);
     const rows = rowsStarted(game);
     const spoken = game.voice.attempts();
-    tapEverything(game, 'karta');
+    touchEverything(game, 'karta');
     game.session.audioReady();
     game.timers.advance(MAP_SHOW_MS - 1);
     expect(game.session.shownMap()).not.toBeNull();
     expect(rowsStarted(game)).toBe(rows);
     expect(game.voice.attempts()).toBe(spoken);
-    expect(game.changes.filter((change) => change.kind === 'tileWrong')).toEqual([]);
+    expect(rejections(game)).toBe(0);
   });
 
   it('ťuknutí na kartu ji po doběhnutí animace zavře; dřív ne', () => {
@@ -281,16 +274,16 @@ describe('#220 AC6: během oslavy a karty s mapou se nic nedá dělat', () => {
     expect(game.session.phase()).toBe('waiting');
   });
 
-  it('rychlé druhé ťuknutí po zavření karty nevybere písmeno v novém řádku', () => {
+  it('tah hned po zavření karty ťuknutím se nepočítá jako psaní, o chvíli později ano', () => {
     const game = openOn(freshPage());
     fillRow(game);
     rudyLeaves(game);
     game.timers.advance(CELEBRATION_TO_MAP_MS);
     waitUntil(game, () => game.session.tapMap() === 'closed');
-    const needed = game.session.offer().findIndex((tile) => tile === game.session.needed());
-    expect(tapTile(game, needed)).toBe('ignored');
+    expect(drawStroke(game), 'hned po zavření').toBe('ignored');
+    expect(game.session.ink()).toEqual([]);
     game.timers.advance(500);
-    expect(tapTile(game, needed)).toBe('correct');
+    expect(writeNeeded(game)).toBe('accepted');
   });
 });
 

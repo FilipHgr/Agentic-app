@@ -1,38 +1,50 @@
 import { describe, expect, it } from 'vitest';
 
+import { letterLine } from '../../../src/games/crossword/logic/crosswordLines';
+import {
+  ACCEPT_ANY_AFTER_REJECTIONS,
+  TRACE_HINT_AFTER_REJECTIONS,
+} from '../../../src/games/crossword/logic/crosswordSession';
 import { LANGUAGES } from '../../../src/shared/texts/languages';
 import {
+  drawStroke,
   fillWord,
-  neededTile,
+  lineStroke,
   openCrossword,
+  rejections,
   rowsStarted,
-  secretPictureShown,
   solveWord,
-  tapTile,
   waitUntil,
-  wrongTiles,
+  writeLetter,
+  writeNeeded,
+  writeWrong,
+  wrongLetter,
 } from './crosswordFakes';
 import type { TestCrossword } from './crosswordFakes';
 
 /**
- * Testy k #220 AC2 a AC4: hra vede dítě řádek po řádku shora dolů
- * a políčko po políčku zleva doprava. Pod křížovkou je nabídka písmen
- * (každé písmeno slova jednou a 2 navíc), pořadí se během slova nemění.
- * Správné písmeno se objeví v políčku a zvýraznění přejde dál. Dlaždice
- * zmizí, až když ji slovo už nepotřebuje (KOLO, EGG); ostatní zůstanou
- * na svých místech.
+ * Testy k #220 AC2 (hra vede řádek po řádku a políčko po políčku) a k #222
+ * AC4 a AC5 (psaní písmene prstem místo nabídky dlaždic).
  *
- * Špatné písmeno (AC4): nic se nebere, dlaždice zůstane v nabídce a jde na
- * ni ťuknout znovu. Po 2 chybách v tomtéž políčku správná dlaždice
- * pulzuje (`tileStates` = 'hinted'), dokud na ni dítě neťukne. Zatřesení
- * a pulzování jako animace jsou ruční kontrola. Hlas po chybě hlídá
- * `crosswordVoice.test.ts`.
+ * #222 AC4: přijaté písmeno se objeví ve zvýrazněném políčku (změna
+ * `letterPlaced`), čára zmizí (`ink()` je prázdné), zazní tón správně
+ * a hlas řekne další potřebné písmeno (`crosswordVoice.test.ts`).
+ *
+ * #222 AC5: nepřijatý zápis (špatné písmeno i čmáranice) nic nebere: nic
+ * se nezapíše, zvýraznění zůstane, nezazní žádný tón (změna
+ * `writingRejected` nese tahy, které se zatřesou a vyblednou; animace je
+ * ruční kontrola). Po 2 nepřijatých zápisech v tomtéž políčku se ukáže
+ * obrys potřebného písmene na obtažení (`traceHint()`, změna
+ * `traceHintShown`; vzhled je ruční kontrola) a zůstane, dokud se písmeno
+ * nezapíše. Po 4 nepřijatých zápisech se přijme jakýkoli další zápis.
+ * Nahrazuje nabídku dlaždic z #220 AC2 a AC4 (pořadí nabídky, mizení
+ * dlaždic a pulzování správné dlaždice už nejsou).
  */
 
 const LINE_MS = 500;
 
-function settled(language: 'cs' | 'en' = 'cs', seed?: number): TestCrossword {
-  const test = openCrossword({ language, lineMs: LINE_MS, seed });
+function settled(language: 'cs' | 'en' = 'cs'): TestCrossword {
+  const test = openCrossword({ language, lineMs: LINE_MS });
   test.timers.advance(4 * LINE_MS);
   return test;
 }
@@ -42,11 +54,6 @@ function goToRow(test: TestCrossword, row: number): void {
   while (test.session.row() < row) {
     solveWord(test);
   }
-}
-
-/** Kde v nabídce je dlaždice s písmenem `letter`. */
-function tileOf(test: TestCrossword, letter: string): number {
-  return test.session.offer().findIndex((tile) => tile === letter);
 }
 
 function wordOf(test: TestCrossword): string {
@@ -67,6 +74,8 @@ describe('#220 AC2: hra vede řádek po řádku a políčko po políčku', () =>
         language,
       ).toBe(true);
       expect(test.session.phase(), language).toBe('waiting');
+      expect(test.session.ink(), `${language}: nic není napsané`).toEqual([]);
+      expect(test.session.traceHint(), `${language}: žádný obrys`).toBeNull();
     }
   });
 
@@ -80,23 +89,13 @@ describe('#220 AC2: hra vede řádek po řádku a políčko po políčku', () =>
           expect(test.session.row(), label).toBe(row);
           expect(test.session.cell(), label).toBe(cell);
           expect(test.session.needed(), label).toBe(letters[cell]);
-          tapTile(test, neededTile(test));
+          expect(writeNeeded(test), label).toBe('accepted');
         }
         if (row < 3) {
           waitUntil(test, () => test.session.row() === row + 1);
         }
       }
     }
-  });
-
-  it('po správném písmenu se písmeno objeví v políčku a zvýraznění přejde na další políčko', () => {
-    const test = settled();
-    const letters = test.session.puzzle().rows[0]?.letters ?? [];
-    expect(tapTile(test, neededTile(test))).toBe('correct');
-    expect(test.session.filled()[0]?.[0]).toBe(letters[0]);
-    expect(test.session.filled()[0]?.slice(1)).toEqual([null, null, null]);
-    expect(test.session.cell()).toBe(1);
-    expect(test.session.row()).toBe(0);
   });
 
   it('po posledním písmenu slova začne další řádek shora dolů, vyplněné řádky zůstanou', () => {
@@ -120,271 +119,263 @@ describe('#220 AC2: hra vede řádek po řádku a políčko po políčku', () =>
       }
     }
   });
-});
 
-describe('#220 AC2: nabídka písmen během slova', () => {
-  it('nabídka má každé písmeno slova jednou a 2 navíc, které ve slově nejsou', () => {
-    for (const language of LANGUAGES) {
-      const test = settled(language);
-      for (let row = 0; row < 4; row += 1) {
-        goToRow(test, row);
-        const word = new Set(test.session.puzzle().rows[row]?.letters ?? []);
-        const offer = test.session.offer();
-        const label = `${language} ${wordOf(test)}`;
-        expect(offer.length, label).toBe(word.size + 2);
-        expect(new Set(offer).size, label).toBe(offer.length);
-        expect(
-          offer.filter((tile) => !word.has(tile)),
-          label,
-        ).toHaveLength(2);
-        expect(
-          test.session.tileStates().every((state) => state === 'open'),
-          label,
-        ).toBe(true);
-      }
-    }
-  });
-
-  it('ohlášení nového řádku nese nabídku, kterou dítě vidí', () => {
+  it('ohlášení nového řádku nese jeho číslo', () => {
     const test = settled();
     for (let row = 0; row < 3; row += 1) {
       const started = test.changes.filter((change) => change.kind === 'rowStarted').at(-1);
-      expect(started, `řádek ${row + 1}`).toEqual(
-        expect.objectContaining({ row, offer: test.session.offer() }),
-      );
+      expect(started, `řádek ${row + 1}`).toEqual(expect.objectContaining({ row }));
       solveWord(test);
     }
   });
-
-  it('během slova se pořadí nabídky nemění, ani po chybě', () => {
-    for (let seed = 1; seed <= 5; seed += 1) {
-      const test = settled('cs', seed);
-      for (let row = 0; row < 4; row += 1) {
-        const offer = [...test.session.offer()];
-        const length = test.session.puzzle().rows[row]?.letters.length ?? 0;
-        for (let cell = 0; cell < length; cell += 1) {
-          const wrong = wrongTiles(test)[0];
-          if (wrong !== undefined) {
-            tapTile(test, wrong);
-            expect([...test.session.offer()], `seed ${seed}, řádek ${row + 1}, po chybě`).toEqual(
-              offer,
-            );
-          }
-          tapTile(test, neededTile(test));
-          expect([...test.session.offer()], `seed ${seed}, řádek ${row + 1}`).toEqual(offer);
-        }
-        if (row < 3) {
-          waitUntil(test, () => test.session.row() === row + 1);
-        }
-      }
-    }
-  });
-
-  it('KOLO: dlaždice O zmizí až po druhém O, K a L hned po svém písmenu', () => {
-    const test = settled('cs');
-    goToRow(test, 1);
-    expect(wordOf(test)).toBe('KOLO');
-    const state = (letter: string) => test.session.tileStates()[tileOf(test, letter)];
-
-    tapTile(test, neededTile(test));
-    expect(state('K'), 'po K').toBe('gone');
-    tapTile(test, neededTile(test));
-    expect(state('O'), 'po prvním O').toBe('open');
-    tapTile(test, neededTile(test));
-    expect(state('L'), 'po L').toBe('gone');
-    expect(state('O'), 'O je potřeba znovu').toBe('open');
-    expect(test.session.needed()).toBe('O');
-    tapTile(test, neededTile(test));
-    expect(state('O'), 'po druhém O').toBe('gone');
-  });
-
-  it('EGG: dlaždice G zmizí až po druhém G', () => {
-    const test = settled('en');
-    goToRow(test, 3);
-    expect(wordOf(test)).toBe('EGG');
-    const gTile = tileOf(test, 'G');
-    tapTile(test, neededTile(test));
-    tapTile(test, neededTile(test));
-    expect(test.session.tileStates()[gTile], 'po prvním G').toBe('open');
-    expect(test.session.needed()).toBe('G');
-    tapTile(test, neededTile(test));
-    expect(test.session.tileStates()[gTile], 'po druhém G').toBe('gone');
-  });
-
-  it('po posledním písmenu slova zmizí z nabídky všechna písmena, i ta navíc, a během tajenky nic nezůstane', () => {
-    for (const language of LANGUAGES) {
-      const test = settled(language);
-      for (let row = 0; row < 4; row += 1) {
-        fillWord(test);
-        expect(
-          test.session.tileStates().every((state) => state === 'gone'),
-          `${language} po ${row + 1}. slově`,
-        ).toBe(true);
-        if (row < 3) {
-          waitUntil(test, () => test.session.row() === row + 1);
-        }
-      }
-      waitUntil(test, () => secretPictureShown(test));
-      expect(
-        test.session.tileStates().every((state) => state === 'gone'),
-        `${language} při dortu z tajenky`,
-      ).toBe(true);
-    }
-  });
-
-  it('dlaždice písmene, které slovo už nepotřebuje, zmizí; ostatní zůstanou na svých místech', () => {
-    for (const language of LANGUAGES) {
-      const test = settled(language);
-      for (let row = 0; row < 4; row += 1) {
-        const letters = test.session.puzzle().rows[row]?.letters ?? [];
-        const offer = [...test.session.offer()];
-        for (let cell = 0; cell < letters.length; cell += 1) {
-          tapTile(test, neededTile(test));
-          const rest = letters.slice(cell + 1);
-          offer.forEach((letter, index) => {
-            const label = `${language} ${letters.join('')}, po ${cell + 1}. písmenu, ${letter}`;
-            // Po posledním písmenu zmizí celá nabídka (i písmena navíc).
-            const usedUp =
-              rest.length === 0 || (letters.includes(letter) && !rest.includes(letter));
-            expect(test.session.tileStates()[index], label).toBe(usedUp ? 'gone' : 'open');
-            expect(test.session.offer()[index], label).toBe(letter);
-          });
-        }
-        if (row < 3) {
-          waitUntil(test, () => test.session.row() === row + 1);
-        }
-      }
-    }
-  });
-
-  it('ťuknutí na zmizelou dlaždici nic neudělá a nepočítá se jako chyba', () => {
-    const test = settled();
-    const first = neededTile(test);
-    tapTile(test, first);
-    expect(test.session.tileStates()[first]).toBe('gone');
-    expect(tapTile(test, first)).toBe('ignored');
-    expect(test.changes.filter((change) => change.kind === 'tileWrong')).toEqual([]);
-    expect(test.session.cell()).toBe(1);
-  });
 });
 
-describe('#220 AC4: špatné písmeno nic nebere', () => {
-  it('špatné písmeno se nezapíše, zvýraznění zůstane a dlaždice zůstane v nabídce', () => {
+describe('#222 AC4: správně napsané písmeno se objeví ve zvýrazněném políčku', () => {
+  it('po správném písmenu se písmeno objeví v políčku, čára zmizí a zvýraznění přejde dál', () => {
     const test = settled();
-    const wrong = wrongTiles(test)[0] ?? 0;
-    expect(tapTile(test, wrong)).toBe('wrong');
-    expect(test.session.filled()[0]).toEqual([null, null, null, null]);
-    expect(test.session.cell()).toBe(0);
-    expect(test.session.tileStates()[wrong]).toBe('open');
-    expect(test.session.starCount()).toBe(0);
-    expect(test.changes.filter((change) => change.kind === 'tileWrong')).toEqual([
-      expect.objectContaining({ tile: wrong }),
+    const letters = test.session.puzzle().rows[0]?.letters ?? [];
+    expect(writeNeeded(test)).toBe('accepted');
+    expect(test.session.filled()[0]?.[0]).toBe(letters[0]);
+    expect(test.session.filled()[0]?.slice(1)).toEqual([null, null, null]);
+    expect(test.session.ink(), 'čára zmizí').toEqual([]);
+    expect(test.session.cell()).toBe(1);
+    expect(test.session.row()).toBe(0);
+    expect(test.changes.filter((change) => change.kind === 'letterPlaced')).toEqual([
+      expect.objectContaining({ row: 0, cell: 0, strokes: [lineStroke(0)] }),
     ]);
   });
 
-  it('na stejnou špatnou dlaždici jde ťuknout znovu a je to zase chyba', () => {
+  it('po správném písmenu zazní tón správně', () => {
     const test = settled();
-    const wrong = wrongTiles(test)[0] ?? 0;
-    expect(tapTile(test, wrong)).toBe('wrong');
-    test.timers.advance(3 * LINE_MS);
-    expect(tapTile(test, wrong)).toBe('wrong');
-    expect(test.session.tileStates()[wrong]).toBe('open');
+    const tones = test.sounds.played.length;
+    writeNeeded(test);
+    expect(test.sounds.names().slice(tones)).toEqual(['correct']);
   });
 
-  it('písmeno, které slovo potřebuje až později, je teď špatné a jeho dlaždice zůstane', () => {
+  it('písmeno patří vždy do zvýrazněného políčka, i KOLO se dvěma O a EGG se dvěma G', () => {
+    for (const [language, row, word] of [
+      ['cs', 1, 'KOLO'],
+      ['en', 3, 'EGG'],
+    ] as const) {
+      const test = settled(language);
+      goToRow(test, row);
+      expect(wordOf(test), language).toBe(word);
+      for (let cell = 0; cell < word.length; cell += 1) {
+        writeNeeded(test);
+        expect(
+          test.session
+            .filled()
+            [row]?.slice(0, cell + 1)
+            .join(''),
+          `${word} ${cell + 1}`,
+        ).toBe(word.slice(0, cell + 1));
+      }
+    }
+  });
+
+  it('písmeno, které slovo potřebuje až později, se teď nepřijme', () => {
     const test = settled('cs');
     goToRow(test, 1);
     // KOLO: na 1. políčku je potřeba K, L přijde na řadu až ve 3. políčku.
-    const lTile = tileOf(test, 'L');
-    expect(tapTile(test, lTile)).toBe('wrong');
-    expect(test.session.tileStates()[lTile]).toBe('open');
+    expect(writeLetter(test, 'L')).toBe('rejected');
     expect(test.session.cell()).toBe(0);
+    expect(test.session.filled()[1]).toEqual([null, null, null, null]);
+  });
+});
+
+describe('#222 AC5: špatné nebo nerozpoznané písmeno nic nebere', () => {
+  it('špatné písmeno ani čmáranice se nezapíše, zvýraznění zůstane a hvězdička se nevezme', () => {
+    for (const [label, letter] of [
+      ['špatné písmeno', 'K'],
+      ['čmáranice', null],
+    ] as const) {
+      const test = settled();
+      expect(writeLetter(test, letter), label).toBe('rejected');
+      expect(test.session.filled()[0], label).toEqual([null, null, null, null]);
+      expect(test.session.cell(), label).toBe(0);
+      expect(test.session.starCount(), label).toBe(0);
+      expect(test.session.phase(), label).toBe('waiting');
+    }
   });
 
-  it('po chybách přijde správné písmeno, hvězdička za slovo i další řádek', () => {
+  it('nepřijatý zápis se ohlásí s tahy, které dítě napsalo (zatřesou se a vyblednou), a z plochy zmizí', () => {
+    const test = settled();
+    drawStroke(test);
+    const written = test.session.ink();
+    expect(written, 'tah je vidět').toHaveLength(1);
+    test.recognizer.written = null;
+    waitUntil(test, () => rejections(test) > 0, 2000);
+    const rejected = test.changes.find((change) => change.kind === 'writingRejected');
+    expect(rejected).toEqual(expect.objectContaining({ strokes: written }));
+    expect(test.session.ink(), 'po vyblednutí nic nezůstane k dalšímu zápisu').toEqual([]);
+  });
+
+  it('po nepřijatém zápisu nezazní žádný tón (ani trestající), jen hlas', () => {
+    for (const letter of ['K', null] as const) {
+      const test = settled();
+      const tones = test.sounds.played.length;
+      writeLetter(test, letter);
+      test.timers.advance(5 * LINE_MS);
+      expect(test.sounds.played.slice(tones), `${letter ?? 'čmáranice'}`).toEqual([]);
+    }
+  });
+
+  it('hlas po nepřijatém zápisu řekne jen potřebné písmeno, ne napsané', () => {
+    for (const language of LANGUAGES) {
+      for (const letter of [null, 'wrong'] as const) {
+        const test = settled(language);
+        const needed = test.session.needed();
+        if (needed === null) {
+          throw new Error('chybí potřebné písmeno');
+        }
+        const written = letter === null ? null : wrongLetter(test);
+        const before = test.voice.lines().length;
+        writeLetter(test, written);
+        test.timers.advance(3 * LINE_MS);
+        expect(test.voice.linesSince(before), `${language}, ${written ?? 'čmáranice'}`).toEqual([
+          letterLine(needed),
+        ]);
+      }
+    }
+  });
+
+  it('po chybě jde psát znovu a po správném písmenu přijde hvězdička za slovo i další řádek', () => {
     const test = settled();
     const length = test.session.puzzle().rows[0]?.letters.length ?? 0;
     for (let cell = 0; cell < length; cell += 1) {
-      for (const wrong of wrongTiles(test).slice(0, 2)) {
-        tapTile(test, wrong);
-      }
-      expect(tapTile(test, neededTile(test)), `políčko ${cell + 1}`).toBe('correct');
+      expect(writeWrong(test), `políčko ${cell + 1}, špatně`).toBe('rejected');
+      expect(writeLetter(test, null), `políčko ${cell + 1}, čmáranice`).toBe('rejected');
+      expect(writeNeeded(test), `políčko ${cell + 1}, správně`).toBe('accepted');
     }
     waitUntil(test, () => rowsStarted(test) > 1);
     expect(test.session.starCount()).toBe(1);
   });
+});
 
-  it('po chybě nezazní žádný tón (ani trestající), jen hlas', () => {
+describe('#222 AC5: po 2 nepřijatých zápisech obrys písmene na obtažení', () => {
+  it('obrys se ukáže po 2 nepřijatých zápisech', () => {
+    expect(TRACE_HINT_AFTER_REJECTIONS).toBe(2);
+  });
+
+  it('po 1 nepřijatém zápisu obrys není, po 2. se ukáže obrys potřebného písmene v políčku', () => {
+    for (const [label, second] of [
+      ['špatné a čmáranice', null],
+      ['dvakrát stejné špatné písmeno', 'K'],
+    ] as const) {
+      const test = settled();
+      writeLetter(test, 'K');
+      expect(test.session.traceHint(), `${label}: po 1. zápisu`).toBeNull();
+      writeLetter(test, second);
+      expect(test.session.traceHint(), `${label}: po 2. zápisu`).toBe('D');
+      expect(
+        test.changes.filter((change) => change.kind === 'traceHintShown'),
+        label,
+      ).toEqual([expect.objectContaining({ row: 0, cell: 0, letter: 'D' })]);
+    }
+  });
+
+  it('obrys zůstane i po dlouhé době a dalších chybách, dokud se písmeno nezapíše', () => {
     const test = settled();
-    const tones = test.sounds.played.length;
-    tapTile(test, wrongTiles(test)[0] ?? 0);
-    test.timers.advance(5 * LINE_MS);
-    expect(test.sounds.played.slice(tones)).toEqual([]);
+    writeWrong(test);
+    writeWrong(test);
+    test.timers.advance(60_000);
+    writeLetter(test, null);
+    expect(test.session.traceHint()).toBe('D');
+    expect(
+      test.changes.filter((change) => change.kind === 'traceHintShown'),
+      'obrys se ohlásí jen jednou',
+    ).toHaveLength(1);
+    expect(writeNeeded(test)).toBe('accepted');
+    expect(test.session.traceHint(), 'po zapsání písmene obrys zmizí').toBeNull();
+  });
+
+  it('nepřijaté zápisy v různých políčkách se nesčítají', () => {
+    const test = settled();
+    writeWrong(test);
+    writeNeeded(test);
+    writeWrong(test);
+    expect(test.session.traceHint()).toBeNull();
+  });
+
+  it('v dalším políčku se nepřijaté zápisy počítají znovu od nuly', () => {
+    const test = settled();
+    writeWrong(test);
+    writeWrong(test);
+    writeNeeded(test);
+    writeWrong(test);
+    expect(test.session.traceHint(), 'po 1 zápisu v novém políčku').toBeNull();
+    writeLetter(test, null);
+    expect(test.session.traceHint()).toBe('U');
+  });
+
+  it('nedopsaný zápis, který vyprší, se počítá jako nepřijatý', () => {
+    const test = settled();
+    test.recognizer.strokeCounts.set('D', 2);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      test.recognizer.written = null;
+      drawStroke(test);
+      test.timers.advance(5000);
+    }
+    expect(rejections(test)).toBe(2);
+    expect(test.session.traceHint()).toBe('D');
   });
 });
 
-describe('#220 AC4: po 2 chybách v tomtéž políčku správná dlaždice pulzuje', () => {
-  it('po 1 chybě nic nepulzuje, po 2. chybě pulzuje správná dlaždice', () => {
-    const test = settled();
-    const wrong = wrongTiles(test);
-    tapTile(test, wrong[0] ?? 0);
-    expect(test.session.tileStates().includes('hinted'), 'po 1 chybě').toBe(false);
-    tapTile(test, wrong[1] ?? 0);
-    const states = test.session.tileStates();
-    expect(states[neededTile(test)], 'po 2 chybách').toBe('hinted');
-    expect(
-      states.filter((state) => state === 'hinted'),
-      'pulzuje jen jedna',
-    ).toHaveLength(1);
+describe('#222 AC5: po 4 nepřijatých zápisech se přijme cokoli', () => {
+  it('cokoli se přijme po 4 nepřijatých zápisech', () => {
+    expect(ACCEPT_ANY_AFTER_REJECTIONS).toBe(4);
   });
 
-  it('2 chyby na stejné špatné dlaždici se počítají taky', () => {
+  it('po 3 nepřijatých zápisech se čmáranice ještě nepřijme, po 4 ano a zapíše se potřebné písmeno', () => {
     const test = settled();
-    const wrong = wrongTiles(test)[0] ?? 0;
-    tapTile(test, wrong);
-    tapTile(test, wrong);
-    expect(test.session.tileStates()[neededTile(test)]).toBe('hinted');
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect(writeLetter(test, null), `${attempt + 1}. čmáranice`).toBe('rejected');
+    }
+    expect(writeLetter(test, 'K'), '4. zápis').toBe('rejected');
+    expect(writeLetter(test, null), '5. zápis').toBe('accepted');
+    expect(test.session.filled()[0]?.[0], 'v políčku je potřebné písmeno').toBe('D');
+    expect(test.session.cell()).toBe(1);
   });
 
-  it('dlaždice pulzuje, dokud na ni dítě neťukne, i po dlouhé době a dalších chybách', () => {
+  it('po 4 nepřijatých zápisech se přijme i zápis s méně tahy hned po 1 s, bez čekání na další tah', () => {
     const test = settled();
-    const wrong = wrongTiles(test);
-    tapTile(test, wrong[0] ?? 0);
-    tapTile(test, wrong[1] ?? 0);
-    const hinted = neededTile(test);
-    test.timers.advance(60_000);
-    tapTile(test, wrong[0] ?? 0);
-    expect(test.session.tileStates()[hinted]).toBe('hinted');
-    expect(tapTile(test, hinted)).toBe('correct');
-    expect(test.session.tileStates().includes('hinted'), 'po ťuknutí už nepulzuje').toBe(false);
+    test.recognizer.strokeCounts.set('D', 3);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      writeLetter(test, null);
+      test.timers.advance(5000);
+    }
+    expect(rejections(test)).toBe(4);
+    expect(writeLetter(test, null, 1)).toBe('accepted');
   });
 
-  it('chyby v různých políčkách se nesčítají: po 1 chybě v 1. a 1 chybě v 2. políčku nic nepulzuje', () => {
+  it('v dalším políčku se zase rozpoznává: čmáranice se nepřijme', () => {
     const test = settled();
-    tapTile(test, wrongTiles(test)[0] ?? 0);
-    tapTile(test, neededTile(test));
-    tapTile(test, wrongTiles(test)[0] ?? 0);
-    expect(test.session.tileStates().includes('hinted')).toBe(false);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      writeLetter(test, null);
+    }
+    writeLetter(test, null);
+    expect(test.session.cell()).toBe(1);
+    expect(writeLetter(test, null)).toBe('rejected');
   });
 
-  it('v dalším políčku se chyby počítají znovu od nuly', () => {
+  it('hvězdička za slovo přijde i po chybách a s obrysem na obtažení', () => {
     const test = settled();
-    const wrong = wrongTiles(test);
-    tapTile(test, wrong[0] ?? 0);
-    tapTile(test, wrong[1] ?? 0);
-    tapTile(test, neededTile(test));
-    tapTile(test, wrongTiles(test)[0] ?? 0);
-    expect(test.session.tileStates().includes('hinted'), 'po 1 chybě v novém políčku').toBe(false);
-    tapTile(test, wrongTiles(test)[0] ?? 0);
-    expect(test.session.tileStates()[neededTile(test)]).toBe('hinted');
-  });
-
-  it('hvězdička za slovo přijde i po chybách a s pulzující nápovědou', () => {
-    const test = settled();
-    const wrong = wrongTiles(test);
-    tapTile(test, wrong[0] ?? 0);
-    tapTile(test, wrong[1] ?? 0);
+    writeWrong(test);
+    writeWrong(test);
     fillWord(test);
+    waitUntil(test, () => rowsStarted(test) > 1);
+    expect(test.session.starCount()).toBe(1);
+  });
+
+  it('hvězdička za slovo přijde, i když se každé písmeno přijalo až po 4 chybách', () => {
+    const test = settled();
+    const length = test.session.puzzle().rows[0]?.letters.length ?? 0;
+    for (let cell = 0; cell < length; cell += 1) {
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        writeLetter(test, null);
+      }
+      expect(writeLetter(test, null), `políčko ${cell + 1}`).toBe('accepted');
+    }
     waitUntil(test, () => rowsStarted(test) > 1);
     expect(test.session.starCount()).toBe(1);
   });

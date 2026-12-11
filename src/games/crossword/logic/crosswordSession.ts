@@ -1,9 +1,9 @@
 /**
- * Sezení hry Křížovka (#220), bez Phaseru: řádky a políčka křížovky,
- * nabídka písmen, vyhodnocení ťuknutí, diktování hlasem, tajenka,
- * hvězdičky, oslava s Rudym a kartou mapy (#217) a uložení postupu.
- * Scéna jen kreslí, co sezení ohlásí (`onChange`), a předává dotyky:
- * kterou plochu prst trefil, rozhoduje scéna podle rozložení.
+ * Sezení hry Křížovka (#220, #222), bez Phaseru: řádky a políčka
+ * křížovky, psaní písmene prstem, diktování hlasem, tajenka, hvězdičky,
+ * oslava s Rudym a kartou mapy (#217) a uložení postupu. Scéna jen
+ * kreslí, co sezení ohlásí (`onChange`), a předává dotyky: kterou plochu
+ * prst trefil, rozhoduje scéna podle rozložení (`touchTargetAt`).
  *
  * Řádek (AC2, AC3): hra vede shora dolů a políčko po políčku zleva
  * doprava. Na začátku řádku hlas řekne slovo a název písmene prvního
@@ -11,19 +11,31 @@
  * řekne další potřebné písmeno, po posledním znovu celé slovo; hvězdička
  * se připíše a uloží hned, další řádek začne, až slovo dozní.
  *
- * Špatné písmeno (AC4): hlas řekne, které písmeno to je, a pak potřebné.
- * Nic se nebere; po 2 chybách v tomtéž políčku správná dlaždice pulzuje.
+ * Psaní (#222 AC2): tah, který začne na ploše na psaní, je hned vidět
+ * (`ink`). 1 s po zvednutí prstu po posledním tahu se zápis vyhodnotí
+ * a patří vždy do zvýrazněného políčka. Nepřijatý zápis s méně tahy, než
+ * má potřebné písmeno obvykle, čeká na další tah ještě do 3 s od zvednutí
+ * prstu. Tah kratší než 10 px (ťuknutí) se nepočítá.
+ *
+ * Nepřijatý zápis (#222 AC5): nic se nebere, hlas znovu řekne potřebné
+ * písmeno (ne napsané, rozpoznání se může splést). Po 2 nepřijatých
+ * zápisech v políčku se ukáže obrys písmene na obtažení, po 4 se přijme
+ * jakýkoli další zápis. Když se vzory rozpoznávání nenačtou nebo
+ * rozpoznávání spadne, přijme se jakýkoli zápis (#222 AC7).
  *
  * Nečinnost (AC3): 10 s bez dotyku po dozněném hlasu hlas jednou zopakuje
  * slovo a písmeno, v jednom políčku nejvýš jednou (jako Ježek, #213).
+ * Tah i ťuknutí na obrázek odpočet zastaví, rozběhne se až po hlasu.
  *
  * Tajenka (AC5): po 4. slově hlas nadiktuje tajenku po písmenech a řekne
  * celé slovo, ukáže se dort. Po 3 s nebo ťuknutí začne stejná křížovka
  * znovu. Po 10. hvězdičce Rudy, melodie s konfetami a karta s mapou; když
  * 10. hvězdička padne na poslední slovo, přijdou až po tajence.
  *
- * Okrajové případy (AC6): ťuknutí mimo čekání na písmeno nic nedělá, při
- * víc prstech naráz se počítá jen první, každé ťuknutí přeruší hlas.
+ * Okrajové případy (AC6, #222 AC6, AC7): dotyk mimo čekání na písmeno nic
+ * nedělá ani nekreslí, při víc prstech naráz se počítá jen první, začátek
+ * psaní hlas nepřeruší, vyhodnocení zápisu ano. Rozepsaný zápis se při
+ * odchodu ze hry zahodí.
  * Zamčený zvuk ani nenačtená nahrávka hru nezastaví; diktát, který
  * nezazněl, zazní po dotyku nebo po odemčení zvuku (#216).
  */
@@ -35,11 +47,13 @@ import { createStarProgress, starsAfterTap } from '../../../shared/logic/stars';
 import type { StarProgress } from '../../../shared/logic/stars';
 import type { KeyValueStorage } from '../../../shared/storage/keyValueStorage';
 import { openMapProgress } from '../../../shared/storage/mapProgressStorage';
+import type { Stroke, StrokePoint } from '../../../shared/logic/strokes';
+import { INCOMPLETE_WAIT_MS, RECOGNITION_DELAY_MS } from '../../../shared/logic/writingBox';
 import type { Language } from '../../../shared/texts/languages';
 import { loadProgress, saveProgress } from '../storage/progressStorage';
 import { letterLine, wordLine } from './crosswordLines';
 import type { CrosswordLineId } from './crosswordLines';
-import { crosswordFor, offerFor } from './crosswordPuzzle';
+import { crosswordFor } from './crosswordPuzzle';
 import type { CrosswordLetter, CrosswordPuzzle, CrosswordRow } from './crosswordPuzzle';
 import type { CrosswordSoundName } from './crosswordSounds';
 
@@ -64,8 +78,12 @@ export const SILENT_SECRET_LETTER_MS = 700;
  */
 export const PREPARE_CELEBRATION_FROM_STARS = 8;
 
-/** Stav dlaždice v nabídce: jde na ni ťuknout, zmizela, nebo pulzuje jako nápověda. */
-export type TileState = 'open' | 'gone' | 'hinted';
+/** Tah kratší než tolik CSS px (ťuknutí) se nepočítá jako psaní (#222 AC2). */
+export const MIN_STROKE_PX = 10;
+/** Po tolika nepřijatých zápisech v políčku se ukáže obrys písmene (#222 AC5). */
+export const TRACE_HINT_AFTER_REJECTIONS = 2;
+/** Po tolika nepřijatých zápisech v políčku se přijme jakýkoli další (#222 AC5). */
+export const ACCEPT_ANY_AFTER_REJECTIONS = 4;
 
 /**
  * Co hra právě dělá: čeká na písmeno, dozní hotové slovo, diktuje
@@ -74,35 +92,41 @@ export type TileState = 'open' | 'gone' | 'hinted';
 export type CrosswordPhase =
   'waiting' | 'wordDone' | 'secret' | 'secretShown' | 'celebrating' | 'confetti' | 'left';
 
-/** Kam prst ťukl. */
-export type TapTarget =
-  | { readonly kind: 'tile'; readonly index: number }
+/**
+ * Kde prst začal: na ploše na psaní (bod v CSS px), na velkém obrázku,
+ * nebo jinde (domeček, hvězdičky).
+ */
+export type TouchTarget =
+  | { readonly kind: 'writing'; readonly at: StrokePoint }
   | { readonly kind: 'picture' }
   | { readonly kind: 'elsewhere' };
 
-/** Jak hra ťuknutí vyhodnotila. */
-export type TapOutcome = 'correct' | 'wrong' | 'repeated' | 'restarted' | 'ignored';
+/** Jak hra dotyk přijala: prst píše, zopakoval diktát, začal křížovku znovu, nebo nic. */
+export type TouchOutcome = 'writing' | 'repeated' | 'restarted' | 'ignored';
 
 /** Co se ve hře změnilo; scéna to nakreslí. */
 export type CrosswordChange =
   /** Křížovka začala s prázdnými políčky (i při otevření hry). */
   | { readonly kind: 'puzzleStarted' }
-  | {
-      readonly kind: 'rowStarted';
-      readonly row: number;
-      readonly offer: readonly CrosswordLetter[];
-    }
+  | { readonly kind: 'rowStarted'; readonly row: number }
   /** Hlas říká slovo aktuálního řádku (velký obrázek se nadechne). */
   | { readonly kind: 'wordSpoken' }
+  /** Zápis se přijal: písmeno skočí do políčka, čára `strokes` vybledne. */
   | {
       readonly kind: 'letterPlaced';
       readonly row: number;
       readonly cell: number;
-      readonly tile: number;
+      readonly strokes: readonly Stroke[];
     }
-  | { readonly kind: 'tileWrong'; readonly tile: number }
-  /** Po 2 chybách v políčku začne pulzovat správná dlaždice. */
-  | { readonly kind: 'tileHinted'; readonly tile: number }
+  /** Zápis se nepřijal: tahy `strokes` se zatřesou a vyblednou. */
+  | { readonly kind: 'writingRejected'; readonly strokes: readonly Stroke[] }
+  /** Po 2 nepřijatých zápisech se v políčku ukáže obrys písmene na obtažení. */
+  | {
+      readonly kind: 'traceHintShown';
+      readonly row: number;
+      readonly cell: number;
+      readonly letter: CrosswordLetter;
+    }
   | { readonly kind: 'wordCompleted'; readonly row: number }
   | { readonly kind: 'starAdded' }
   /** Sloupec tajenky se rozzáří (AC5). */
@@ -151,12 +175,27 @@ export interface CrosswordRudy {
   stop(): void;
 }
 
+/**
+ * Rozpoznávání velkých písmen (#222 AC3). Body tahů jsou v CSS px; na
+ * velikosti nezáleží.
+ */
+export interface CrosswordRecognizer {
+  /** Přijme zápis jako písmeno `needed`? */
+  accepts(strokes: readonly Stroke[], needed: CrosswordLetter): boolean;
+  /** Nejčastější počet tahů písmene ve vzorech. */
+  usualStrokeCount(letter: CrosswordLetter): number;
+}
+
 export interface CrosswordSessionOptions {
   /** Jazyk hry: podle něj křížovka a hlas. */
   readonly language: Language;
   /** Úložiště hry aktivního profilu; bez něj se hvězdičky pamatují jen v paměti. */
   readonly storage?: KeyValueStorage | undefined;
-  readonly random: () => number;
+  /**
+   * Rozpoznávání písmen; vrátí `null`, dokud se vzory nenačtou (pak se
+   * přijme jakýkoli zápis). Bez něj se přijme jakýkoli zápis.
+   */
+  readonly recognizer?: (() => CrosswordRecognizer | null) | undefined;
   readonly voice: CrosswordVoice;
   readonly sounds: CrosswordSounds;
   readonly timers: CrosswordTimers;
@@ -179,9 +218,10 @@ export interface CrosswordSession {
   filled(): ReadonlyArray<ReadonlyArray<CrosswordLetter | null>>;
   /** Písmeno, které teď potřebuje zvýrazněné políčko; `null`, když žádné. */
   needed(): CrosswordLetter | null;
-  /** Dlaždice nabídky zleva; během slova se pořadí nemění. */
-  offer(): readonly CrosswordLetter[];
-  tileStates(): readonly TileState[];
+  /** Tahy rozepsaného zápisu (i ten, který se právě píše), v CSS px. */
+  ink(): readonly Stroke[];
+  /** Písmeno, jehož obrys je ve zvýrazněném políčku na obtažení; `null`, když žádný. */
+  traceHint(): CrosswordLetter | null;
   starCount(): number;
   phase(): CrosswordPhase;
   /** Kde stojí značka na společné mapě profilu (#217). */
@@ -190,10 +230,18 @@ export interface CrosswordSession {
   shownMap(): MapMove | null;
   /** Ťuknutí na kartu s mapou: zavře ji až po doběhnutí animace (#145 AC4). */
   tapMap(): MapTapOutcome;
-  /** Prst se dotkl plochy `target`; ťuknutí se vyhodnotí hned. */
-  pointerDown(pointer: number, target: TapTarget): TapOutcome;
-  /** Prst se zvedl (nebo dotyk zrušil systém). */
+  /** Prst se dotkl plochy `target`; ťuknutí na obrázek se vyhodnotí hned. */
+  pointerDown(pointer: number, target: TouchTarget): TouchOutcome;
+  /** Prst se posunul do bodu `at` (CSS px); tah pokračuje kdekoli. */
+  pointerMove(pointer: number, at: StrokePoint): void;
+  /** Prst se zvedl. */
   pointerUp(pointer: number): void;
+  /**
+   * Dotyk zrušil systém nebo se jeho zvednutí ztratilo (přepnutí aplikace,
+   * gesto systému): prst se uvolní, rozepsaný tah se zahodí, dřív
+   * dopsané tahy se vyhodnotí jako po zvednutí prstu.
+   */
+  pointerCancel(pointer: number): void;
   /**
    * Zvuk se odemkl (Safari ho pustí až po dotyku). Když v políčku ještě
    * nic nezaznělo a hra čeká na písmeno, zazní diktát (při otevření hry
@@ -212,7 +260,7 @@ function emptyGrid(puzzle: CrosswordPuzzle): Array<Array<CrosswordLetter | null>
 }
 
 export function createCrosswordSession(options: CrosswordSessionOptions): CrosswordSession {
-  const { storage, random, voice, sounds, timers } = options;
+  const { storage, voice, sounds, timers } = options;
   const puzzle = crosswordFor(options.language);
   let progress: StarProgress = loadProgress(storage);
   let phase: CrosswordPhase = 'waiting';
@@ -220,9 +268,19 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
   let rowIndex = 0;
   let cellIndex = 0;
   let filled = emptyGrid(puzzle);
-  let offer: CrosswordLetter[] = offerFor(puzzle, 0, random);
-  /** Chyby v aktuálním políčku (po 2 pulzuje správná dlaždice). */
-  let wrongInCell = 0;
+  /** Nepřijaté zápisy v aktuálním políčku (po 2 obrys, po 4 projde cokoli). */
+  let rejectedInCell = 0;
+  let traceHint: CrosswordLetter | null = null;
+
+  /** Dopsané tahy rozepsaného zápisu. */
+  let strokes: Stroke[] = [];
+  /** Tah, který se právě píše, a prst, který ho píše. */
+  let currentStroke: StrokePoint[] | null = null;
+  let writingPointer: number | null = null;
+  /** Naplánované vyhodnocení zápisu (po 1 s, nebo konec čekání na další tah). */
+  let cancelEvaluation: (() => void) | null = null;
+  /** Nedopsaný zápis už na další tah čeká: příští vyhodnocení ho jen nepřijme. */
+  let waitingForStroke = false;
   /** Plná řada hvězdiček čeká na oslavu (po slově, nebo až po tajence). */
   let rowCompleted = false;
   let afterCelebration: AfterCelebration = 'nextRow';
@@ -266,6 +324,23 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     cancelIdle = null;
   };
 
+  const stopEvaluation = (): void => {
+    cancelEvaluation?.();
+    cancelEvaluation = null;
+  };
+
+  /** Dítě píše: prst je dole, nebo zápis čeká na vyhodnocení. */
+  const writing = (): boolean => writingPointer !== null || strokes.length > 0;
+
+  /** Zahodí rozepsaný zápis (nový řádek, oslava, odchod). */
+  const dropWriting = (): void => {
+    stopEvaluation();
+    strokes = [];
+    currentStroke = null;
+    writingPointer = null;
+    waitingForStroke = false;
+  };
+
   /** Přeruší hlas, který zrovna mluví; jeho konec už nic nespustí. */
   const silence = (): void => {
     lineToken += 1;
@@ -277,12 +352,12 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
 
   /**
    * Odpočet nečinnosti od teď: jen když hra čeká na písmeno, v políčku
-   * už něco zaznělo, hlas zrovna nemluví a v políčku se ještě sám
-   * neopakoval.
+   * už něco zaznělo, hlas zrovna nemluví, dítě nepíše a v políčku se
+   * hlas ještě sám neopakoval.
    */
   const restartIdle = (): void => {
     stopIdle();
-    if (phase !== 'waiting' || autoRepeated || !cellVoiced || speaking) {
+    if (phase !== 'waiting' || autoRepeated || !cellVoiced || speaking || writing()) {
       return;
     }
     cancelIdle = timers.after(IDLE_REPEAT_MS, () => {
@@ -356,14 +431,15 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     stopIdle();
     rowIndex = row;
     cellIndex = 0;
-    offer = offerFor(puzzle, row, random);
-    wrongInCell = 0;
+    rejectedInCell = 0;
+    traceHint = null;
     autoRepeated = false;
     cellVoiced = false;
     // Pojistka: prst, jehož zvednutí se ztratilo, nesmí zablokovat nový řádek.
     pointers.clear();
+    dropWriting();
     phase = 'waiting';
-    notify({ kind: 'rowStarted', row, offer: [...offer] });
+    notify({ kind: 'rowStarted', row });
     dictateFirst();
   };
 
@@ -432,6 +508,7 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
   const celebrate = (next: AfterCelebration): void => {
     clearPending();
     stopIdle();
+    dropWriting();
     silence();
     phase = 'celebrating';
     afterCelebration = next;
@@ -540,44 +617,126 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     }
   };
 
-  const placeLetter = (tile: number, letter: CrosswordLetter): TapOutcome => {
+  /** Přijatý zápis: písmeno do zvýrazněného políčka, tón a další písmeno nebo slovo. */
+  const placeLetter = (letter: CrosswordLetter, written: readonly Stroke[]): void => {
     const row = currentRow();
     const cells = filled[rowIndex];
     if (row === undefined || cells === undefined) {
-      return 'ignored';
+      return;
     }
     silence();
     stopIdle();
     cells[cellIndex] = letter;
     const cell = cellIndex;
     cellIndex += 1;
-    wrongInCell = 0;
+    rejectedInCell = 0;
+    traceHint = null;
     autoRepeated = false;
     cellVoiced = false;
     introDue = false;
     sounds.play('correct');
-    notify({ kind: 'letterPlaced', row: rowIndex, cell, tile });
+    notify({ kind: 'letterPlaced', row: rowIndex, cell, strokes: written });
     const next = neededLetter();
     if (next === null) {
       finishWord(row);
     } else {
       speak(letterLine(next));
     }
-    return 'correct';
   };
 
-  const wrongLetter = (tile: number, letter: CrosswordLetter): TapOutcome => {
+  /** Nepřijatý zápis: nic se nebere, hlas řekne znovu potřebné písmeno (#222 AC5). */
+  const rejectWriting = (written: readonly Stroke[], needed: CrosswordLetter): void => {
+    rejectedInCell += 1;
+    notify({ kind: 'writingRejected', strokes: written });
+    if (rejectedInCell === TRACE_HINT_AFTER_REJECTIONS) {
+      traceHint = needed;
+      notify({ kind: 'traceHintShown', row: rowIndex, cell: cellIndex, letter: needed });
+    }
+    speak(letterLine(needed));
+  };
+
+  /**
+   * Přijme rozpoznávání zápis? Bez načtených vzorů, po pádu rozpoznávání
+   * nebo po 4 nepřijatých zápisech v políčku ano, ať dítě neuvízne.
+   */
+  const accepts = (written: readonly Stroke[], needed: CrosswordLetter): boolean => {
+    if (rejectedInCell >= ACCEPT_ANY_AFTER_REJECTIONS) {
+      return true;
+    }
+    try {
+      const recognizer = options.recognizer?.() ?? null;
+      return recognizer === null || recognizer.accepts(written, needed);
+    } catch {
+      // Poškozené vzory nesmí hru zastavit: zápis se přijme (#222 AC7).
+      return true;
+    }
+  };
+
+  /** Má zápis méně tahů, než potřebné písmeno obvykle má? Pak čeká na další tah. */
+  const looksUnfinished = (written: readonly Stroke[], needed: CrosswordLetter): boolean => {
+    try {
+      const usual = options.recognizer?.()?.usualStrokeCount(needed) ?? 1;
+      return written.length < usual;
+    } catch {
+      // Bez počtu tahů se na další tah nečeká.
+      return false;
+    }
+  };
+
+  /** 1 s po posledním tahu: zápis se přijme, počká na další tah, nebo nepřijme. */
+  const evaluateWriting = (): void => {
+    cancelEvaluation = null;
     const needed = neededLetter();
-    if (needed === null) {
-      return 'ignored';
+    if (phase !== 'waiting' || needed === null || strokes.length === 0) {
+      return;
     }
-    wrongInCell += 1;
-    notify({ kind: 'tileWrong', tile });
-    if (wrongInCell === 2) {
-      notify({ kind: 'tileHinted', tile: offer.indexOf(needed) });
+    const written = strokes;
+    if (!waitingForStroke && accepts(written, needed)) {
+      strokes = [];
+      placeLetter(needed, written);
+      return;
     }
-    speakChain([letterLine(letter), letterLine(needed)]);
-    return 'wrong';
+    if (!waitingForStroke && looksUnfinished(written, needed)) {
+      waitingForStroke = true;
+      cancelEvaluation = timers.after(INCOMPLETE_WAIT_MS - RECOGNITION_DELAY_MS, evaluateWriting);
+      return;
+    }
+    strokes = [];
+    waitingForStroke = false;
+    rejectWriting(written, needed);
+  };
+
+  /** Prst začal psát na ploše na psaní: hlas se nepřeruší, odpočet nečinnosti stojí. */
+  const startStroke = (pointer: number, at: StrokePoint): TouchOutcome => {
+    stopEvaluation();
+    stopIdle();
+    writingPointer = pointer;
+    currentStroke = [at];
+    if (!cellVoiced && !speaking) {
+      // Diktát, který pro zamčený zvuk nezazněl, zazní s prvním dotykem.
+      dictateFirst();
+    }
+    return 'writing';
+  };
+
+  /**
+   * Prst dopsal tah: krátký tah (ťuknutí) se zahodí, jinak za 1 s
+   * vyhodnocení. Zrušený dotyk (`keep = false`) tah zahodí vždy.
+   */
+  const finishStroke = (keep: boolean): void => {
+    const stroke = currentStroke;
+    currentStroke = null;
+    writingPointer = null;
+    if (keep && stroke !== null && strokeExtent(stroke) >= MIN_STROKE_PX) {
+      strokes = [...strokes, stroke];
+      // Další tah dopisuje nedopsané písmeno: vyhodnotí se zase celé.
+      waitingForStroke = false;
+    }
+    if (strokes.length > 0) {
+      cancelEvaluation = timers.after(RECOGNITION_DELAY_MS, evaluateWriting);
+    } else {
+      restartIdle();
+    }
   };
 
   /** Dotyk, který nic jiného neudělal: dohraje nezazněný diktát, jinak odpočet od teď. */
@@ -587,32 +746,6 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     } else {
       restartIdle();
     }
-  };
-
-  const tileStates = (): TileState[] => {
-    const letters = currentRow()?.letters ?? [];
-    const remaining = letters.slice(cellIndex);
-    const needed = neededLetter();
-    // Hotové slovo (i během tajenky) nechá zmizet celou nabídku, ať nezůstanou
-    // dlaždice, které vypadají ťukatelně, ale nic nedělají.
-    if (needed === null) {
-      return offer.map((): TileState => 'gone');
-    }
-    return offer.map((letter): TileState => {
-      if (letters.includes(letter) && !remaining.includes(letter)) {
-        return 'gone';
-      }
-      return wrongInCell >= 2 && letter === needed ? 'hinted' : 'open';
-    });
-  };
-
-  const tapTile = (index: number): TapOutcome => {
-    const letter = offer[index];
-    if (letter === undefined || tileStates()[index] === 'gone') {
-      touched();
-      return 'ignored';
-    }
-    return letter === neededLetter() ? placeLetter(index, letter) : wrongLetter(index, letter);
   };
 
   return {
@@ -628,8 +761,8 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
     cell: () => cellIndex,
     filled: () => filled.map((row) => [...row]),
     needed: neededLetter,
-    offer: () => offer,
-    tileStates,
+    ink: () => (currentStroke === null ? strokes : [...strokes, currentStroke]),
+    traceHint: () => traceHint,
     starCount: () => progress.earned,
     phase: () => phase,
     mapProgress: () => mapCard.mapProgress(),
@@ -649,15 +782,13 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
       if (phase !== 'waiting' || mapCard.blocksAnswers()) {
         return 'ignored';
       }
-      if (target.kind !== 'elsewhere') {
-        // Dotyk obrázku nebo dlaždice odpočet nečinnosti zastaví, znovu
-        // se rozběhne až po doznění hlasu (AC3).
-        stopIdle();
-      }
       switch (target.kind) {
-        case 'tile':
-          return tapTile(target.index);
+        case 'writing':
+          return startStroke(pointer, target.at);
         case 'picture':
+          // Ťuknutí na obrázek odpočet nečinnosti zastaví, znovu se
+          // rozběhne až po doznění hlasu (AC3).
+          stopIdle();
           introDue = false;
           dictate();
           return 'repeated';
@@ -666,8 +797,22 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
           return 'ignored';
       }
     },
+    pointerMove: (pointer, at) => {
+      if (pointer === writingPointer && currentStroke !== null) {
+        currentStroke.push(at);
+      }
+    },
     pointerUp: (pointer) => {
       pointers.delete(pointer);
+      if (pointer === writingPointer && phase === 'waiting') {
+        finishStroke(true);
+      }
+    },
+    pointerCancel: (pointer) => {
+      pointers.delete(pointer);
+      if (pointer === writingPointer && phase === 'waiting') {
+        finishStroke(false);
+      }
     },
     audioReady: () => {
       if (!started || phase !== 'waiting' || cellVoiced || speaking) {
@@ -682,6 +827,7 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
       phase = 'left';
       clearPending();
       stopIdle();
+      dropWriting();
       // Krok na mapě je už uložený (#217 AC4), karta se jen zastaví.
       mapCard.leave();
       if (rudyWaiting) {
@@ -693,4 +839,13 @@ export function createCrosswordSession(options: CrosswordSessionOptions): Crossw
       sounds.stopAll();
     },
   };
+}
+
+/** Jak daleko od začátku tahu prst nejdál došel (CSS px). */
+function strokeExtent(stroke: readonly StrokePoint[]): number {
+  const [first] = stroke;
+  if (first === undefined) {
+    return 0;
+  }
+  return Math.max(...stroke.map((point) => Math.hypot(point.x - first.x, point.y - first.y)));
 }

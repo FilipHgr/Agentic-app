@@ -9,11 +9,10 @@ import {
   MemoryStorage,
   allEmpty,
   fillWord,
-  neededTile,
   openCrossword,
   solvePuzzle,
   solveWord,
-  tapTile,
+  writeNeeded,
 } from './crosswordFakes';
 import type { TestCrossword } from './crosswordFakes';
 
@@ -79,7 +78,7 @@ describe('#220 AC5: hvězdičky se pamatují podle profilu', () => {
     solveWord(first);
     const length = first.session.puzzle().rows[1]?.letters.length ?? 0;
     for (let cell = 0; cell < length - 1; cell += 1) {
-      tapTile(first, neededTile(first));
+      writeNeeded(first);
     }
     first.session.leave();
 

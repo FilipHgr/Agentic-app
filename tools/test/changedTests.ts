@@ -5,8 +5,8 @@
  * a vždy kontroly celku (`test:whole`). Změna mimo všechny části nebo ve
  * hře bez vlastního skriptu `test:<hra>` pustí všechny testy (`test`).
  * Skupina pomalých testů hry (rozpoznávání psaní v Počítání, #80,
- * a ukládání obrázku v Omalovánkách, #119) se pustí jen při změně souborů,
- * kterých se týká.
+ * rozpoznávání písmen v Křížovce, #222, a ukládání obrázku v Omalovánkách,
+ * #119) se pustí jen při změně souborů, kterých se týká.
  *
  * Čistá logika bez Node API, aby ji kontroloval `tsc`. Změny z gitu zjistí
  * a skripty spustí `runChangedTests.ts`.
@@ -57,7 +57,9 @@ const RESERVED_GAME_IDS: ReadonlySet<string> = new Set([
 /**
  * Skupina pomalých testů jedné hry s vlastním skriptem (#80). Pouští se
  * navíc k testům hry, jen při změně souborů, kterých se týká. V prvním
- * řádku i v pořadí skriptů je hned za svou hrou.
+ * řádku i v pořadí skriptů je hned za svou hrou. Víc skupin smí mít
+ * stejný skript (rozpoznávání číslic v Počítání a písmen v Křížovce,
+ * #222); skript se pak pustí jen jednou, za první z jejich her.
  */
 interface SlowTestGroup {
   readonly gameId: string;
@@ -81,6 +83,19 @@ const RECOGNITION_PATHS: ReadonlySet<string> = new Set([
 const COUNTING_SLOW_TEST = /^tests\/games\/counting\/.+\.slow\.test\.ts$/;
 
 /**
+ * Soubory, na kterých závisí pomalé testy rozpoznávání písmen (#222 AC3):
+ * rozpoznávání a vzory ve sdílené části a pomůcka se vzorky.
+ */
+const LETTER_RECOGNITION_PATHS: ReadonlySet<string> = new Set([
+  'src/shared/logic/letterRecognition.ts',
+  'src/shared/logic/letterTemplates.ts',
+  'tests/games/crossword/letterSamples.ts',
+]);
+
+/** Pomalý soubor testů Křížovky, i v podsložce. */
+const CROSSWORD_SLOW_TEST = /^tests\/games\/crossword\/.+\.slow\.test\.ts$/;
+
+/**
  * Soubory, na kterých závisí pomalé testy ukládání obrázku Omalovánek
  * (matice těsných tahů, #119): kódování vrstvy barev, záznam obrázku
  * a pomůcky matice.
@@ -101,6 +116,12 @@ const SLOW_TEST_GROUPS: readonly SlowTestGroup[] = [
     label: 'rozpoznávání',
     script: 'test:recognition',
     matches: (path) => RECOGNITION_PATHS.has(path) || COUNTING_SLOW_TEST.test(path),
+  },
+  {
+    gameId: 'crossword',
+    label: 'rozpoznávání',
+    script: 'test:recognition',
+    matches: (path) => LETTER_RECOGNITION_PATHS.has(path) || CROSSWORD_SLOW_TEST.test(path),
   },
   {
     gameId: 'coloring',
@@ -212,7 +233,8 @@ export function planChangedTests(
     labels.push(id);
     plannedScripts.push(gameScript(id));
     for (const group of SLOW_TEST_GROUPS) {
-      if (group.gameId === id && slowGroups.has(group)) {
+      // Skript sdílený víc skupinami se pustí jen jednou, za první hrou (#222).
+      if (group.gameId === id && slowGroups.has(group) && !plannedScripts.includes(group.script)) {
         labels.push(group.label);
         plannedScripts.push(group.script);
       }

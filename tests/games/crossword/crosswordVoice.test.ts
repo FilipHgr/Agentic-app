@@ -5,16 +5,18 @@ import { IDLE_REPEAT_MS } from '../../../src/games/crossword/logic/crosswordSess
 import { STARS_PER_SET } from '../../../src/shared/logic/stars';
 import {
   FakeRudy,
+  drawStroke,
   fillWord,
-  neededTile,
+  newPointer,
   openCrossword,
   rowsStarted,
   solveWord,
   tapElsewhere,
   tapPicture,
-  tapTile,
   waitUntil,
-  wrongTiles,
+  writeLetter,
+  writeNeeded,
+  writeWrong,
 } from './crosswordFakes';
 import type { TestCrossword } from './crosswordFakes';
 
@@ -30,8 +32,12 @@ import type { TestCrossword } from './crosswordFakes';
  * - Po 10 s bez dotyku (od konce diktátu nebo od posledního dotyku, co
  *   bylo později) hlas jednou zopakuje slovo a písmeno, v jednom políčku
  *   nejvýš jednou.
- * - Špatné písmeno (AC4): hlas řekne, které písmeno to je, a pak znovu
- *   potřebné písmeno.
+ * - #222 AC5: po nepřijatém zápisu (špatné písmeno i čmáranice) hlas
+ *   řekne jen znovu potřebné písmeno, bez názvu napsaného písmene
+ *   (nahrazuje #220 AC4 „hlas řekne, které písmeno to je“).
+ * - #222 AC6: tah i ťuknutí na obrázek zastaví odpočet nečinnosti, ten se
+ *   znovu rozběhne až po doznění hlasu. Psaní (každý tah) se počítá jako
+ *   dotyk dítěte.
  *
  * Diktát říká název písmene („ká“, „er“), ne hlásku; texty vět hlídá
  * `crosswordMenu.test.ts`.
@@ -105,7 +111,7 @@ describe('#220 AC3: po každém správném písmenu další potřebné písmeno'
   it('DUHA: po D zazní „u“, po U „há“, po H „á“', () => {
     const test = settled();
     for (const next of ['U', 'H', 'A'] as const) {
-      tapTile(test, neededTile(test));
+      writeNeeded(test);
       test.timers.advance(LINE_MS);
       expect(test.voice.lines().at(-1), `po písmenu před ${next}`).toBe(letterLine(next));
     }
@@ -128,10 +134,10 @@ describe('#220 AC3: po každém správném písmenu další potřebné písmeno'
     const test = settled();
     const length = test.session.puzzle().rows[0]?.letters.length ?? 0;
     for (let cell = 0; cell < length - 1; cell += 1) {
-      tapTile(test, neededTile(test));
+      writeNeeded(test);
     }
     const before = test.voice.lines().length;
-    tapTile(test, neededTile(test));
+    writeNeeded(test);
     waitUntil(test, () => test.voice.lines().length > before);
     expect(test.voice.linesSince(before)[0]).toBe(wordLine('duha'));
   });
@@ -140,11 +146,11 @@ describe('#220 AC3: po každém správném písmenu další potřebné písmeno'
     const test = settled();
     const length = test.session.puzzle().rows[0]?.letters.length ?? 0;
     for (let cell = 0; cell < length - 1; cell += 1) {
-      tapTile(test, neededTile(test));
+      writeNeeded(test);
       test.timers.advance(5 * LINE_MS);
       expect(test.session.starCount(), `po ${cell + 1}. písmenu`).toBe(0);
     }
-    tapTile(test, neededTile(test));
+    writeNeeded(test);
     waitUntil(test, () => rowsStarted(test) > 1);
     expect(test.session.starCount()).toBe(1);
   });
@@ -153,7 +159,7 @@ describe('#220 AC3: po každém správném písmenu další potřebné písmeno'
 describe('#220 AC3: ťuknutí na velký obrázek zopakuje slovo i písmeno', () => {
   it('ťuknutí na obrázek po dohraném diktátu řekne slovo a potřebné písmeno', () => {
     const test = settled();
-    tapTile(test, neededTile(test));
+    writeNeeded(test);
     test.timers.advance(2 * LINE_MS);
     const before = test.voice.lines().length;
     expect(tapPicture(test)).toBe('repeated');
@@ -196,30 +202,31 @@ describe('#220 AC3: ťuknutí na velký obrázek zopakuje slovo i písmeno', () 
   });
 });
 
-describe('#220 AC4: hlas po špatném písmenu', () => {
-  it('hlas řekne, které písmeno to bylo, a pak znovu potřebné písmeno', () => {
+describe('#222 AC5: hlas po nepřijatém zápisu', () => {
+  it('hlas řekne jen znovu potřebné písmeno, ne napsané (rozpoznání se může splést)', () => {
     for (const language of ['cs', 'en'] as const) {
-      const test = settled(language);
-      const wrong = wrongTiles(test)[0] ?? 0;
-      const wrongLetter = test.session.offer()[wrong];
-      const needed = test.session.needed();
-      if (wrongLetter === undefined || needed === null) {
-        throw new Error('chybí písmeno');
+      for (const kind of ['špatné písmeno', 'čmáranice'] as const) {
+        const test = settled(language);
+        const needed = test.session.needed();
+        if (needed === null) {
+          throw new Error('chybí písmeno');
+        }
+        const before = test.voice.lines().length;
+        if (kind === 'čmáranice') {
+          writeLetter(test, null);
+        } else {
+          writeWrong(test);
+        }
+        test.timers.advance(3 * LINE_MS);
+        expect(test.voice.linesSince(before), `${language}, ${kind}`).toEqual([letterLine(needed)]);
       }
-      const before = test.voice.lines().length;
-      tapTile(test, wrong);
-      test.timers.advance(3 * LINE_MS);
-      expect(test.voice.linesSince(before), language).toEqual([
-        letterLine(wrongLetter),
-        letterLine(needed),
-      ]);
     }
   });
 
-  it('chyba během diktátu ho přeruší, hlasy se nepřekrývají', () => {
+  it('nepřijatý zápis během diktátu ho přeruší, hlasy se nepřekrývají', () => {
     const test = openCrossword({ lineMs: LINE_MS });
-    test.timers.advance(LINE_MS + LINE_MS / 2);
-    tapTile(test, wrongTiles(test)[0] ?? 0);
+    test.timers.advance(LINE_MS / 2);
+    writeWrong(test);
     test.timers.advance(5 * LINE_MS);
     expect(test.voice.overlaps).toEqual([]);
   });
@@ -261,11 +268,37 @@ describe('#220 AC3: po 10 s bez dotyku hlas jednou zopakuje slovo a písmeno', (
     expect(wordCount(test)).toBe(3);
   });
 
-  it('špatné písmeno těsně před koncem odpočtu nespustí opakování hned po dotyku', () => {
+  it('špatné písmeno napsané těsně před koncem odpočtu nespustí opakování, odpočet běží až po hlasu', () => {
     const test = settled();
     test.timers.advance(IDLE_REPEAT_MS - 100);
-    tapTile(test, wrongTiles(test)[0] ?? 0);
-    test.timers.advance(LINE_MS * 2 + IDLE_REPEAT_MS - 1);
+    // Tah zastaví odpočet, zápis se vyhodnotí za 1 s a hlas řekne potřebné písmeno.
+    writeWrong(test);
+    test.timers.advance(LINE_MS + IDLE_REPEAT_MS - 1);
+    expect(wordCount(test)).toBe(1);
+    test.timers.advance(1);
+    expect(wordCount(test)).toBe(2);
+  });
+
+  it('dokud dítě píše (prst na ploše), hlas se sám neopakuje', () => {
+    const test = settled();
+    test.timers.advance(IDLE_REPEAT_MS - 100);
+    const pointer = newPointer();
+    test.session.pointerDown(pointer, { kind: 'writing', at: { x: 300, y: 300 } });
+    for (let step = 1; step <= 30; step += 1) {
+      test.session.pointerMove(pointer, { x: 300, y: 300 + step });
+      test.timers.advance(1000);
+    }
+    expect(wordCount(test)).toBe(1);
+  });
+
+  it('tah zastaví odpočet i během čekání na vyhodnocení a nedopsaný zápis', () => {
+    const test = settled();
+    test.recognizer.strokeCounts.set('D', 2);
+    test.timers.advance(IDLE_REPEAT_MS - 100);
+    test.recognizer.written = null;
+    drawStroke(test);
+    // Nedopsaný zápis čeká 3 s, pak se nepřijme a hlas řekne písmeno.
+    test.timers.advance(3000 + LINE_MS + IDLE_REPEAT_MS - 1);
     expect(wordCount(test)).toBe(1);
     test.timers.advance(1);
     expect(wordCount(test)).toBe(2);
@@ -282,7 +315,7 @@ describe('#220 AC3: po 10 s bez dotyku hlas jednou zopakuje slovo a písmeno', (
   it('ani po chybě nebo ťuknutí na obrázek se v tomtéž políčku hlas sám nezopakuje podruhé', () => {
     const test = settled();
     test.timers.advance(IDLE_REPEAT_MS + 2 * LINE_MS);
-    tapTile(test, wrongTiles(test)[0] ?? 0);
+    writeWrong(test);
     test.timers.advance(60_000);
     tapPicture(test);
     test.timers.advance(60_000);
@@ -293,7 +326,7 @@ describe('#220 AC3: po 10 s bez dotyku hlas jednou zopakuje slovo a písmeno', (
   it('v dalším políčku se hlas po 10 s bez dotyku zase jednou zopakuje', () => {
     const test = settled();
     test.timers.advance(IDLE_REPEAT_MS + 2 * LINE_MS);
-    tapTile(test, neededTile(test));
+    writeNeeded(test);
     test.timers.advance(LINE_MS + IDLE_REPEAT_MS + 2 * LINE_MS);
     expect(wordCount(test)).toBe(3);
     expect(test.voice.lines().slice(-2)).toEqual(dictation(test));
@@ -303,7 +336,7 @@ describe('#220 AC3: po 10 s bez dotyku hlas jednou zopakuje slovo a písmeno', (
 
   it('nečinnost nic nebere ani nemění: po 10 minutách je hra ve stejném stavu', () => {
     const test = settled();
-    tapTile(test, neededTile(test));
+    writeNeeded(test);
     const filled = test.session.filled();
     test.timers.advance(10 * 60 * 1000);
     expect(test.session.filled()).toEqual(filled);
@@ -315,12 +348,12 @@ describe('#220 AC3: po 10 s bez dotyku hlas jednou zopakuje slovo a písmeno', (
     const test = settled();
     const length = test.session.puzzle().rows[0]?.letters.length ?? 0;
     for (let cell = 0; cell < length - 1; cell += 1) {
-      tapTile(test, neededTile(test));
+      writeNeeded(test);
     }
     // Dlouho nic, poslední písmeno těsně před koncem odpočtu (bez jiného dotyku).
     test.timers.advance(LINE_MS + IDLE_REPEAT_MS - 200);
     const spokenBefore = test.voice.lines().length;
-    tapTile(test, neededTile(test));
+    writeNeeded(test);
     waitUntil(test, () => rowsStarted(test) > 1);
     test.timers.advance(2 * LINE_MS);
     expect(test.voice.linesSince(spokenBefore)).toEqual([

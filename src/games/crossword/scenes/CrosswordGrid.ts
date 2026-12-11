@@ -17,6 +17,13 @@ const CURRENT_BORDER = colorNumber(BLUE);
 const SECRET_GLOW = colorNumber('#FFD60A');
 /** Řádky, na které ještě nedošlo, mají obrázek ztlumený. */
 const LATER_PICTURE_ALPHA = 0.45;
+/** Obrys písmene na obtažení (#222 AC5): stejné písmo, světlé. */
+const TRACE_COLOR = TEXT;
+const TRACE_ALPHA = 0.32;
+/** Tenký bílý obrys písmene, aby bylo čitelné i na žlutém políčku tajenky. */
+const TRACE_OUTLINE = WHITE;
+const TRACE_OUTLINE_CSS = 2;
+const TRACE_FADE_IN_MS = 300;
 
 const CORNER_SHARE = 0.16;
 const LETTER_SIZE_SHARE = 0.62;
@@ -31,6 +38,8 @@ export interface GridState {
   /** Aktuální řádek a políčko; `null`, když nic není zvýrazněné (tajenka). */
   readonly current: { readonly row: number; readonly cell: number } | null;
   readonly secretLit: boolean;
+  /** Obrys písmene na obtažení ve zvýrazněném políčku; `null`, když není. */
+  readonly traceHint: CrosswordLetter | null;
 }
 
 /**
@@ -45,6 +54,9 @@ export class CrosswordGrid {
   private readonly cellsGraphics: Phaser.GameObjects.Graphics;
   private readonly pictures: Phaser.GameObjects.Image[];
   private readonly letters: Phaser.GameObjects.Text[][];
+  private readonly trace: Phaser.GameObjects.Text;
+  /** Kde je obrys vidět (aby se při překreslení znovu neobjevoval). */
+  private traceAt: string | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -72,6 +84,18 @@ export class CrosswordGrid {
           .setOrigin(0.5, 0.5),
       ),
     );
+    const firstCell = layout.cells[0]?.[0];
+    this.trace = scene.add
+      .text(0, 0, '', {
+        fontFamily: FONT_FAMILY,
+        fontSize: `${Math.round((firstCell?.height ?? 0) * LETTER_SIZE_SHARE)}px`,
+        fontStyle: 'bold',
+        color: TRACE_COLOR,
+        stroke: TRACE_OUTLINE,
+        strokeThickness: TRACE_OUTLINE_CSS * layout.unitsPerCssPx,
+      })
+      .setOrigin(0.5, 0.5)
+      .setVisible(false);
     this.drawGlow();
   }
 
@@ -97,6 +121,7 @@ export class CrosswordGrid {
       picture.setAlpha(later ? LATER_PICTURE_ALPHA : 1);
     });
     this.glow.setAlpha(state.secretLit ? 1 : 0);
+    this.paintTrace(current, state.traceHint);
   }
 
   /** Nové písmeno v políčku poskočí. */
@@ -161,7 +186,8 @@ export class CrosswordGrid {
   }
 
   destroy(): void {
-    this.scene.tweens.killTweensOf([this.glow, ...this.letters.flat()]);
+    this.scene.tweens.killTweensOf([this.glow, this.trace, ...this.letters.flat()]);
+    this.trace.destroy();
     this.band.destroy();
     this.glow.destroy();
     this.cellsGraphics.destroy();
@@ -171,6 +197,31 @@ export class CrosswordGrid {
     for (const text of this.letters.flat()) {
       text.destroy();
     }
+  }
+
+  /** Světlý obrys písmene ve zvýrazněném políčku; poprvé se pomalu objeví. */
+  private paintTrace(
+    current: { readonly row: number; readonly cell: number } | null,
+    letter: CrosswordLetter | null,
+  ): void {
+    const rect = current === null ? undefined : this.layout.cells[current.row]?.[current.cell];
+    if (current === null || letter === null || rect === undefined) {
+      this.traceAt = null;
+      this.scene.tweens.killTweensOf(this.trace);
+      this.trace.setVisible(false);
+      return;
+    }
+    const at = `${current.row}:${current.cell}:${letter}`;
+    if (at === this.traceAt) {
+      return;
+    }
+    this.traceAt = at;
+    this.trace
+      .setText(letter)
+      .setPosition(rect.left + rect.width / 2, rect.top + rect.height / 2)
+      .setVisible(true)
+      .setAlpha(0);
+    this.scene.tweens.add({ targets: this.trace, alpha: TRACE_ALPHA, duration: TRACE_FADE_IN_MS });
   }
 
   private isSecret(row: number, cell: number): boolean {

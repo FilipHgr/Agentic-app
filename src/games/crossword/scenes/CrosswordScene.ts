@@ -14,21 +14,27 @@ import { MapStarRow } from '../../../shared/ui/MapStarRow';
 import { RudyMoments } from '../../../shared/ui/rudyMoments';
 import { followCanvasResolution } from '../../../shared/ui/sharpCanvas';
 import { GAME_AREA_KEY } from '../../../shared/ui/viewport';
-import { CROSSWORD_GAME_AREA_FIT, layoutCrosswordScreen } from '../logic/crosswordLayout';
-import type { CrosswordScreenLayout, Rect } from '../logic/crosswordLayout';
-import { crosswordFor, largestOffer } from '../logic/crosswordPuzzle';
+import type { StrokePoint } from '../../../shared/logic/strokes';
+import {
+  CROSSWORD_GAME_AREA_FIT,
+  layoutCrosswordScreen,
+  touchTargetAt,
+} from '../logic/crosswordLayout';
+import type { CrosswordScreenLayout } from '../logic/crosswordLayout';
+import { crosswordFor } from '../logic/crosswordPuzzle';
 import type { CrosswordPicture, CrosswordPuzzle } from '../logic/crosswordPuzzle';
 import { createCrosswordSession } from '../logic/crosswordSession';
 import type {
   CrosswordChange,
+  CrosswordRecognizer,
   CrosswordRudy,
   CrosswordSession,
-  TapTarget,
+  TouchTarget,
 } from '../logic/crosswordSession';
 import { CROSSWORD_SOUNDS } from '../logic/crosswordSounds';
 import { CrosswordGrid } from './CrosswordGrid';
-import { LetterTile } from './LetterTile';
 import { WordPicture } from './WordPicture';
+import { WritingInk } from './WritingInk';
 import { loadCrosswordTextures } from './crosswordTextures';
 import { createCrosswordVoicePlayer } from './crosswordVoicePlayer';
 import type { CrosswordVoicePlayer } from './crosswordVoicePlayer';
@@ -37,15 +43,16 @@ import type { CrosswordVoicePlayer } from './crosswordVoicePlayer';
 const STAR_FLIGHT_MS = 600;
 /** Kolik prstů navíc hra sleduje (aby poznala druhý prst a nepočítala ho, AC6). */
 const EXTRA_POINTERS = 2;
-/** Dlaždice nového řádku se objeví jedna po druhé. */
-const POP_IN_STAGGER_MS = 60;
+/** Body tahu blíž než tolik CSS px se nepřidávají (méně bodů, plynulé kreslení). */
+const MIN_POINT_DISTANCE_CSS = 3;
 
 /**
  * Jediná scéna hry Křížovka (#220). Scéna jen kreslí a animuje; co se ve
  * hře děje (řádky, vyhodnocení, diktování, tajenka, hvězdičky, oslava,
- * uložení), řídí sezení `crosswordSession.ts`. Nahoře řada hvězdiček,
- * křížovka s malými obrázky u řádků, velký obrázek aktuálního slova a pod
- * křížovkou nabídka dlaždic s písmeny. Po 10. hvězdičce Rudy, konfety
+ * uložení), řídí sezení `crosswordSession.ts`. Hvězdičky, křížovka
+ * s malými obrázky u řádků a velký obrázek aktuálního slova; písmeno dítě
+ * píše prstem kamkoli mimo velký obrázek, domeček a hvězdičky (#222) a čára
+ * je hned vidět. Po 10. hvězdičce Rudy, konfety
  * a karta se společnou mapou postupu (#217). Na obrazovce není žádný text
  * jazyka, písmena jsou symboly a hra mluví nahrávkami.
  */
@@ -53,10 +60,14 @@ export class CrosswordScene extends Phaser.Scene {
   private session!: CrosswordSession;
   private readonly puzzle: CrosswordPuzzle = crosswordFor(currentLanguage());
   private gameArea: GameArea = gameAreaFor(undefined, CROSSWORD_GAME_AREA_FIT);
-  private layout: CrosswordScreenLayout = this.layoutFor(largestOffer(this.puzzle));
+  private layout: CrosswordScreenLayout = this.currentLayout();
   private grid: CrosswordGrid | null = null;
   private picture: WordPicture | null = null;
-  private tiles: LetterTile[] = [];
+  private ink: WritingInk | null = null;
+  /** Prsty, které se podle scény dotýkají obrazovky (kvůli ztraceným zvednutím). */
+  private readonly touching = new Set<number>();
+  /** Rozpoznávání písmen; `null`, dokud se vzory nestáhnou (pak projde cokoli). */
+  private recognizer: CrosswordRecognizer | null = null;
   private secretLit = false;
   private voice!: CrosswordVoicePlayer;
   private readonly tones = createTonePlayer(sharedToneContext);
@@ -102,6 +113,10 @@ export class CrosswordScene extends Phaser.Scene {
       this.registry.events.off(`changedata-${GAME_AREA_KEY}`, this.onGameAreaChanged, this);
       this.session.leave();
       this.voice.destroy();
+      this.ink?.destroy();
+      this.ink = null;
+      this.game.events.off(Phaser.Core.Events.BLUR, this.cancelTouches, this);
+      this.game.events.off(Phaser.Core.Events.HIDDEN, this.cancelTouches, this);
     });
 
     const host = this.readHost();
@@ -110,14 +125,16 @@ export class CrosswordScene extends Phaser.Scene {
     this.voice = createCrosswordVoicePlayer(this.puzzle.language, (callback) => {
       this.time.delayedCall(0, callback);
     });
-    this.layout = this.layoutFor(largestOffer(this.puzzle));
+    this.layout = this.currentLayout();
     this.starRow.create();
-    this.listenForTaps();
+    this.ink = new WritingInk(this, this.layout.unitsPerCssPx, this.cellSide());
+    this.listenForTouches();
+    this.loadRecognizer();
 
     this.session = createCrosswordSession({
       language: this.puzzle.language,
       storage: host?.storage,
-      random: Math.random,
+      recognizer: () => this.recognizer,
       voice: this.voice,
       sounds: {
         play: (name) => this.tones.play(CROSSWORD_SOUNDS[name]),
@@ -162,8 +179,31 @@ export class CrosswordScene extends Phaser.Scene {
     }
   }
 
-  private layoutFor(tileCount: number): CrosswordScreenLayout {
-    return layoutCrosswordScreen(this.gameArea, this.puzzle, tileCount);
+  private currentLayout(): CrosswordScreenLayout {
+    return layoutCrosswordScreen(this.gameArea, this.puzzle);
+  }
+
+  /** Strana políčka v herních jednotkách (podle ní tloušťka čáry). */
+  private cellSide(): number {
+    return this.layout.cells[0]?.[0]?.width ?? 0;
+  }
+
+  /**
+   * Vzory písmen (asi 47 KB) se stáhnou až s hrou, zvlášť, aby se hra
+   * otevřela hned. Než dorazí, nebo když se nestáhnou, přijme se jakýkoli
+   * zápis a hraje se dál (#222 AC7).
+   */
+  private loadRecognizer(): void {
+    import('../../../shared/logic/letterRecognition')
+      .then((recognition) => {
+        this.recognizer = {
+          accepts: (strokes, needed) => recognition.acceptsLetter(strokes, needed),
+          usualStrokeCount: (letter) => recognition.usualStrokeCount(letter),
+        };
+      })
+      .catch((error: unknown) => {
+        console.warn('Křížovka: vzory písmen se nestáhly, zápis se přijme bez rozpoznání.', error);
+      });
   }
 
   private readHost(): GameHost | undefined {
@@ -183,23 +223,22 @@ export class CrosswordScene extends Phaser.Scene {
         this.grid?.dimSecret();
         break;
       case 'rowStarted':
-        this.layout = this.layoutFor(change.offer.length);
+        this.ink?.clear();
         this.drawBoard(true);
         break;
       case 'wordSpoken':
         this.picture?.pulse();
         break;
       case 'letterPlaced':
-        this.tiles[change.tile]?.press();
+        this.ink?.accept(change.strokes);
         this.paintGrid();
         this.grid?.popLetter(change.row, change.cell);
-        this.paintTiles(true);
         break;
-      case 'tileWrong':
-        this.tiles[change.tile]?.shake();
+      case 'writingRejected':
+        this.ink?.reject(change.strokes);
         break;
-      case 'tileHinted':
-        this.tiles[change.tile]?.hint();
+      case 'traceHintShown':
+        this.paintGrid();
         break;
       case 'wordCompleted':
         this.grid?.bounceRow(change.row);
@@ -249,7 +288,7 @@ export class CrosswordScene extends Phaser.Scene {
     );
   }
 
-  /** Celá hrací plocha znovu: mřížka, velký obrázek a dlaždice. */
+  /** Celá hrací plocha znovu: mřížka a velký obrázek. */
   private drawBoard(popIn: boolean): void {
     this.grid?.destroy();
     this.grid = new CrosswordGrid(this, this.layout, this.puzzle);
@@ -258,7 +297,6 @@ export class CrosswordScene extends Phaser.Scene {
       this.grid.lightSecret();
     }
     this.drawPicture(popIn);
-    this.drawTiles(popIn);
   }
 
   private paintGrid(): void {
@@ -268,6 +306,7 @@ export class CrosswordScene extends Phaser.Scene {
       filled: this.session.filled(),
       current: highlighted ? { row: this.session.row(), cell: this.session.cell() } : null,
       secretLit: this.secretLit,
+      traceHint: highlighted ? this.session.traceHint() : null,
     });
   }
 
@@ -290,77 +329,110 @@ export class CrosswordScene extends Phaser.Scene {
     }
   }
 
-  private drawTiles(popIn: boolean): void {
-    for (const tile of this.tiles) {
-      tile.destroy();
-    }
-    const offer = this.session.offer();
-    this.tiles = this.layout.tiles.map((rect, index) => {
-      const tile = new LetterTile(this, rect, offer[index] ?? '', this.layout.unitsPerCssPx);
-      if (popIn) {
-        tile.popIn(index * POP_IN_STAGGER_MS);
-      }
-      return tile;
-    });
-    this.paintTiles(false);
-  }
-
-  /** Dlaždice podle stavu: zmizelé zmizí, nápověda pulzuje. */
-  private paintTiles(animate: boolean): void {
-    const states = this.session.tileStates();
-    this.tiles.forEach((tile, index) => {
-      if (states[index] === 'gone') {
-        tile.vanish(animate);
-      } else if (states[index] === 'hinted') {
-        tile.hint();
-      }
-    });
-  }
-
-  /** Každý prst se vyhodnotí při dotyku; zvednutí prstu sezení uvolní pro další ťuknutí. */
-  private listenForTaps(): void {
+  /**
+   * Dotyky: kde prst začal, rozhoduje rozložení (`touchTargetAt`). Tah na
+   * ploše na psaní se kreslí hned při pohybu prstu a pokračuje kdekoli.
+   */
+  private listenForTouches(): void {
+    // Okno ztratilo fokus nebo se skrylo: zvednutí prstů už nepřijde.
+    this.game.events.on(Phaser.Core.Events.BLUR, this.cancelTouches, this);
+    this.game.events.on(Phaser.Core.Events.HIDDEN, this.cancelTouches, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      this.releaseLostPointers(pointer);
+      this.touching.add(pointer.id);
       if (this.session.shownMap() !== null) {
         // Kartu s mapou zavírá ťuknutím sdílená obrazovka mapy.
         return;
       }
-      const target = this.targetAt(pointer.worldX, pointer.worldY);
-      const outcome = this.session.pointerDown(pointer.id, target);
+      const outcome = this.session.pointerDown(pointer.id, this.targetAt(pointer));
       if (outcome === 'repeated') {
         this.picture?.press();
       } else if (outcome === 'restarted') {
         this.paintGrid();
       }
+      this.ink?.update(this.session.ink());
     });
-    const release = (pointer: Phaser.Input.Pointer): void => this.session.pointerUp(pointer.id);
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
+      if (!pointer.isDown) {
+        return;
+      }
+      const point = this.cssPointOf(pointer);
+      const stroke = this.session.ink().at(-1);
+      const last = stroke?.at(-1);
+      if (
+        last !== undefined &&
+        Math.hypot(point.x - last.x, point.y - last.y) < MIN_POINT_DISTANCE_CSS
+      ) {
+        return;
+      }
+      this.session.pointerMove(pointer.id, point);
+      this.ink?.update(this.session.ink());
+    });
+    const release = (pointer: Phaser.Input.Pointer): void => {
+      this.touching.delete(pointer.id);
+      if (pointer.wasCanceled) {
+        // Dotyk zrušil systém (gesto, upozornění): tah se nepočítá.
+        this.session.pointerCancel(pointer.id);
+      } else {
+        this.session.pointerUp(pointer.id);
+      }
+      this.ink?.update(this.session.ink());
+    };
     this.input.on(Phaser.Input.Events.POINTER_UP, release);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, release);
   }
 
-  /** Kterou ťukací plochu bod (herní jednotky) trefil. */
-  private targetAt(x: number, y: number): TapTarget {
-    const index = this.layout.tiles.findIndex((rect) => contains(rect, x, y));
-    if (index >= 0) {
-      return { kind: 'tile', index };
+  /** Zruší všechny dotyky, o kterých scéna ví (zvednutí prstů se ztratilo). */
+  private cancelTouches(): void {
+    for (const id of this.touching) {
+      this.session.pointerCancel(id);
     }
-    return contains(this.layout.picture, x, y) ? { kind: 'picture' } : { kind: 'elsewhere' };
+    this.touching.clear();
+    this.ink?.update(this.session.ink());
+  }
+
+  /**
+   * Nový prst: prsty, které podle Phaseru už obrazovky nedotýkají, ale
+   * jejich zvednutí nepřišlo, se uvolní, aby nový prst nebyl brán jako
+   * druhý a psaní se nezaseklo.
+   */
+  private releaseLostPointers(current: Phaser.Input.Pointer): void {
+    for (const id of [...this.touching]) {
+      const pointer = this.input.manager.pointers.find((candidate) => candidate.id === id);
+      if (id !== current.id && pointer?.isDown !== true) {
+        this.touching.delete(id);
+        this.session.pointerCancel(id);
+      }
+    }
+  }
+
+  /** Bod prstu v CSS px herní plochy (v nich počítá sezení psaní). */
+  private cssPointOf(pointer: Phaser.Input.Pointer): StrokePoint {
+    const unit = this.layout.unitsPerCssPx;
+    return { x: pointer.worldX / unit, y: pointer.worldY / unit };
+  }
+
+  /** Kde prst začal: velký obrázek, plocha na psaní, nebo jinde (domeček, hvězdičky). */
+  private targetAt(pointer: Phaser.Input.Pointer): TouchTarget {
+    const target = touchTargetAt(this.layout, this.gameArea, pointer.worldX, pointer.worldY);
+    if (target === 'picture') {
+      return { kind: 'picture' };
+    }
+    return target === 'writing'
+      ? { kind: 'writing', at: this.cssPointOf(pointer) }
+      : { kind: 'elsewhere' };
   }
 
   /** Otočení zařízení: stejný stav v novém rozložení. */
   private onGameAreaChanged(): void {
     this.gameArea = this.readGameArea();
-    this.layout = this.layoutFor(this.session.offer().length);
+    this.layout = this.currentLayout();
+    this.ink?.relayout(this.layout.unitsPerCssPx, this.cellSide(), this.session.ink());
     this.drawBoard(false);
     this.starRow.redraw();
     this.progressMap.relayout();
     this.rudy.relayout();
   }
-}
-
-function contains(rect: Rect, x: number, y: number): boolean {
-  return (
-    x >= rect.left && x <= rect.left + rect.width && y >= rect.top && y <= rect.top + rect.height
-  );
 }
 
 /** Je hodnota z registru herní plocha? */

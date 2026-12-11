@@ -5,8 +5,8 @@ import { SECRET_HOLD_MS } from '../../../src/games/crossword/logic/crosswordSess
 import { LANGUAGES } from '../../../src/shared/texts/languages';
 import {
   allEmpty,
+  drawStroke,
   fillWord,
-  neededTile,
   openCrossword,
   puzzlesStarted,
   secretPictureShown,
@@ -14,8 +14,8 @@ import {
   solveWord,
   tapElsewhere,
   tapPicture,
-  tapTile,
   waitUntil,
+  writeNeeded,
 } from './crosswordFakes';
 import type { TestCrossword } from './crosswordFakes';
 
@@ -41,7 +41,7 @@ function beforeLastLetter(test: TestCrossword): void {
   }
   const length = test.session.puzzle().rows[3]?.letters.length ?? 0;
   for (let cell = 0; cell < length - 1; cell += 1) {
-    tapTile(test, neededTile(test));
+    writeNeeded(test);
   }
 }
 
@@ -66,7 +66,7 @@ describe('#220 AC5: po 4. slově tajenka', () => {
     beforeLastLetter(test);
     test.timers.advance(2 * LINE_MS);
     const before = test.voice.lines().length;
-    tapTile(test, neededTile(test));
+    writeNeeded(test);
     waitUntil(test, () => secretPictureShown(test));
     expect(test.voice.linesSince(before)).toEqual([
       wordLine('auto'),
@@ -83,7 +83,7 @@ describe('#220 AC5: po 4. slově tajenka', () => {
     beforeLastLetter(test);
     test.timers.advance(2 * LINE_MS);
     const before = test.voice.lines().length;
-    tapTile(test, neededTile(test));
+    writeNeeded(test);
     waitUntil(test, () => secretPictureShown(test));
     expect(test.voice.linesSince(before)).toEqual([
       wordLine('egg'),
@@ -98,7 +98,7 @@ describe('#220 AC5: po 4. slově tajenka', () => {
   it('obrázek dortu se ukáže, až hlas řekne celé slovo tajenky, ne dřív', () => {
     const test = openCrossword({ lineMs: LINE_MS });
     beforeLastLetter(test);
-    tapTile(test, neededTile(test));
+    writeNeeded(test);
     waitUntil(test, () => secretPictureShown(test));
     const shownAt = test.changes.find((change) => change.kind === 'secretPictureShown')?.atMs;
     const spokenAt = test.voice.played.find((entry) => entry.line === wordLine('dort'))?.atMs;
@@ -156,11 +156,11 @@ describe('#220 AC5: po 3 s nebo po ťuknutí stejná křížovka znovu', () => {
     expect(SECRET_HOLD_MS).toBe(3000);
   });
 
-  it('ťuknutí po ukázání dortu hned začne křížovku znovu (kamkoli: obrázek, dlaždice, jinam)', () => {
+  it('ťuknutí po ukázání dortu hned začne křížovku znovu (kamkoli: obrázek, plocha na psaní, jinam)', () => {
     const taps: Array<[string, (test: TestCrossword) => unknown]> = [
       ['jinam', tapElsewhere],
       ['obrázek', tapPicture],
-      ['dlaždice', (test) => tapTile(test, 0)],
+      ['plocha na psaní', (test) => drawStroke(test, [{ x: 300, y: 300 }])],
     ];
     for (const [where, tap] of taps) {
       const test = openCrossword({ lineMs: LINE_MS });

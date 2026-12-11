@@ -21,6 +21,10 @@ import {
  * se skriptem `test:coloring:slow`. `test:coloring` je vynechává
  * a `test:recognition` pouští už jen pomalé soubory Počítání.
  *
+ * #222: pomalé testy rozpoznávání písmen v Křížovce patří do skupiny
+ * `test:recognition` (pouští pomalé soubory Počítání a Křížovky),
+ * `test:crossword` je vynechává.
+ *
  * Každé pravidlo je jeden test, který projde případy v cyklu. Popis případu
  * je v `expect`, aby selhání ukázalo, který případ selhal.
  */
@@ -30,16 +34,23 @@ const RECOGNITION_SCRIPT = 'test:recognition';
 const ALL_SCRIPT = 'test';
 const COLORING_SCRIPT = 'test:coloring';
 const COLORING_SLOW_SCRIPT = 'test:coloring:slow';
+const CROSSWORD_SCRIPT = 'test:crossword';
 
 const SLOW_SUFFIX = '.slow.test.ts';
 const COUNTING_TESTS = 'tests/games/counting/';
 const COLORING_TESTS = 'tests/games/coloring/';
+const CROSSWORD_TESTS = 'tests/games/crossword/';
 const BOUNDARIES_TEST = 'tests/shared/boundaries.test.ts';
 
 /** Dnešní pomalé soubory Omalovánek z #119. */
 const COLORING_SLOW_FILES: readonly string[] = [
   'tests/games/coloring/tightStrokesHorizontal.slow.test.ts',
   'tests/games/coloring/tightStrokesVertical.slow.test.ts',
+];
+
+/** Pomalé soubory rozpoznávání písmen z #222. */
+const LETTER_RECOGNITION_FILES: readonly string[] = [
+  'tests/games/crossword/letterRecognition.slow.test.ts',
 ];
 
 /** Dnešní pomalé soubory rozpoznávání po přejmenování (AC2). */
@@ -72,6 +83,11 @@ function isSlow(path: string): boolean {
 
 function isCountingSlow(path: string): boolean {
   return path.startsWith(COUNTING_TESTS) && isSlow(path);
+}
+
+/** Pomalý soubor skupiny rozpoznávání: Počítání nebo Křížovka (#222). */
+function isRecognitionSlow(path: string): boolean {
+  return (path.startsWith(COUNTING_TESTS) || path.startsWith(CROSSWORD_TESTS)) && isSlow(path);
 }
 
 function countOf(names: readonly string[], name: string): number {
@@ -136,9 +152,13 @@ describe('#80 AC2: příkaz skupiny rozpoznávání pustí jen pomalé soubory',
 
       // Upraveno k #119: pomalé soubory Omalovánek mají vlastní skupinu, test:recognition
       // pouští jen pomalé soubory Počítání (dřív všechny pomalé soubory v repozitáři).
+      // Upraveno k #222: a pomalé soubory Křížovky (rozpoznávání písmen).
       expect(recognition, 'soubory test:recognition').toEqual(
-        testFilesInRepo().filter(isCountingSlow),
+        testFilesInRepo().filter(isRecognitionSlow),
       );
+      for (const path of LETTER_RECOGNITION_FILES) {
+        expect(recognition, `pomalý soubor písmen ${path}`).toContain(path);
+      }
       for (const path of RECOGNITION_FILES) {
         expect(recognition, `dnešní pomalý soubor ${path}`).toContain(path);
       }
@@ -159,7 +179,11 @@ describe('#80 AC3: npm test pustí dál všechny testy včetně skupiny', () => 
       expect(all, 'soubory npm test').toEqual(testFilesInRepo());
       expect(new Set(all).size, 'žádný soubor dvakrát').toBe(all.length);
       // Upraveno k #119: npm test pouští i pomalé soubory Omalovánek.
-      for (const path of [...RECOGNITION_FILES, ...COLORING_SLOW_FILES]) {
+      for (const path of [
+        ...RECOGNITION_FILES,
+        ...COLORING_SLOW_FILES,
+        ...LETTER_RECOGNITION_FILES,
+      ]) {
         expect(all, `pomalý soubor ${path}`).toContain(path);
       }
     },
@@ -239,6 +263,10 @@ describe('#80 AC6: okrajové případy příkazů', () => {
     'tests/games/coloring/existing.slow.test.ts',
     'tests/games/coloring/brandNew.slow.test.ts',
     'tests/games/coloring/logic/nested.slow.test.ts',
+    // Upraveno k #222: pomalé soubory Křížovky patří do skupiny rozpoznávání.
+    'tests/games/crossword/fast.test.ts',
+    'tests/games/crossword/existing.slow.test.ts',
+    'tests/games/crossword/logic/nested.slow.test.ts',
     'tests/menu/menu.test.ts',
     'tests/shared/boundaries.test.ts',
     'tests/shared/hardcodedTexts.test.ts',
@@ -252,13 +280,21 @@ describe('#80 AC6: okrajové případy příkazů', () => {
       const cases: readonly { label: string; script: string; expected: readonly string[] }[] = [
         {
           // Upraveno k #119: jen pomalé soubory Počítání, ne Omalovánek.
-          label: 'test:recognition pustí všechny pomalé soubory Počítání, i nové',
+          // Upraveno k #222: a pomalé soubory Křížovky.
+          label: 'test:recognition pustí všechny pomalé soubory Počítání a Křížovky, i nové',
           script: RECOGNITION_SCRIPT,
           expected: [
             'tests/games/counting/brandNew.slow.test.ts',
             'tests/games/counting/existing.slow.test.ts',
             'tests/games/counting/logic/nested.slow.test.ts',
+            'tests/games/crossword/existing.slow.test.ts',
+            'tests/games/crossword/logic/nested.slow.test.ts',
           ],
+        },
+        {
+          label: 'test:crossword pustí jen rychlé testy Křížovky a test hranic',
+          script: CROSSWORD_SCRIPT,
+          expected: ['tests/games/crossword/fast.test.ts', BOUNDARIES_TEST],
         },
         {
           label: 'test:counting pustí jen rychlé testy Počítání a test hranic',
@@ -299,13 +335,43 @@ describe('#80 AC6: okrajové případy příkazů', () => {
       const dir = newFixture(FIXTURE_FILES);
       // Upraveno k #119: každá skupina jen své pomalé soubory.
       expect(scriptTestFiles(RECOGNITION_SCRIPT, dir), 'čistá pracovní kopie').toEqual(
-        FIXTURE_FILES.filter(isCountingSlow).sort(),
+        FIXTURE_FILES.filter(isRecognitionSlow).sort(),
       );
       expect(
         scriptTestFiles(COLORING_SLOW_SCRIPT, dir),
         'čistá pracovní kopie, pomalé testy Omalovánek',
       ).toEqual(
         FIXTURE_FILES.filter((path) => path.startsWith(COLORING_TESTS) && isSlow(path)).sort(),
+      );
+    },
+    SLOW,
+  );
+});
+
+describe('#222: pomalé testy rozpoznávání písmen jsou ve skupině rozpoznávání', () => {
+  it(
+    'test:crossword pustí všechny testy Křížovky kromě pomalých a test hranic',
+    () => {
+      const crossword = scriptTestFiles(CROSSWORD_SCRIPT);
+      const expected = [
+        ...testFilesInRepo().filter((path) => path.startsWith(CROSSWORD_TESTS) && !isSlow(path)),
+        BOUNDARIES_TEST,
+      ].sort();
+
+      expect(crossword, 'soubory test:crossword').toEqual(expected);
+      for (const path of LETTER_RECOGNITION_FILES) {
+        expect(crossword, `pomalý soubor ${path} v test:crossword`).not.toContain(path);
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    'test:recognition pustí dál i pomalé soubory Počítání',
+    () => {
+      const recognition = scriptTestFiles(RECOGNITION_SCRIPT);
+      expect(recognition.filter(isCountingSlow), 'pomalé soubory Počítání').toEqual(
+        testFilesInRepo().filter(isCountingSlow),
       );
     },
     SLOW,

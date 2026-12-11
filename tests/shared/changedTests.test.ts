@@ -761,3 +761,147 @@ describe('#119: změna ukládání obrázku pustí pomalé testy Omalovánek', (
     );
   });
 });
+
+/**
+ * #222: pomalé testy rozpoznávání písmen (`tests/games/crossword/*.slow.test.ts`)
+ * patří do stejné skupiny `test:recognition` jako rozpoznávání číslic.
+ * Kontrola změn ji pustí při změně rozpoznávání písmen, jeho vzorů,
+ * pomůcky se vzorky nebo pomalých testů Křížovky, hned za testy Křížovky.
+ * Když se změní číslice i písmena, skupina se pustí jen jednou, za první
+ * hrou (Počítání). `test:crossword` pomalé testy vynechává.
+ */
+const SCRIPTS_WITH_CROSSWORD: Readonly<Record<string, string>> = {
+  ...SCRIPTS,
+  'test:crossword':
+    "vitest run tests/games/crossword/ tests/shared/boundaries.test.ts --exclude '**/*.slow.test.ts'",
+};
+
+const CROSSWORD_WITH_RECOGNITION: ChangedTestsPlan = {
+  headline: 'Testy: crossword, rozpoznávání, celek',
+  scripts: ['test:crossword', 'test:recognition', 'test:whole'],
+};
+
+const SHARED_CROSSWORD_WITH_RECOGNITION: ChangedTestsPlan = {
+  headline: 'Testy: shared, crossword, rozpoznávání, celek',
+  scripts: ['test:shared', 'test:crossword', 'test:recognition', 'test:whole'],
+};
+
+const CROSSWORD_ONLY: ChangedTestsPlan = {
+  headline: 'Testy: crossword, celek',
+  scripts: ['test:crossword', 'test:whole'],
+};
+
+describe('#222: změna rozpoznávání písmen pustí skupinu rozpoznávání', () => {
+  it('změna rozpoznávání písmen nebo jeho vzorů ve sdílené části pustí sdílenou část, testy Křížovky a skupinu', () => {
+    expectEachPlan(
+      [
+        { label: 'rozpoznávání písmen', paths: ['src/shared/logic/letterRecognition.ts'] },
+        { label: 'vzory písmen', paths: ['src/shared/logic/letterTemplates.ts'] },
+        {
+          label: 'víc souborů rozpoznávání písmen naráz pustí skupinu jen jednou',
+          paths: [
+            'src/shared/logic/letterRecognition.ts',
+            'src/shared/logic/letterTemplates.ts',
+            'tests/games/crossword/letterSamples.ts',
+            'tests/games/crossword/letterRecognition.slow.test.ts',
+          ],
+        },
+      ],
+      SHARED_CROSSWORD_WITH_RECOGNITION,
+      SCRIPTS_WITH_CROSSWORD,
+    );
+  });
+
+  it('změna pomůcky se vzorky písmen nebo pomalých testů Křížovky pustí testy Křížovky a skupinu', () => {
+    expectEachPlan(
+      [
+        { label: 'pomůcka se vzorky písmen', paths: ['tests/games/crossword/letterSamples.ts'] },
+        {
+          label: 'pomalý test rozpoznávání písmen',
+          paths: ['tests/games/crossword/letterRecognition.slow.test.ts'],
+        },
+        {
+          label: 'nový pomalý soubor v podsložce testů Křížovky',
+          paths: ['tests/games/crossword/writing/brandNew.slow.test.ts'],
+        },
+      ],
+      CROSSWORD_WITH_RECOGNITION,
+      SCRIPTS_WITH_CROSSWORD,
+    );
+  });
+
+  it('jiná změna v Křížovce skupinu rozpoznávání nepustí', () => {
+    expectEachPlan(
+      [
+        { label: 'sezení hry', paths: ['src/games/crossword/logic/crosswordSession.ts'] },
+        { label: 'rozložení', paths: ['src/games/crossword/logic/crosswordLayout.ts'] },
+        { label: 'scéna hry', paths: ['src/games/crossword/scenes/CrosswordScene.ts'] },
+        { label: 'rychlý test psaní', paths: ['tests/games/crossword/crosswordWriting.test.ts'] },
+        { label: 'pomůcky testů hry', paths: ['tests/games/crossword/crosswordFakes.ts'] },
+      ],
+      CROSSWORD_ONLY,
+      SCRIPTS_WITH_CROSSWORD,
+    );
+  });
+
+  it('změna nástroje na vzory písmen nebo sady UJI pustí všechny testy', () => {
+    expectEachPlan(
+      [
+        {
+          label: 'nástroj, který vytváří vzory písmen',
+          paths: ['tools/recognition/make_letter_templates.mjs'],
+        },
+        { label: 'sada UJI Pen Characters', paths: ['data/ujipenchars/UJIpenchars-w01'] },
+      ],
+      ALL_TESTS,
+      SCRIPTS_WITH_CROSSWORD,
+    );
+  });
+
+  it('změna číslic i písmen naráz pustí skupinu jen jednou, hned za Počítáním', () => {
+    const cases: readonly (PlanCase & { readonly expected: ChangedTestsPlan })[] = [
+      {
+        label: 'rozpoznávání číslic i písmen',
+        paths: ['src/shared/logic/letterRecognition.ts', 'src/shared/logic/digitRecognition.ts'],
+        expected: {
+          headline: 'Testy: shared, counting, rozpoznávání, crossword, celek',
+          scripts: [
+            'test:shared',
+            'test:counting',
+            'test:recognition',
+            'test:crossword',
+            'test:whole',
+          ],
+        },
+      },
+      {
+        label: 'pomalé testy obou her',
+        paths: [
+          'tests/games/crossword/letterRecognition.slow.test.ts',
+          'tests/games/counting/digitRecognition.slow.test.ts',
+        ],
+        expected: {
+          headline: 'Testy: counting, rozpoznávání, crossword, celek',
+          scripts: ['test:counting', 'test:recognition', 'test:crossword', 'test:whole'],
+        },
+      },
+      {
+        label: 'Počítání bez rozpoznávání a rozpoznávání písmen: skupina za Křížovkou',
+        paths: ['src/games/counting/logic/problems.ts', 'src/shared/logic/letterTemplates.ts'],
+        expected: {
+          headline: 'Testy: shared, counting, crossword, rozpoznávání, celek',
+          scripts: [
+            'test:shared',
+            'test:counting',
+            'test:crossword',
+            'test:recognition',
+            'test:whole',
+          ],
+        },
+      },
+    ];
+    for (const { label, paths, expected } of cases) {
+      expect(planChangedTests(paths, SCRIPTS_WITH_CROSSWORD), label).toEqual(expected);
+    }
+  });
+});
