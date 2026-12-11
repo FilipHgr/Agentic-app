@@ -48,9 +48,10 @@ const COLORING_SLOW_FILES: readonly string[] = [
   'tests/games/coloring/tightStrokesVertical.slow.test.ts',
 ];
 
-/** Pomalé soubory rozpoznávání písmen z #222. */
+/** Pomalé soubory rozpoznávání písmen z #222 a dětského písma z #224. */
 const LETTER_RECOGNITION_FILES: readonly string[] = [
   'tests/games/crossword/letterRecognition.slow.test.ts',
+  'tests/games/crossword/childLetters.slow.test.ts',
 ];
 
 /** Dnešní pomalé soubory rozpoznávání po přejmenování (AC2). */

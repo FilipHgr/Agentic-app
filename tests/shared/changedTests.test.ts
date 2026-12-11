@@ -817,6 +817,14 @@ describe('#222: změna rozpoznávání písmen pustí skupinu rozpoznávání', 
       [
         { label: 'pomůcka se vzorky písmen', paths: ['tests/games/crossword/letterSamples.ts'] },
         {
+          label: 'pomůcka s dětským písmem (#224)',
+          paths: ['tests/games/crossword/childWriting.ts'],
+        },
+        {
+          label: 'čistě napsaná písmena, která pomůcka zkresluje (#224)',
+          paths: ['tests/games/crossword/cleanLetterShapes.ts'],
+        },
+        {
           label: 'pomalý test rozpoznávání písmen',
           paths: ['tests/games/crossword/letterRecognition.slow.test.ts'],
         },

@@ -66,7 +66,7 @@ const LCG_INCREMENT = 12345n;
 const LCG_MODULUS = 2n ** 31n;
 
 /** Generátor čísel [0, 1) s pevným semínkem (LCG jako v issue #222 AC3 c). */
-function lcg(seed: number): () => number {
+export function lcg(seed: number): () => number {
   let state = BigInt(seed);
   return () => {
     state = (state * LCG_MULTIPLIER + LCG_INCREMENT) % LCG_MODULUS;

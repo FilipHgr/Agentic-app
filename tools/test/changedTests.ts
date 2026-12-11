@@ -84,12 +84,15 @@ const COUNTING_SLOW_TEST = /^tests\/games\/counting\/.+\.slow\.test\.ts$/;
 
 /**
  * Soubory, na kterých závisí pomalé testy rozpoznávání písmen (#222 AC3):
- * rozpoznávání a vzory ve sdílené části a pomůcka se vzorky.
+ * rozpoznávání a vzory ve sdílené části a pomůcka se vzorky, od #224
+ * i pomůcka s dětským písmem a čistě napsaná písmena, která zkresluje.
  */
 const LETTER_RECOGNITION_PATHS: ReadonlySet<string> = new Set([
   'src/shared/logic/letterRecognition.ts',
   'src/shared/logic/letterTemplates.ts',
   'tests/games/crossword/letterSamples.ts',
+  'tests/games/crossword/childWriting.ts',
+  'tests/games/crossword/cleanLetterShapes.ts',
 ]);
 
 /** Pomalý soubor testů Křížovky, i v podsložce. */
